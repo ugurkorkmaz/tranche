@@ -1,3 +1,11 @@
+// Pool service contracts for pools, quotas, schedules, delivery planning,
+// revisions, early exits, and transfers.
+//
+// A pool groups participant quotas with one currency, delivery strategy, and
+// policy version. A quota tracks one participant's savings target, installment
+// schedule, delivery state, early-exit plans, and transfers. Allocation plans
+// use one shared shape for every delivery strategy.
+
 syntax = "proto3";
 
 package tranche.pool.v1;
@@ -9,7 +17,21 @@ import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "tranche/common/v1/common.proto";
 
+// PoolService manages pool and quota lifecycle, schedules, lottery draws,
+// allocation plans, revisions, early exits, and transfers.
+//
+// Read methods require at least the member role. RequestExit and TransferQuota
+// require the member role. All other mutations require the operator role.
+// Every mutation requires an idempotency_key.
 service PoolService {
+  // Creates a new pool in DRAFT status.
+  //
+  // code must be unique and non-empty, name must be non-empty, currency must
+  // have three uppercase letters and scale between 0 and 9, and
+  // policy_version must be non-empty. starts_on and ends_on are optional
+  // YYYY-MM-DD dates, and ends_on must not be before starts_on. A pool needs
+  // starts_on before quotas can be created because schedules use it to build
+  // due dates.
   rpc CreatePool(CreatePoolRequest) returns (CreatePoolResponse) {
     option (google.api.http) = {
       post: "/v1/pools"
@@ -17,12 +39,26 @@ service PoolService {
     };
   }
 
+  // Reads one pool header by id.
+  //
+  // Returns NOT_FOUND when the pool id does not exist. The response includes
+  // currency, strategy, status, policy version, and date bounds.
   rpc GetPool(GetPoolRequest) returns (GetPoolResponse) {
     option (google.api.http) = {
       get: "/v1/pools/{pool_id}"
     };
   }
 
+  // Creates a quota and its installment schedule inside an ACTIVE pool.
+  //
+  // The quota starts in PENDING state with paid_amount zero. quota_no must be
+  // unique inside the pool, participant_id must be a UUID, target_amount,
+  // installment_amount, installment_count, and target_period must be positive,
+  // and installment_amount * installment_count must equal target_amount
+  // without int64 overflow. Missing delivery_strategy, branch_id, and
+  // policy_version values inherit from the pool. The pool must have starts_on
+  // so the server can create one PLANNED schedule row per installment with
+  // month-end dates clamped to the last day of the month.
   rpc CreateQuota(CreateQuotaRequest) returns (CreateQuotaResponse) {
     option (google.api.http) = {
       post: "/v1/pools/{pool_id}/quotas"
@@ -30,12 +66,27 @@ service PoolService {
     };
   }
 
+  // Reads one quota by id.
+  //
+  // Returns NOT_FOUND when the quota id does not exist. The response includes
+  // current state, paid and target amounts, delivery terms, and the current
+  // participant.
   rpc GetQuota(GetQuotaRequest) returns (GetQuotaResponse) {
     option (google.api.http) = {
       get: "/v1/quotas/{quota_id}"
     };
   }
 
+  // Runs one deterministic seeded lottery draw for a LOTTERY pool.
+  //
+  // The pool must be ACTIVE and use the LOTTERY strategy. period, draw_no, and
+  // seed must be non-empty or positive as applicable, and algorithm must be
+  // "sha256-fisher-yates-v1". Candidates are quotas in ACTIVE or ELIGIBLE
+  // state ordered by quota_no and id. The seed drives an unbiased shuffle and
+  // selects one winner. The server stores the draw and its ordered candidate
+  // snapshot as append-only records with reason code LOTTERY_DRAW. The same
+  // seed and candidate list always select the same winner. If policy_version
+  // is empty, the server copies the pool policy version.
   rpc RunDraw(RunDrawRequest) returns (RunDrawResponse) {
     option (google.api.http) = {
       post: "/v1/pools/{pool_id}/draws"
@@ -43,6 +94,16 @@ service PoolService {
     };
   }
 
+  // Persists one allocation plan in DRAFT state.
+  //
+  // The quota must be ACTIVE or ELIGIBLE. The plan currency and scale must
+  // match the quota, the plan amount must be positive and no greater than the
+  // quota target, and the funding mix parts must be non-negative and sum to
+  // the plan amount. plan.policy_version and a non-UNSPECIFIED reason_code are
+  // required, and each condition must have a non-empty code. If draw_entry_id
+  // is set, the entry must be selected and belong to the same quota, pool, and
+  // period. Period close later replaces hold or draft funding with the final
+  // cash, reserve, bridge, slipped, or hold mix.
   rpc CreateAllocation(CreateAllocationRequest) returns (CreateAllocationResponse) {
     option (google.api.http) = {
       post: "/v1/allocations"
@@ -50,6 +111,17 @@ service PoolService {
     };
   }
 
+  // Revises future terms of a quota and preserves the old terms in history.
+  //
+  // The pool must be ACTIVE and the quota must be ACTIVE, DELINQUENT, or
+  // ELIGIBLE. effective_period, new amounts, and new_term_months must be
+  // positive, new_term_months must be at least effective_period, the new
+  // target must not be below the paid amount, and at least one term must
+  // change. Schedules before effective_period are kept. Schedules at or after
+  // effective_period that are DUE, PAID, or WAIVED reject the revision. Future
+  // PLANNED schedules are updated, new periods up to the new term are added,
+  // and periods past the new term are marked CANCELLED instead of deleted. The
+  // server stores an immutable revision record and returns the updated quota.
   rpc ReviseQuota(ReviseQuotaRequest) returns (ReviseQuotaResponse) {
     option (google.api.http) = {
       post: "/v1/quotas/{quota_id}/revisions"
@@ -57,6 +129,17 @@ service PoolService {
     };
   }
 
+  // Requests an early exit for a quota from its paid-in principal.
+  //
+  // The quota must be ACTIVE, DELINQUENT, or DELIVERED, and paid_amount must
+  // be positive. principal_base must equal the paid-in amount, and
+  // withheld_amount + settlement_amount must equal principal_base with
+  // non-negative parts. A LUMP_SUM exit must not set a trigger or max_months.
+  // An INSTALLMENTS exit requires a trigger, max_months greater than zero and
+  // no greater than settlement_amount, and creates that many installment rows
+  // with the remainder in the last row. The collateral gate must approve the
+  // exit before it is stored. The new exit starts in REQUESTED state with
+  // reason code EARLY_EXIT unless another code is supplied.
   rpc RequestExit(RequestExitRequest) returns (RequestExitResponse) {
     option (google.api.http) = {
       post: "/v1/quotas/{quota_id}/exits"
@@ -64,6 +147,14 @@ service PoolService {
     };
   }
 
+  // Marks one installment of an installment-based early exit as paid.
+  //
+  // installment_no must identify a PLANNED or DUE installment on an
+  // INSTALLMENTS exit. Lump-sum exits have no installments and are rejected by
+  // this method. paid_at defaults to the current time. paid_amount increases
+  // by the installment amount, the exit moves to SETTLING, and the final
+  // unpaid installment moves the exit and quota to SETTLED and
+  // EARLY_EXIT_SETTLED.
   rpc SettleExitInstallment(SettleExitInstallmentRequest) returns (SettleExitInstallmentResponse) {
     option (google.api.http) = {
       post: "/v1/exits/{exit_id}/installments/{installment_no}/settle"
@@ -71,6 +162,16 @@ service PoolService {
     };
   }
 
+  // Transfers a quota to a new participant.
+  //
+  // to_participant_id must be a UUID and differ from the current participant.
+  // The quota must be in a state that allows a transfer, and it must not have
+  // an open transfer. transfer_fee must be zero when fee_payer is NONE, and
+  // positive for TRANSFEROR, TRANSFEREE, or SHARED. The collateral gate blocks
+  // unresolved defaults. For a DELIVERED quota, active pledged lien coverage
+  // must cover the quota target, and pledged collateral ownership moves to the
+  // receiver. A completed transfer keeps the same quota id, quota state, and
+  // operational history while changing participant_id.
   rpc TransferQuota(TransferQuotaRequest) returns (TransferQuotaResponse) {
     option (google.api.http) = {
       post: "/v1/quotas/{quota_id}/transfers"
@@ -78,6 +179,10 @@ service PoolService {
     };
   }
 
+  // Moves a DRAFT pool to ACTIVE status.
+  //
+  // Only DRAFT to ACTIVE is allowed. Active pools accept quotas, draws, and
+  // delivery operations.
   rpc ActivatePool(ActivatePoolRequest) returns (ActivatePoolResponse) {
     option (google.api.http) = {
       post: "/v1/pools/{pool_id}/activate"
@@ -85,6 +190,10 @@ service PoolService {
     };
   }
 
+  // Moves an ACTIVE pool to CLOSED status.
+  //
+  // Only ACTIVE to CLOSED is allowed. Closed pools accept no new quotas and
+  // stop normal pool operations.
   rpc ClosePool(ClosePoolRequest) returns (ClosePoolResponse) {
     option (google.api.http) = {
       post: "/v1/pools/{pool_id}/close"
@@ -92,6 +201,13 @@ service PoolService {
     };
   }
 
+  // Moves a quota to another state through the quota state machine.
+  //
+  // target_state must be a defined, non-UNSPECIFIED state, and the transition
+  // from the current state must be allowed. For example, PENDING can move to
+  // ACTIVE, ACTIVE to ELIGIBLE, ELIGIBLE to SCHEDULED, and SCHEDULED to
+  // DELIVERED. Invalid transitions return FAILED_PRECONDITION. Repeating the
+  // same idempotency key and request returns the stored quota.
   rpc TransitionQuotaState(TransitionQuotaStateRequest) returns (TransitionQuotaStateResponse) {
     option (google.api.http) = {
       post: "/v1/quotas/{quota_id}/state"
@@ -99,30 +215,51 @@ service PoolService {
     };
   }
 
+  // Lists the installment schedule of one quota.
+  //
+  // Returns all schedule rows ordered by period number, including paid and
+  // cancelled rows.
   rpc ListSchedules(ListSchedulesRequest) returns (ListSchedulesResponse) {
     option (google.api.http) = {
       get: "/v1/quotas/{quota_id}/schedules"
     };
   }
 
+  // Reads one lottery draw with its ordered candidate entries.
+  //
+  // Returns NOT_FOUND when the draw id does not exist. Candidate entries keep
+  // their stored shuffle order and winner rank.
   rpc GetDraw(GetDrawRequest) returns (GetDrawResponse) {
     option (google.api.http) = {
       get: "/v1/draws/{draw_id}"
     };
   }
 
+  // Reads one persisted allocation plan and its current delivery state.
+  //
+  // Returns NOT_FOUND when the allocation id does not exist. The response
+  // includes the plan, current state, funding mix, conditions, and linked draw
+  // entry.
   rpc GetAllocation(GetAllocationRequest) returns (GetAllocationResponse) {
     option (google.api.http) = {
       get: "/v1/allocations/{allocation_id}"
     };
   }
 
+  // Reads one early-exit plan with its installment rows.
+  //
+  // Returns NOT_FOUND when the exit id does not exist. Installment rows keep
+  // their sequence order and payment status.
   rpc GetExit(GetExitRequest) returns (GetExitResponse) {
     option (google.api.http) = {
       get: "/v1/exits/{exit_id}"
     };
   }
 
+  // Reads one quota transfer record.
+  //
+  // Returns NOT_FOUND when the transfer id does not exist. The record keeps
+  // both participant ids, fee terms, state, and completion time.
   rpc GetTransfer(GetTransferRequest) returns (GetTransferResponse) {
     option (google.api.http) = {
       get: "/v1/transfers/{transfer_id}"
@@ -130,448 +267,872 @@ service PoolService {
   }
 }
 
+// Delivery strategy used by a pool or quota.
 enum DeliveryStrategy {
+  // Default zero value. Requests must choose a concrete strategy, unless the
+  // server can inherit one from the parent pool.
   DELIVERY_STRATEGY_UNSPECIFIED = 0;
+  // Winners are selected by a deterministic seeded lottery draw.
   DELIVERY_STRATEGY_LOTTERY = 1;
+  // Delivery follows the deterministic quota_no order.
   DELIVERY_STRATEGY_SEQUENTIAL = 2;
+  // Delivery can advance early when a signed policy approves the case and the
+  // collateral gate passes.
   DELIVERY_STRATEGY_ACCELERATED = 3;
+  // The quota target is split across consecutive period slices.
   DELIVERY_STRATEGY_SPLIT = 4;
+  // Delivery uses schedules updated by quota revisions.
   DELIVERY_STRATEGY_REVISED = 5;
 }
 
+// Lifecycle status of a pool.
+//
+// Allowed transitions: DRAFT -> ACTIVE -> CLOSED. Other changes are rejected.
 enum PoolStatus {
+  // Default zero value. It is never returned for a stored pool.
   POOL_STATUS_UNSPECIFIED = 0;
+  // The pool is being prepared and does not accept quotas yet.
   POOL_STATUS_DRAFT = 1;
+  // The pool is open for quotas, draws, and delivery operations.
   POOL_STATUS_ACTIVE = 2;
+  // The pool is closed to new quotas and normal operations.
   POOL_STATUS_CLOSED = 3;
 }
 
+// Lifecycle state of one quota and its delivery.
+//
+// Allowed transitions:
+//
+//   - PENDING -> ACTIVE
+//   - ACTIVE -> DELINQUENT | ELIGIBLE | RESCHEDULED | EARLY_EXIT_SETTLED |
+//     TRANSFERRED
+//   - DELINQUENT -> ACTIVE | ELIGIBLE | COLLATERAL_DEFAULT
+//   - ELIGIBLE -> SCHEDULED | RESCHEDULED
+//   - SCHEDULED -> DELIVERED | RESCHEDULED
+//   - RESCHEDULED -> SCHEDULED | ELIGIBLE
+//   - DELIVERED -> EARLY_EXIT_SETTLED | TRANSFERRED | COLLATERAL_DEFAULT
 enum QuotaState {
+  // Default zero value. It is never returned for a stored quota.
   QUOTA_STATE_UNSPECIFIED = 0;
+  // The quota was created and has not been activated. This is the initial
+  // state and the only state that can move to ACTIVE first.
   QUOTA_STATE_PENDING = 1;
+  // The quota is active and can receive contributions and allocation plans.
   QUOTA_STATE_ACTIVE = 2;
+  // The quota has a missed payment or delinquency. It can return to ACTIVE or
+  // move to eligible delivery or collateral default handling.
   QUOTA_STATE_DELINQUENT = 3;
+  // The quota is ready to be scheduled for delivery and can receive allocation
+  // plans or a lottery draw.
   QUOTA_STATE_ELIGIBLE = 4;
+  // Delivery is scheduled and waiting for completion.
   QUOTA_STATE_SCHEDULED = 5;
+  // Delivery to the participant completed.
   QUOTA_STATE_DELIVERED = 6;
+  // Delivery moved to a later period through a controlled slip.
   QUOTA_STATE_RESCHEDULED = 7;
+  // The early-exit plan was fully settled from paid-in principal.
   QUOTA_STATE_EARLY_EXIT_SETTLED = 8;
+  // The quota changed participant through a completed transfer. The current
+  // transfer command keeps the quota operational state and changes the owner
+  // id, while this state remains available in the state model.
   QUOTA_STATE_TRANSFERRED = 9;
+  // A collateral default is active for the quota.
   QUOTA_STATE_COLLATERAL_DEFAULT = 10;
 }
 
+// Delivery state of one allocation plan.
+//
+// An allocation starts DRAFT. Period close moves it to a funded, slipped, or
+// on-hold state. Funded allocations can move to settlement and then to a final
+// settled or compensated state.
 enum AllocationState {
+  // Default zero value. It is never returned for a stored allocation.
   ALLOCATION_STATE_UNSPECIFIED = 0;
+  // The plan is stored and waiting for a period close. Its funding mix is
+  // usually hold-funded at this point.
   ALLOCATION_STATE_DRAFT = 1;
+  // The plan passed fundability checks and is ready for funding.
   ALLOCATION_STATE_FUNDABILITY_CHECKED = 2;
+  // The allocation was funded from pool cash or the reserve buffer without
+  // bridge cash.
   ALLOCATION_STATE_FUNDED_BY_RESERVE = 3;
+  // The allocation was funded with bridge cash, usually with a mix of cash,
+  // reserve, and bridge parts.
   ALLOCATION_STATE_FUNDED_BY_HYBRID_BRIDGE = 4;
+  // The allocation was deferred to a later period and an immutable slip event
+  // was recorded.
   ALLOCATION_STATE_SLIPPED_RESCHEDULED = 5;
+  // The allocation is held for a later close because liquidity was not enough
+  // and the slip limit was reached.
   ALLOCATION_STATE_ON_HOLD = 6;
+  // Funding completed and settlement is pending.
   ALLOCATION_STATE_SETTLEMENT_PENDING = 7;
+  // The allocation reached its final settled state.
   ALLOCATION_STATE_SETTLED = 8;
+  // The allocation was compensated after funding.
   ALLOCATION_STATE_COMPENSATED = 9;
 }
 
+// How an early exit pays the settlement amount to the participant.
 enum SettlementMode {
+  // Default zero value. It is rejected by RequestExit.
   SETTLEMENT_MODE_UNSPECIFIED = 0;
+  // The whole settlement amount is paid in one payout. Trigger and max_months
+  // must be unset.
   SETTLEMENT_MODE_LUMP_SUM = 1;
+  // The settlement amount is split into installment rows. A trigger and a
+  // positive max_months are required.
   SETTLEMENT_MODE_INSTALLMENTS = 2;
 }
 
+// Rule that decides when early-exit installments become due.
 enum InstallmentTrigger {
+  // Default zero value. Installment exits must choose one concrete trigger.
   INSTALLMENT_TRIGGER_UNSPECIFIED = 0;
+  // Installments follow fixed calendar due dates.
   INSTALLMENT_TRIGGER_FIXED_DATE = 1;
+  // Installments are triggered by available pool liquidity.
   INSTALLMENT_TRIGGER_LIQUIDITY_TRIGGERED = 2;
+  // Installments combine fixed dates and liquidity triggers.
   INSTALLMENT_TRIGGER_HYBRID = 3;
 }
 
+// Lifecycle state of an early-exit plan.
 enum ExitState {
+  // Default zero value. It is never returned for a stored exit.
   EXIT_STATE_UNSPECIFIED = 0;
+  // The exit plan was created and has no paid installments yet.
   EXIT_STATE_REQUESTED = 1;
+  // The exit plan was approved and is waiting for settlement.
   EXIT_STATE_APPROVED = 2;
+  // At least one installment was paid, but some amount remains unpaid.
   EXIT_STATE_SETTLING = 3;
+  // The full settlement amount was paid and the quota moved to
+  // EARLY_EXIT_SETTLED.
   EXIT_STATE_SETTLED = 4;
+  // The exit plan was cancelled before settlement completed.
   EXIT_STATE_CANCELLED = 5;
 }
 
+// Payment status of one early-exit installment row.
 enum InstallmentStatus {
+  // Default zero value. It is never returned for a stored installment.
   INSTALLMENT_STATUS_UNSPECIFIED = 0;
+  // The installment is planned and has not been paid yet.
   INSTALLMENT_STATUS_PLANNED = 1;
+  // The installment is due and can be settled.
   INSTALLMENT_STATUS_DUE = 2;
+  // The installment was paid and paid_at is set.
   INSTALLMENT_STATUS_PAID = 3;
+  // The installment was cancelled and is no longer due.
   INSTALLMENT_STATUS_CANCELLED = 4;
 }
 
+// Party that pays the quota transfer fee.
 enum TransferFeePayer {
+  // Default zero value. It is rejected by TransferQuota.
   TRANSFER_FEE_PAYER_UNSPECIFIED = 0;
+  // No fee is charged. transfer_fee must be zero.
   TRANSFER_FEE_PAYER_NONE = 1;
+  // The current quota owner pays the fee. transfer_fee must be positive.
   TRANSFER_FEE_PAYER_TRANSFEROR = 2;
+  // The receiving participant pays the fee. transfer_fee must be positive.
   TRANSFER_FEE_PAYER_TRANSFEREE = 3;
+  // Both parties share the fee. transfer_fee must be positive.
   TRANSFER_FEE_PAYER_SHARED = 4;
 }
 
+// Lifecycle state of a quota transfer.
+//
+// Allowed transitions: REQUESTED -> COLLATERAL_VERIFIED -> APPROVED ->
+// COMPLETED. Each step before COMPLETED can also move to CANCELLED.
 enum TransferState {
+  // Default zero value. It is never returned for a stored transfer.
   TRANSFER_STATE_UNSPECIFIED = 0;
+  // The transfer was created and is waiting for the collateral gate.
   TRANSFER_STATE_REQUESTED = 1;
+  // The collateral gate approved the transfer.
   TRANSFER_STATE_COLLATERAL_VERIFIED = 2;
+  // The transfer is approved and ready to move quota ownership.
   TRANSFER_STATE_APPROVED = 3;
+  // The quota participant changed and completed_at is set.
   TRANSFER_STATE_COMPLETED = 4;
+  // The transfer was cancelled before completion.
   TRANSFER_STATE_CANCELLED = 5;
 }
 
+// One savings pool with currency, strategy, status, and date bounds.
 message Pool {
+  // Unique pool identifier.
   string id = 1;
+  // Unique short pool code. It must be non-empty.
   string code = 2;
+  // Human-readable pool name.
   string name = 3;
+  // Pool currency and scale. Quotas in the pool inherit this currency and
+  // scale.
   tranche.common.v1.CurrencySpec currency = 4;
+  // Delivery strategy used by the pool by default.
   DeliveryStrategy delivery_strategy = 5;
+  // Current pool lifecycle status.
   PoolStatus status = 6;
+  // Optional branch identifier as a UUID.
   string branch_id = 7;
+  // Policy version label attached to the pool by default.
   string policy_version = 8;
+  // Optional inclusive start date in YYYY-MM-DD format. Quota schedules use
+  // this date to build installment due dates.
   string starts_on = 9;
+  // Optional inclusive end date in YYYY-MM-DD format. It must not be before
+  // starts_on.
   string ends_on = 10;
+  // Time when the pool was created.
   google.protobuf.Timestamp created_at = 11;
+  // Time when the pool last changed.
   google.protobuf.Timestamp updated_at = 12;
 }
 
+// One participant quota inside a pool.
+//
+// A quota keeps the participant's savings target, installment terms, delivery
+// state, strategy, and policy label. Installing schedules and early-exit plans
+// reference the quota by id.
 message Quota {
+  // Unique quota identifier.
   string id = 1;
+  // Identifier of the pool that owns the quota.
   string pool_id = 2;
+  // Quota number that is unique inside the pool.
   string quota_no = 3;
+  // Opaque UUID of the current participant. A completed transfer changes this
+  // value while keeping the quota id.
   string participant_id = 4;
+  // Current quota lifecycle state.
   QuotaState state = 5;
+  // Savings target amount. It uses the pool currency and scale.
   tranche.common.v1.Money target_amount = 6;
+  // Amount paid into the quota so far. It starts at zero.
   tranche.common.v1.Money paid_amount = 7;
+  // Amount due in each scheduled installment.
   tranche.common.v1.Money installment_amount = 8;
+  // Number of installments in the quota term. Revision also treats it as the
+  // term length in months.
   int32 installment_count = 9;
+  // Period number targeted for delivery.
   int32 target_period = 10;
+  // Delivery strategy for this quota.
   DeliveryStrategy delivery_strategy = 11;
+  // Optional branch identifier as a UUID.
   string branch_id = 12;
+  // Policy version label attached to the quota or its latest revision.
   string policy_version = 13;
+  // Time when the quota was created.
   google.protobuf.Timestamp created_at = 14;
+  // Time when the quota last changed.
   google.protobuf.Timestamp updated_at = 15;
 }
 
-// AllocationPlan is the single output shape for all delivery strategies.
+// Funding split of one allocation amount.
+//
+// Each part is a scaled integer amount in the allocation currency and scale.
+// Parts must be non-negative and must sum exactly to the allocation amount.
+// Normal funded, slipped, and held allocations use only one or more of cash,
+// reserve, and bridge, or one of slipped and hold.
 message FundingMix {
+  // Amount funded from the reserve buffer.
   tranche.common.v1.Money reserve = 1;
+  // Amount funded from drawn bridge liquidity.
   tranche.common.v1.Money bridge = 2;
+  // Amount deferred to a later period by a slip.
   tranche.common.v1.Money slipped = 3;
+  // Amount kept on hold until a later close.
   tranche.common.v1.Money hold = 4;
+  // Amount funded from available pool cash.
   tranche.common.v1.Money cash = 5;
 }
 
+// One condition or decision detail attached to an allocation plan.
+//
+// Conditions form an ordered audit trail. Delivery strategies and period close
+// append entries such as LOTTERY_SELECTED, SEQUENTIAL_ORDER, SPLIT_SLICE,
+// POLICY_APPROVED, FUNDED_BY_RESERVE, SLIPPED_RESCHEDULED, and ON_HOLD.
 message AllocationCondition {
+  // Non-empty condition code.
   string code = 1;
+  // True when the condition was satisfied.
   bool satisfied = 2;
+  // Optional human-readable detail, such as a trace id or position label.
   string detail = 3;
 }
 
+// Single allocation plan shape produced by every delivery strategy.
 message AllocationPlan {
+  // Identifier of the quota that receives the allocation.
   string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Period number for the allocation. It must be positive.
   int32 period = 2 [(google.api.field_behavior) = REQUIRED];
+  // Allocation amount. It carries currency and scale, must be positive, must
+  // match the quota currency and scale, and cannot exceed the quota target.
   tranche.common.v1.Money amount = 3 [(google.api.field_behavior) = REQUIRED];
+  // Funding split. All parts must be non-negative and sum to amount.
   FundingMix funding_mix = 4 [(google.api.field_behavior) = REQUIRED];
+  // Ordered conditions and decision details for this plan.
   repeated AllocationCondition conditions = 5;
+  // Policy version label attached to this plan. It must be non-empty.
   string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+  // Reason code that explains the plan or its latest decision. It must not be
+  // UNSPECIFIED.
   tranche.common.v1.ReasonCode reason_code = 7;
 }
 
+// One persisted allocation plan and its current delivery state.
 message PoolAllocation {
+  // Unique allocation identifier.
   string id = 1;
+  // Identifier of the quota that owns the allocation.
   string quota_id = 2;
+  // Identifier of the pool that owns the allocation.
   string pool_id = 3;
+  // Allocation plan with the current funding mix, conditions, and labels.
   AllocationPlan plan = 4;
+  // Current delivery state of the allocation.
   AllocationState state = 5;
+  // Reason code for the allocation state or latest funding decision.
   tranche.common.v1.ReasonCode reason_code = 6;
+  // Optional identifier of the lottery draw entry that selected this quota.
   string draw_entry_id = 7;
+  // Time when the allocation was created.
   google.protobuf.Timestamp created_at = 8;
+  // Time when the allocation last changed.
   google.protobuf.Timestamp updated_at = 9;
 }
 
+// One ordered candidate in a lottery draw snapshot.
 message LotteryDrawEntry {
+  // Unique draw entry identifier.
   string id = 1;
+  // Identifier of the candidate quota.
   string quota_id = 2;
+  // One-based position of the quota in the shuffled candidate order.
   int32 position = 3;
+  // True for the one winner selected by this draw.
   bool selected = 4;
+  // Rank of the selected entry. It is 1 for the winner and 0 for every other
+  // entry.
   int32 selected_rank = 5;
 }
 
+// One immutable seeded lottery draw with its ordered candidate snapshot.
 message LotteryDraw {
+  // Unique draw identifier.
   string id = 1;
+  // Identifier of the pool that ran the draw.
   string pool_id = 2;
+  // Period number for the draw.
   int32 period = 3;
+  // Draw number inside the period.
   int32 draw_no = 4;
+  // Deterministic seed bytes used for the shuffle.
   bytes seed = 5;
+  // Shuffle algorithm name. The only supported value is
+  // "sha256-fisher-yates-v1".
   string algorithm = 6;
+  // Policy version label used for the draw.
   string policy_version = 7;
+  // Reason code for the draw. It is LOTTERY_DRAW.
   tranche.common.v1.ReasonCode reason_code = 8;
+  // Time when the draw was stored.
   google.protobuf.Timestamp drawn_at = 9;
+  // Ordered candidate entries from the eligible quota list.
   repeated LotteryDrawEntry entries = 10;
 }
 
+// One immutable quota revision with old and new terms.
 message QuotaRevision {
+  // Unique revision identifier.
   string id = 1;
+  // Identifier of the quota that was revised.
   string quota_id = 2;
+  // First period affected by the revision.
   int32 effective_period = 3;
+  // Target amount before the revision.
   tranche.common.v1.Money old_target_amount = 4;
+  // Target amount after the revision.
   tranche.common.v1.Money new_target_amount = 5;
+  // Installment amount before the revision.
   tranche.common.v1.Money old_installment_amount = 6;
+  // Installment amount after the revision.
   tranche.common.v1.Money new_installment_amount = 7;
+  // Term length in months before the revision.
   int32 old_term_months = 8;
+  // Term length in months after the revision.
   int32 new_term_months = 9;
+  // Policy version label copied from the quota at revision time.
   string policy_version = 10;
+  // Reason code for the revision. It is REVISION.
   tranche.common.v1.ReasonCode reason_code = 11;
+  // Time when the revision was stored.
   google.protobuf.Timestamp created_at = 12;
 }
 
+// One installment row in an installment-based early-exit plan.
 message ExitInstallment {
+  // Unique installment identifier.
   string id = 1;
+  // Identifier of the parent early-exit plan.
   string exit_id = 2;
+  // One-based installment sequence number inside the exit plan.
   int32 installment_no = 3;
+  // Amount due for this installment, in the exit currency and scale.
   tranche.common.v1.Money amount = 4;
+  // Calendar due date in YYYY-MM-DD format when the trigger uses fixed dates.
+  // It is empty for pure liquidity-triggered plans.
   string due_on = 5;
+  // Current payment status of the installment.
   InstallmentStatus status = 6;
+  // Time when the installment was paid. It is unset while unpaid.
   google.protobuf.Timestamp paid_at = 7;
 }
 
+// One early-exit plan with its settlement state and installments.
 message QuotaExit {
+  // Unique early-exit plan identifier.
   string id = 1;
+  // Identifier of the quota that requested the exit.
   string quota_id = 2;
+  // Payout structure of the exit.
   SettlementMode settlement_mode = 3;
+  // Trigger rule for installments. It is UNSPECIFIED for lump-sum exits.
   InstallmentTrigger installment_trigger = 4;
+  // Number of installments for an installment exit. It is zero for lump-sum
+  // exits.
   int32 max_months = 5;
+  // Paid-in principal used as the exit base. It equals the quota paid amount
+  // at request time.
   tranche.common.v1.Money principal_base = 6;
+  // Amount withheld from the exit settlement.
   tranche.common.v1.Money withheld_amount = 7;
+  // Amount paid out to the participant. withheld_amount + settlement_amount
+  // equals principal_base.
   tranche.common.v1.Money settlement_amount = 8;
+  // Amount already paid through settled installments.
   tranche.common.v1.Money paid_amount = 9;
+  // Current lifecycle state of the exit plan.
   ExitState state = 10;
+  // Policy version label attached to the exit.
   string policy_version = 11;
+  // Reason code for the exit plan. It is EARLY_EXIT unless another code was
+  // supplied.
   tranche.common.v1.ReasonCode reason_code = 12;
+  // Installment rows ordered by installment_no. It is empty for lump-sum
+  // exits.
   repeated ExitInstallment installments = 13;
+  // Time when the exit plan was created.
   google.protobuf.Timestamp created_at = 14;
+  // Time when the exit plan last changed.
   google.protobuf.Timestamp updated_at = 15;
 }
 
+// One quota transfer record with fee, payer, state, and completion time.
 message QuotaTransfer {
+  // Unique transfer identifier.
   string id = 1;
+  // Identifier of the transferred quota. The quota id does not change.
   string quota_id = 2;
+  // Participant identifier before the transfer.
   string from_participant_id = 3;
+  // Participant identifier that receives the quota.
   string to_participant_id = 4;
+  // Transfer fee amount in the quota currency and scale.
   tranche.common.v1.Money transfer_fee = 5;
+  // Party that pays the transfer fee.
   TransferFeePayer fee_payer = 6;
+  // Current transfer state.
   TransferState state = 7;
+  // Policy version label attached to the transfer.
   string policy_version = 8;
+  // Reason code for the transfer. It is TRANSFER.
   tranche.common.v1.ReasonCode reason_code = 9;
+  // Time when the transfer was created.
   google.protobuf.Timestamp created_at = 10;
+  // Time when the transfer completed. It is unset until ownership moves.
   google.protobuf.Timestamp completed_at = 11;
 }
 
+// Request to create a draft pool.
 message CreatePoolRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Unique pool code. It must be non-empty.
   string code = 2 [(google.api.field_behavior) = REQUIRED];
+  // Human-readable pool name. It must be non-empty.
   string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Pool currency and scale. The currency must be three uppercase letters and
+  // the scale must be between 0 and 9.
   tranche.common.v1.CurrencySpec currency = 4 [(google.api.field_behavior) = REQUIRED];
+  // Default delivery strategy for the pool. UNSPECIFIED is rejected.
   DeliveryStrategy delivery_strategy = 5 [(google.api.field_behavior) = REQUIRED];
+  // Optional branch identifier as a UUID.
   string branch_id = 6;
+  // Policy version label for the pool. It must be non-empty.
   string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
+  // Optional inclusive start date in YYYY-MM-DD format. It is required before
+  // quotas can be created.
   string starts_on = 8;
+  // Optional inclusive end date in YYYY-MM-DD format. It must not be before
+  // starts_on.
   string ends_on = 9;
 }
 
+// Response with the created pool.
 message CreatePoolResponse {
+  // Pool in DRAFT status.
   Pool pool = 1;
 }
 
+// Request to read one pool.
 message GetPoolRequest {
+  // Identifier of the pool to read.
   string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one pool.
 message GetPoolResponse {
+  // Requested pool header.
   Pool pool = 1;
 }
 
+// Request to create a quota inside an ACTIVE pool.
 message CreateQuotaRequest {
+  // Identifier of the ACTIVE pool that will own the quota.
   string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Quota number unique inside the pool. It must be non-empty.
   string quota_no = 3 [(google.api.field_behavior) = REQUIRED];
+  // Opaque UUID of the participant that owns the quota.
   string participant_id = 4 [(google.api.field_behavior) = REQUIRED];
+  // Savings target. It carries currency and scale, must be positive, must
+  // match the pool currency and scale, and must equal installment_amount *
+  // installment_count.
   tranche.common.v1.Money target_amount = 5 [(google.api.field_behavior) = REQUIRED];
+  // Amount due in each installment. It must be positive and use the pool
+  // currency and scale.
   tranche.common.v1.Money installment_amount = 6 [(google.api.field_behavior) = REQUIRED];
+  // Number of installments and schedule rows. It must be positive.
   int32 installment_count = 7 [(google.api.field_behavior) = REQUIRED];
+  // Target delivery period. It must be positive.
   int32 target_period = 8 [(google.api.field_behavior) = REQUIRED];
+  // Delivery strategy for the quota. When UNSPECIFIED, the server copies the
+  // pool strategy.
   DeliveryStrategy delivery_strategy = 9 [(google.api.field_behavior) = REQUIRED];
+  // Optional branch identifier as a UUID. When empty, the server copies the
+  // pool branch.
   string branch_id = 10;
+  // Policy version label for the quota. When empty, the server copies the pool
+  // policy version.
   string policy_version = 11 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the created quota.
 message CreateQuotaResponse {
+  // Quota in PENDING state with paid_amount zero and a generated schedule.
   Quota quota = 1;
 }
 
+// Request to read one quota.
 message GetQuotaRequest {
+  // Identifier of the quota to read.
   string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one quota.
 message GetQuotaResponse {
+  // Requested quota.
   Quota quota = 1;
 }
 
+// Request to run one deterministic seeded lottery draw.
 message RunDrawRequest {
+  // Identifier of the ACTIVE LOTTERY pool.
   string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Period number for the draw. It must be positive.
   int32 period = 3 [(google.api.field_behavior) = REQUIRED];
+  // Draw number inside the period. It must be positive.
   int32 draw_no = 4 [(google.api.field_behavior) = REQUIRED];
+  // Non-empty seed bytes that drive the deterministic shuffle. The same seed
+  // and candidate list always select the same winner.
   bytes seed = 5 [(google.api.field_behavior) = REQUIRED];
+  // Shuffle algorithm. The only supported value is "sha256-fisher-yates-v1".
   string algorithm = 6 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label for the draw. When empty, the server copies the pool
+  // policy version.
   string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the stored draw and candidate snapshot.
 message RunDrawResponse {
+  // Immutable lottery draw with ordered candidates and one selected winner.
   LotteryDraw draw = 1;
 }
 
+// Request to persist one allocation plan.
 message CreateAllocationRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Allocation plan to validate and store. The quota must be ACTIVE or
+  // ELIGIBLE, and the plan must match the quota currency, scale, and target
+  // limit.
   AllocationPlan plan = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional identifier of the selected lottery draw entry. When set, the
+  // entry must be selected and belong to the same quota, pool, and period as
+  // the plan.
   string draw_entry_id = 3;
 }
 
+// Response with the persisted allocation.
 message CreateAllocationResponse {
+  // Allocation in DRAFT state.
   PoolAllocation allocation = 1;
 }
 
+// Request to revise future quota terms.
 message ReviseQuotaRequest {
+  // Identifier of the quota to revise.
   string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // First period affected by the revision. It must be positive.
   int32 effective_period = 3 [(google.api.field_behavior) = REQUIRED];
+  // New target amount. It must be positive, use the quota currency and scale,
+  // and not be below the paid amount.
   tranche.common.v1.Money new_target_amount = 4 [(google.api.field_behavior) = REQUIRED];
+  // New installment amount. It must be positive and use the quota currency and
+  // scale.
   tranche.common.v1.Money new_installment_amount = 5 [(google.api.field_behavior) = REQUIRED];
+  // New term length in months. It must be positive and at least
+  // effective_period.
   int32 new_term_months = 6 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label supplied by the caller. It must be non-empty in the
+  // request; the current handler copies the quota policy_version to the stored
+  // revision.
   string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the immutable revision and updated quota.
 message ReviseQuotaResponse {
+  // Immutable revision record with old and new terms.
   QuotaRevision revision = 1;
+  // Quota after the revision was applied.
   Quota quota = 2;
 }
 
+// Request to create an early-exit plan from paid-in principal.
 message RequestExitRequest {
+  // Identifier of the quota that requests the exit.
   string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Payout structure for the exit.
   SettlementMode settlement_mode = 3 [(google.api.field_behavior) = REQUIRED];
+  // Trigger rule for installments. Leave UNSPECIFIED for LUMP_SUM. It is
+  // required for INSTALLMENTS.
   InstallmentTrigger installment_trigger = 4;
+  // Number of installments. Leave zero for LUMP_SUM. For INSTALLMENTS it must
+  // be positive and no greater than settlement_amount.
   int32 max_months = 5;
+  // Paid-in principal used as the exit base. It must equal the quota paid
+  // amount and must be positive.
   tranche.common.v1.Money principal_base = 6 [(google.api.field_behavior) = REQUIRED];
+  // Amount withheld from the settlement. withheld_amount + settlement_amount
+  // must equal principal_base.
   tranche.common.v1.Money withheld_amount = 7 [(google.api.field_behavior) = REQUIRED];
+  // Amount paid out to the participant. withheld_amount + settlement_amount
+  // must equal principal_base.
   tranche.common.v1.Money settlement_amount = 8 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label for the exit. When empty, the server copies the quota
+  // policy version.
   string policy_version = 9 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the created early-exit plan.
 message RequestExitResponse {
+  // Exit plan in REQUESTED state with installment rows when applicable.
   QuotaExit exit = 1;
 }
 
+// Request to settle one installment of an installment-based early exit.
 message SettleExitInstallmentRequest {
+  // Identifier of the installment-based early-exit plan.
   string exit_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // One-based installment number to mark paid. The installment must be PLANNED
+  // or DUE.
   int32 installment_no = 2 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 3 [(google.api.field_behavior) = REQUIRED];
+  // Optional payment time. When unset, the server uses the current time.
   google.protobuf.Timestamp paid_at = 4;
 }
 
+// Response with the updated early-exit plan.
 message SettleExitInstallmentResponse {
+  // Exit plan in SETTLING or SETTLED state with updated paid_amount.
   QuotaExit exit = 1;
 }
 
+// Request to transfer a quota to a new participant.
 message TransferQuotaRequest {
+  // Identifier of the quota to transfer.
   string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // UUID of the receiving participant. It must differ from the current
+  // participant.
   string to_participant_id = 3 [(google.api.field_behavior) = REQUIRED];
+  // Transfer fee in the quota currency and scale. It must be zero for
+  // TRANSFER_FEE_PAYER_NONE and positive for other fee payers.
   tranche.common.v1.Money transfer_fee = 4 [(google.api.field_behavior) = REQUIRED];
+  // Party that pays the transfer fee.
   TransferFeePayer fee_payer = 5 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label supplied by the caller. It must be non-empty in the
+  // request; the current handler copies the quota policy_version to the
+  // transfer.
   string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the completed transfer and updated quota.
 message TransferQuotaResponse {
+  // Completed transfer record with from and to participants and completion
+  // time.
   QuotaTransfer transfer = 1;
+  // Quota with the new participant_id and the same quota id and operational
+  // state.
   Quota quota = 2;
 }
 
+// One planned installment in a quota schedule.
 message Schedule {
+  // Unique schedule row identifier.
   string id = 1;
+  // Identifier of the quota that owns the schedule row.
   string quota_id = 2;
+  // Period number of the installment, starting at 1.
   int32 period_no = 3;
+  // Calendar due date in YYYY-MM-DD format, derived from the pool starts_on
+  // date with month-end clamping.
   string due_on = 4;
+  // Installment amount in the quota currency and scale.
   tranche.common.v1.Money amount = 5;
+  // Schedule row status, such as PLANNED, DUE, PAID, WAIVED, or CANCELLED.
   string status = 6;
+  // Time when payment was recorded. It is unset while the row is unpaid.
   google.protobuf.Timestamp paid_at = 7;
 }
 
+// Request to activate a draft pool.
 message ActivatePoolRequest {
+  // Identifier of the DRAFT pool to activate.
   string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the activated pool.
 message ActivatePoolResponse {
+  // Pool in ACTIVE status.
   Pool pool = 1;
 }
 
+// Request to close an active pool.
 message ClosePoolRequest {
+  // Identifier of the ACTIVE pool to close.
   string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the closed pool.
 message ClosePoolResponse {
+  // Pool in CLOSED status.
   Pool pool = 1;
 }
 
+// Request to move a quota through the quota state machine.
 message TransitionQuotaStateRequest {
+  // Identifier of the quota to move.
   string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Target state for the quota. It must be defined and reachable from the
+  // current state.
   QuotaState target_state = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the updated quota.
 message TransitionQuotaStateResponse {
+  // Quota in its new state.
   Quota quota = 1;
 }
 
+// Request to list the installment schedule of one quota.
 message ListSchedulesRequest {
+  // Identifier of the quota whose schedule is listed.
   string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the quota schedule rows.
 message ListSchedulesResponse {
+  // Schedule rows ordered by period number.
   repeated Schedule schedules = 1;
 }
 
+// Request to read one lottery draw.
 message GetDrawRequest {
+  // Identifier of the lottery draw to read.
   string draw_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one lottery draw and its candidate entries.
 message GetDrawResponse {
+  // Requested lottery draw.
   LotteryDraw draw = 1;
 }
 
+// Request to read one allocation.
 message GetAllocationRequest {
+  // Identifier of the allocation to read.
   string allocation_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one allocation.
 message GetAllocationResponse {
+  // Requested allocation with its current state and funding mix.
   PoolAllocation allocation = 1;
 }
 
+// Request to read one early-exit plan.
 message GetExitRequest {
+  // Identifier of the early-exit plan to read.
   string exit_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one early-exit plan.
 message GetExitResponse {
+  // Requested early-exit plan with its installment rows.
   QuotaExit exit = 1;
 }
 
+// Request to read one quota transfer.
 message GetTransferRequest {
+  // Identifier of the transfer to read.
   string transfer_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one quota transfer.
 message GetTransferResponse {
+  // Requested transfer record.
   QuotaTransfer transfer = 1;
 }

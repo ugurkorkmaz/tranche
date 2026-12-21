@@ -1,3 +1,11 @@
+// Collateral service contracts for collateral, valuations, liens, and
+// defaults.
+//
+// Collateral protects pool exposure. A pledged collateral can carry active
+// pool liens up to its appraised value. Liens count toward the collateral gate
+// that guards accelerated delivery, delivered quota transfers, and early
+// exits. Unresolved defaults block those guarded operations.
+
 syntax = "proto3";
 
 package tranche.collateral.v1;
@@ -9,7 +17,18 @@ import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "tranche/common/v1/common.proto";
 
+// CollateralService manages collateral records, valuations, liens, defaults,
+// and audited default actions.
+//
+// Read methods require at least the member role. Mutations require at least
+// the operator role and an idempotency_key.
 service CollateralService {
+  // Registers a collateral record for a quota and participant.
+  //
+  // quota_id and participant_id must be UUIDs, collateral_type must be
+  // non-empty, and appraised_value must not be negative. A positive initial
+  // value starts the record as PLEDGED. A zero value starts it as
+  // PENDING_APPRAISAL until a positive valuation is recorded.
   rpc CreateCollateral(CreateCollateralRequest) returns (CreateCollateralResponse) {
     option (google.api.http) = {
       post: "/v1/collaterals"
@@ -17,12 +36,24 @@ service CollateralService {
     };
   }
 
+  // Reads one collateral record and its valuation history.
+  //
+  // Valuations are returned in ascending order by valued_at and id. The
+  // collateral state and current appraised_value reflect the latest valuation
+  // or default action.
   rpc GetCollateral(GetCollateralRequest) returns (GetCollateralResponse) {
     option (google.api.http) = {
       get: "/v1/collaterals/{collateral_id}"
     };
   }
 
+  // Appends an immutable valuation and updates the collateral value.
+  //
+  // The valuation currency and scale must match the collateral. A positive
+  // valuation moves PENDING_APPRAISAL to PLEDGED. Valuations are allowed for
+  // PENDING_APPRAISAL, PLEDGED, DEFAULT_TRIGGERED, and ENFORCEMENT states.
+  // RELEASED and LIQUIDATED collateral reject new valuations. The source and
+  // valued_at fields are required.
   rpc RecordValuation(RecordValuationRequest) returns (RecordValuationResponse) {
     option (google.api.http) = {
       post: "/v1/collaterals/{collateral_id}/valuations"
@@ -30,6 +61,13 @@ service CollateralService {
     };
   }
 
+  // Opens a collateral default for a quota.
+  //
+  // A quota can have only one unresolved default at a time. When collateral_id
+  // is supplied, the collateral must belong to the quota, match the
+  // missed_amount currency and scale, and be PLEDGED. It moves to
+  // DEFAULT_TRIGGERED. If reason_code is UNSPECIFIED, the server stores
+  // COLLATERAL_DEFAULT.
   rpc OpenDefault(OpenDefaultRequest) returns (OpenDefaultResponse) {
     option (google.api.http) = {
       post: "/v1/defaults"
@@ -37,6 +75,27 @@ service CollateralService {
     };
   }
 
+  // Records one audited default action and advances the default and collateral
+  // state.
+  //
+  // The action is stored with status DONE. Action effects:
+  //
+  //   - NOTICE moves OPEN to NOTICE.
+  //   - RESTRUCTURE moves OPEN or NOTICE to RESTRUCTURED.
+  //   - ENFORCEMENT moves NOTICE or RESTRUCTURED to ENFORCEMENT. Linked
+  //     collateral moves to ENFORCEMENT and active liens become ENFORCED.
+  //   - LIQUIDATION moves ENFORCEMENT to LIQUIDATED. Linked collateral moves to
+  //     LIQUIDATED and active liens become ENFORCED.
+  //   - RESOLUTION closes the default as RESOLVED. Linked collateral returns
+  //     to PLEDGED unless it was liquidated, and enforced liens return to
+  //     ACTIVE when collateral is restored.
+  //   - REVALUATION and LIEN_HARDENING record an audit step without changing
+  //     the default state. They require the default to be OPEN, NOTICE,
+  //     RESTRUCTURED, or ENFORCEMENT.
+  //
+  // Actions on a RESOLVED default are rejected. The stored reason code follows
+  // the action: DEFAULT_ESCALATION by default, ENFORCEMENT for enforcement,
+  // LIQUIDATED for liquidation, and SETTLED for resolution.
   rpc RecordDefaultAction(RecordDefaultActionRequest) returns (RecordDefaultActionResponse) {
     option (google.api.http) = {
       post: "/v1/defaults/{default_id}/actions"
@@ -44,6 +103,12 @@ service CollateralService {
     };
   }
 
+  // Creates an active pool lien against a pledged collateral.
+  //
+  // The collateral must be PLEDGED. priority and amount must be positive and
+  // match the collateral currency and scale. Priority is unique among active
+  // liens on the same collateral. Total active lien amount cannot exceed the
+  // collateral appraised_value.
   rpc CreateLien(CreateLienRequest) returns (CreateLienResponse) {
     option (google.api.http) = {
       post: "/v1/collaterals/{collateral_id}/liens"
@@ -51,12 +116,20 @@ service CollateralService {
     };
   }
 
+  // Lists liens for one collateral.
+  //
+  // Liens are ordered by priority, creation time, and id. Released and
+  // enforced liens remain in the list for history.
   rpc ListLiens(ListLiensRequest) returns (ListLiensResponse) {
     option (google.api.http) = {
       get: "/v1/collaterals/{collateral_id}/liens"
     };
   }
 
+  // Releases one active lien.
+  //
+  // The lien must be ACTIVE. It moves to RELEASED and records released_at.
+  // Releasing a lien that is already released or enforced is rejected.
   rpc ReleaseLien(ReleaseLienRequest) returns (ReleaseLienResponse) {
     option (google.api.http) = {
       post: "/v1/liens/{lien_id}/release"
@@ -64,6 +137,10 @@ service CollateralService {
     };
   }
 
+  // Releases a pledged collateral record.
+  //
+  // The collateral must be PLEDGED and have no active liens. It moves to
+  // RELEASED. Released collateral rejects new liens and new valuations.
   rpc ReleaseCollateral(ReleaseCollateralRequest) returns (ReleaseCollateralResponse) {
     option (google.api.http) = {
       post: "/v1/collaterals/{collateral_id}/release"
@@ -71,6 +148,10 @@ service CollateralService {
     };
   }
 
+  // Reads one default record with its ordered action history.
+  //
+  // Returns NOT_FOUND when the default id does not exist. Actions are returned
+  // oldest first with actor, policy version, and reason code.
   rpc GetDefault(GetDefaultRequest) returns (GetDefaultResponse) {
     option (google.api.http) = {
       get: "/v1/defaults/{default_id}"
@@ -78,217 +159,428 @@ service CollateralService {
   }
 }
 
+// Lifecycle state of one collateral record.
+//
+// Normal flow: NONE -> PENDING_APPRAISAL -> PLEDGED -> RELEASED. A pledged
+// collateral can move to DEFAULT_TRIGGERED -> ENFORCEMENT -> LIQUIDATED. A
+// default resolved before liquidation returns the collateral to PLEDGED.
 enum CollateralState {
+  // Default zero value. It is never returned for a stored collateral.
   COLLATERAL_STATE_UNSPECIFIED = 0;
+  // No collateral is attached. This is a state model starting point and is not
+  // stored for an active collateral row.
   COLLATERAL_STATE_NONE = 1;
+  // The collateral is recorded but has no positive appraisal yet. It cannot
+  // carry liens until a positive valuation moves it to PLEDGED.
   COLLATERAL_STATE_PENDING_APPRAISAL = 2;
+  // The collateral is pledged to the quota. It can carry active liens and
+  // counts toward collateral gate coverage.
   COLLATERAL_STATE_PLEDGED = 3;
+  // The collateral was released after all liens were cleared. It rejects new
+  // liens and valuations.
   COLLATERAL_STATE_RELEASED = 4;
+  // A default was opened against the quota. The collateral is frozen while the
+  // case is worked.
   COLLATERAL_STATE_DEFAULT_TRIGGERED = 5;
+  // The default entered formal enforcement. Active liens on the collateral are
+  // marked ENFORCED.
   COLLATERAL_STATE_ENFORCEMENT = 6;
+  // The collateral was liquidated to settle the default. This is an end state.
   COLLATERAL_STATE_LIQUIDATED = 7;
 }
 
+// Lifecycle state of a collateral default case.
+//
+// The case starts OPEN. Each recorded action moves it forward through NOTICE,
+// RESTRUCTURED, ENFORCEMENT, and LIQUIDATED as applicable. RESOLUTION moves any
+// non-resolved case to RESOLVED.
 enum DefaultState {
+  // Default zero value. It is never returned for a stored default.
   DEFAULT_STATE_UNSPECIFIED = 0;
+  // The default was opened and is waiting for the first action.
   DEFAULT_STATE_OPEN = 1;
+  // A notice action was recorded.
   DEFAULT_STATE_NOTICE = 2;
+  // The default was restructured.
   DEFAULT_STATE_RESTRUCTURED = 3;
+  // The default entered enforcement. Linked collateral is in enforcement and
+  // liens are enforced.
   DEFAULT_STATE_ENFORCEMENT = 4;
+  // Linked collateral was liquidated.
   DEFAULT_STATE_LIQUIDATED = 5;
+  // The default is closed. No more actions may be recorded.
   DEFAULT_STATE_RESOLVED = 6;
 }
 
+// Kind of audited step recorded on a collateral default.
 enum DefaultActionType {
+  // Default zero value. It is rejected by RecordDefaultAction.
   DEFAULT_ACTION_TYPE_UNSPECIFIED = 0;
+  // Sends a default notice. Moves OPEN to NOTICE.
   DEFAULT_ACTION_TYPE_NOTICE = 1;
+  // Restructures the default. Moves OPEN or NOTICE to RESTRUCTURED.
   DEFAULT_ACTION_TYPE_RESTRUCTURE = 2;
+  // Records a revaluation step during the default without changing the default
+  // state.
   DEFAULT_ACTION_TYPE_REVALUATION = 3;
+  // Records lien hardening work during the default without changing the
+  // default state.
   DEFAULT_ACTION_TYPE_LIEN_HARDENING = 4;
+  // Starts enforcement. Moves NOTICE or RESTRUCTURED to ENFORCEMENT, moves
+  // linked collateral to ENFORCEMENT, and marks active liens ENFORCED.
   DEFAULT_ACTION_TYPE_ENFORCEMENT = 5;
+  // Liquidates linked collateral. Moves ENFORCEMENT to LIQUIDATED, moves
+  // collateral to LIQUIDATED, and marks active liens ENFORCED.
   DEFAULT_ACTION_TYPE_LIQUIDATION = 6;
+  // Resolves the default. Moves the default to RESOLVED and restores
+  // non-liquidated collateral and liens when possible.
   DEFAULT_ACTION_TYPE_RESOLUTION = 7;
 }
 
+// Execution status of a recorded default action.
 enum ActionStatus {
+  // Default zero value. It is never returned for a stored action.
   ACTION_STATUS_UNSPECIFIED = 0;
+  // The action is planned but not executed.
   ACTION_STATUS_PLANNED = 1;
+  // The action was executed and stored in the audit trail. Actions created by
+  // RecordDefaultAction use this status.
   ACTION_STATUS_DONE = 2;
+  // The action was cancelled and has no effect.
   ACTION_STATUS_CANCELLED = 3;
 }
 
+// One collateral record linked to a quota and participant.
 message Collateral {
+  // Unique collateral identifier.
   string id = 1;
+  // Identifier of the quota this collateral protects.
   string quota_id = 2;
+  // Opaque UUID of the participant that owns the collateral. The collateral
+  // gate checks this owner during quota transfers.
   string participant_id = 3;
+  // Collateral type label, such as PROPERTY, VEHICLE, or CASH. It must be
+  // non-empty.
   string collateral_type = 4;
+  // Optional human-readable description of the collateral.
   string description = 5;
+  // Current appraised value. It uses scaled integer money and must not be
+  // negative. A new valuation replaces this value on the collateral header.
   tranche.common.v1.Money appraised_value = 6;
+  // Current lifecycle state of the collateral.
   CollateralState state = 7;
+  // Policy version label attached to the collateral.
   string policy_version = 8;
+  // Optional branch identifier as a UUID.
   string branch_id = 9;
+  // Time when the collateral record was created.
   google.protobuf.Timestamp created_at = 10;
+  // Time when the collateral record last changed.
   google.protobuf.Timestamp updated_at = 11;
 }
 
+// One immutable collateral valuation.
+//
+// Valuations are append-only. The latest valuation updates the collateral
+// appraised_value, while older rows stay for audit history.
 message CollateralValuation {
+  // Unique valuation identifier.
   string id = 1;
+  // Identifier of the collateral that was valued.
   string collateral_id = 2;
+  // Appraised value at valued_at. It uses the collateral currency and scale
+  // and must not be negative.
   tranche.common.v1.Money appraised_value = 3;
+  // Source of the valuation, such as an appraisal report or system feed. It
+  // must be non-empty.
   string source = 4;
+  // Business time when the valuation was made.
   google.protobuf.Timestamp valued_at = 5;
+  // Time when the valuation row was stored.
   google.protobuf.Timestamp created_at = 6;
 }
 
+// One audited step in a collateral default case.
 message CollateralAction {
+  // Unique action identifier.
   string id = 1;
+  // Identifier of the default case that owns this action.
   string default_id = 2;
+  // Kind of default action that was recorded.
   DefaultActionType action_type = 3;
+  // Execution status. Actions recorded through the API are stored as DONE.
   ActionStatus status = 4;
+  // Optional operator note that explains the action.
   string note = 5;
+  // Opaque reference to the actor that performed the action. It must be
+  // non-empty.
   string actor_ref = 6;
+  // Policy version label attached to this action.
   string policy_version = 7;
+  // Reason code derived from the action type, such as DEFAULT_ESCALATION,
+  // ENFORCEMENT, LIQUIDATED, or SETTLED.
   tranche.common.v1.ReasonCode reason_code = 8;
+  // Time when the action row was stored.
   google.protobuf.Timestamp created_at = 9;
+  // Business time when the action was performed. The server uses the current
+  // time when the request leaves performed_at unset.
   google.protobuf.Timestamp performed_at = 10;
 }
 
+// One collateral default case with its action history.
 message CollateralDefault {
+  // Unique default identifier.
   string id = 1;
+  // Identifier of the quota in default.
   string quota_id = 2;
+  // Optional identifier of the linked collateral. It is empty when the case
+  // tracks only the quota default without a specific collateral record.
   string collateral_id = 3;
+  // Current lifecycle state of the default case.
   DefaultState state = 4;
+  // Missed amount that opened the default. It uses scaled integer money and
+  // must not be negative.
   tranche.common.v1.Money missed_amount = 5;
+  // Policy version label from the latest update to the default case.
   string policy_version = 6;
+  // Reason code from the latest update to the default case.
   tranche.common.v1.ReasonCode reason_code = 7;
+  // Time when the default was opened.
   google.protobuf.Timestamp opened_at = 8;
+  // Time when the default was resolved. It is unset while the case is open.
   google.protobuf.Timestamp resolved_at = 9;
+  // Ordered action history for this default, oldest first.
   repeated CollateralAction actions = 10;
 }
 
+// Request to register a collateral record.
 message CreateCollateralRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the quota this collateral protects.
   string quota_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Opaque UUID of the participant that owns the collateral.
   string participant_id = 3 [(google.api.field_behavior) = REQUIRED];
+  // Non-empty collateral type label, such as PROPERTY, VEHICLE, or CASH.
   string collateral_type = 4 [(google.api.field_behavior) = REQUIRED];
+  // Optional human-readable description of the collateral.
   string description = 5;
+  // Initial appraised value. It carries currency and scale and must not be
+  // negative. A positive value starts the collateral as PLEDGED.
   tranche.common.v1.Money appraised_value = 6 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label for the collateral. It must be non-empty.
   string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
+  // Optional branch identifier as a UUID.
   string branch_id = 8;
 }
 
+// Response with the created collateral record.
 message CreateCollateralResponse {
+  // Collateral in PLEDGED or PENDING_APPRAISAL state.
   Collateral collateral = 1;
 }
 
+// Request to read one collateral record.
 message GetCollateralRequest {
+  // Identifier of the collateral to read.
   string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one collateral record and its valuation history.
 message GetCollateralResponse {
+  // Current collateral header and state.
   Collateral collateral = 1;
+  // Immutable valuations ordered by valued_at and id.
   repeated CollateralValuation valuations = 2;
 }
 
+// Request to append a collateral valuation.
 message RecordValuationRequest {
+  // Identifier of the collateral to value.
   string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // New appraised value. It must match the collateral currency and scale and
+  // must not be negative.
   tranche.common.v1.Money appraised_value = 3 [(google.api.field_behavior) = REQUIRED];
+  // Source of the valuation. It must be non-empty.
   string source = 4 [(google.api.field_behavior) = REQUIRED];
+  // Business time when the valuation was made. It is required.
   google.protobuf.Timestamp valued_at = 5 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the appended valuation.
 message RecordValuationResponse {
+  // Immutable valuation that was appended.
   CollateralValuation valuation = 1;
 }
 
+// Request to open a collateral default for a quota.
 message OpenDefaultRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the quota in default.
   string quota_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional identifier of the collateral to link to the default. When set,
+  // the collateral must belong to the same quota, match the missed_amount
+  // currency and scale, and be PLEDGED.
   string collateral_id = 3;
+  // Missed amount that opened the default. It carries currency and scale and
+  // must not be negative.
   tranche.common.v1.Money missed_amount = 4 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label for the default. It must be non-empty.
   string policy_version = 5 [(google.api.field_behavior) = REQUIRED];
+  // Reason code for opening the default. When UNSPECIFIED, the server stores
+  // COLLATERAL_DEFAULT.
   tranche.common.v1.ReasonCode reason_code = 6 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the opened default case.
 message OpenDefaultResponse {
+  // Default case in OPEN state, with any linked collateral moved to
+  // DEFAULT_TRIGGERED.
   CollateralDefault default_record = 1;
 }
 
+// Request to record one audited action on a default case.
 message RecordDefaultActionRequest {
+  // Identifier of the default case.
   string default_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Kind of action to record. The action drives default state and linked
+  // collateral changes as described on RecordDefaultAction.
   DefaultActionType action_type = 3 [(google.api.field_behavior) = REQUIRED];
+  // Optional operator note that explains the action.
   string note = 4;
+  // Opaque reference to the actor that performed the action. It must be
+  // non-empty.
   string actor_ref = 5 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label for this action. It must be non-empty.
   string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+  // Optional business time when the action was performed. When unset, the
+  // server uses the current time.
   google.protobuf.Timestamp performed_at = 7;
 }
 
+// Response with the recorded default action.
 message RecordDefaultActionResponse {
+  // Audited action stored with status DONE.
   CollateralAction action = 1;
 }
 
+// Status of one pool lien against a collateral record.
 enum LienStatus {
+  // Default zero value. It is never returned for a stored lien.
   LIEN_STATUS_UNSPECIFIED = 0;
+  // The lien is active. Active liens count toward collateral gate coverage and
+  // block collateral release.
   LIEN_STATUS_ACTIVE = 1;
+  // The lien was released and no longer counts toward coverage. released_at
+  // is set.
   LIEN_STATUS_RELEASED = 2;
+  // The lien was enforced during default enforcement or liquidation. It does
+  // not count as active coverage.
   LIEN_STATUS_ENFORCED = 3;
 }
 
+// One pool lien against a collateral record.
+//
+// A lien gives a pool a claim on the collateral up to amount. Active liens for
+// a pool on pledged collateral count toward the coverage checked by the
+// collateral gate.
 message Lien {
+  // Unique lien identifier.
   string id = 1;
+  // Identifier of the collateral that carries this lien.
   string collateral_id = 2;
+  // Identifier of the pool that holds this lien.
   string pool_id = 3;
+  // Lien priority. Lower numbers rank first. Priority is unique among active
+  // liens on the same collateral.
   int32 priority = 4;
+  // Lien amount. It uses the collateral currency and scale, must be positive,
+  // and counts toward the total active lien limit.
   tranche.common.v1.Money amount = 5;
+  // Current lien status.
   LienStatus status = 6;
+  // Time when the lien was created.
   google.protobuf.Timestamp created_at = 7;
+  // Time when the lien was released. It is set only when status is RELEASED.
   google.protobuf.Timestamp released_at = 8;
 }
 
+// Request to create a lien on a pledged collateral.
 message CreateLienRequest {
+  // Identifier of the PLEDGED collateral.
   string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the pool that holds the lien.
   string pool_id = 3 [(google.api.field_behavior) = REQUIRED];
+  // Positive lien priority. Lower numbers rank first and must be unique among
+  // active liens on this collateral.
   int32 priority = 4 [(google.api.field_behavior) = REQUIRED];
+  // Positive lien amount. It must use the collateral currency and scale, and
+  // active liens together cannot exceed the collateral appraised_value.
   tranche.common.v1.Money amount = 5 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the created lien.
 message CreateLienResponse {
+  // Active lien on the collateral.
   Lien lien = 1;
 }
 
+// Request to list the liens of one collateral.
 message ListLiensRequest {
+  // Identifier of the collateral whose liens are listed.
   string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the liens of one collateral.
 message ListLiensResponse {
+  // Liens ordered by priority, creation time, and id.
   repeated Lien liens = 1;
 }
 
+// Request to release one active lien.
 message ReleaseLienRequest {
+  // Identifier of the ACTIVE lien to release.
   string lien_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the released lien.
 message ReleaseLienResponse {
+  // Lien in RELEASED state with released_at set.
   Lien lien = 1;
 }
 
+// Request to release one pledged collateral.
 message ReleaseCollateralRequest {
+  // Identifier of the PLEDGED collateral to release. It must have no active
+  // liens.
   string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the released collateral.
 message ReleaseCollateralResponse {
+  // Collateral in RELEASED state.
   Collateral collateral = 1;
 }
 
+// Request to read one default case.
 message GetDefaultRequest {
+  // Identifier of the default case to read.
   string default_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one default case and its action history.
 message GetDefaultResponse {
+  // Default case with ordered actions.
   CollateralDefault default_record = 1;
 }

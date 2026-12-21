@@ -24,7 +24,10 @@ transaction interceptor, error mapping, JWT auth, RBAC roles, and demo-mode
 gating, and gRPC/Gateway handlers for all six proto services: ledger, pool,
 liquidity, collateral, policy, and runtime, with the public API expanded for
 end-to-end pool, waterfall, collateral, sim run, outbox replay, and ledger
-reversal flows. The Flutter client is next.
+reversal flows. The protobuf contracts carry full simple English documentation
+for every service, RPC, message, field, and enum, and the server serves a
+generated OpenAPI 2.0 spec at `GET /openapi.json` with a Swagger UI page at
+`GET /docs`. The Flutter client is next.
 
 ## Development
 
@@ -36,14 +39,16 @@ make proto-tools    # install pinned Buf and protoc plugins
 make db-up          # start local PostgreSQL 17
 make check          # RFC check, proto lint, format check, vet, build, and tests
 make migrate        # apply database migrations
-go run ./cmd/tranche serve # start gRPC + Gateway server
-make proto-generate # generate Go gRPC and Gateway code from protos
+go run ./cmd/tranche serve # start gRPC + Gateway server (docs at /docs)
+make proto-generate # generate Go gRPC, Gateway, and OpenAPI files from protos
+make proto-check    # fail if generated proto outputs are stale
 make db-down        # stop local PostgreSQL
 ```
 
 Run `make help` for all targets. See [docs/database.md](./docs/database.md) for
 roles, grants, and the `SET LOCAL search_path` rule,
-[docs/api.md](./docs/api.md) for the protobuf and Gateway contract rules,
+[docs/api.md](./docs/api.md) for the protobuf documentation rules, OpenAPI
+generation, and Gateway contract rules,
 [docs/ledger.md](./docs/ledger.md) for the ledger core API,
 [docs/policy.md](./docs/policy.md) for the policy engine, limits, signed
 activation, and evaluation traces, [docs/pool.md](./docs/pool.md) for the pool
