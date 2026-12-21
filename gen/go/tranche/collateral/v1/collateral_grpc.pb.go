@@ -29,6 +29,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	CollateralService_CreateCollateral_FullMethodName    = "/tranche.collateral.v1.CollateralService/CreateCollateral"
 	CollateralService_GetCollateral_FullMethodName       = "/tranche.collateral.v1.CollateralService/GetCollateral"
+	CollateralService_ListCollaterals_FullMethodName     = "/tranche.collateral.v1.CollateralService/ListCollaterals"
 	CollateralService_RecordValuation_FullMethodName     = "/tranche.collateral.v1.CollateralService/RecordValuation"
 	CollateralService_OpenDefault_FullMethodName         = "/tranche.collateral.v1.CollateralService/OpenDefault"
 	CollateralService_RecordDefaultAction_FullMethodName = "/tranche.collateral.v1.CollateralService/RecordDefaultAction"
@@ -37,6 +38,7 @@ const (
 	CollateralService_ReleaseLien_FullMethodName         = "/tranche.collateral.v1.CollateralService/ReleaseLien"
 	CollateralService_ReleaseCollateral_FullMethodName   = "/tranche.collateral.v1.CollateralService/ReleaseCollateral"
 	CollateralService_GetDefault_FullMethodName          = "/tranche.collateral.v1.CollateralService/GetDefault"
+	CollateralService_ListDefaults_FullMethodName        = "/tranche.collateral.v1.CollateralService/ListDefaults"
 )
 
 // CollateralServiceClient is the client API for CollateralService service.
@@ -62,6 +64,14 @@ type CollateralServiceClient interface {
 	// collateral state and current appraised_value reflect the latest valuation
 	// or default action.
 	GetCollateral(ctx context.Context, in *GetCollateralRequest, opts ...grpc.CallOption) (*GetCollateralResponse, error)
+	// Lists collateral records ordered by creation time descending, then id.
+	//
+	// An optional quota_id filter must be a UUID when set. Each item contains
+	// the collateral header and current appraised value but not its valuation
+	// history; call GetCollateral for valuations. The current handler returns
+	// all matching rows and leaves the page metadata unset. Requires at least
+	// the member role.
+	ListCollaterals(ctx context.Context, in *ListCollateralsRequest, opts ...grpc.CallOption) (*ListCollateralsResponse, error)
 	// Appends an immutable valuation and updates the collateral value.
 	//
 	// The valuation currency and scale must match the collateral. A positive
@@ -127,6 +137,13 @@ type CollateralServiceClient interface {
 	// Returns NOT_FOUND when the default id does not exist. Actions are returned
 	// oldest first with actor, policy version, and reason code.
 	GetDefault(ctx context.Context, in *GetDefaultRequest, opts ...grpc.CallOption) (*GetDefaultResponse, error)
+	// Lists collateral defaults ordered by opening time descending, then id.
+	//
+	// An optional quota_id filter must be a UUID when set. Actions are omitted
+	// from list items; call GetDefault to read the ordered action trail. The
+	// current handler returns all matching rows and leaves the page metadata
+	// unset. Requires at least the member role.
+	ListDefaults(ctx context.Context, in *ListDefaultsRequest, opts ...grpc.CallOption) (*ListDefaultsResponse, error)
 }
 
 type collateralServiceClient struct {
@@ -151,6 +168,16 @@ func (c *collateralServiceClient) GetCollateral(ctx context.Context, in *GetColl
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetCollateralResponse)
 	err := c.cc.Invoke(ctx, CollateralService_GetCollateral_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *collateralServiceClient) ListCollaterals(ctx context.Context, in *ListCollateralsRequest, opts ...grpc.CallOption) (*ListCollateralsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCollateralsResponse)
+	err := c.cc.Invoke(ctx, CollateralService_ListCollaterals_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -237,6 +264,16 @@ func (c *collateralServiceClient) GetDefault(ctx context.Context, in *GetDefault
 	return out, nil
 }
 
+func (c *collateralServiceClient) ListDefaults(ctx context.Context, in *ListDefaultsRequest, opts ...grpc.CallOption) (*ListDefaultsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDefaultsResponse)
+	err := c.cc.Invoke(ctx, CollateralService_ListDefaults_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CollateralServiceServer is the server API for CollateralService service.
 // All implementations must embed UnimplementedCollateralServiceServer
 // for forward compatibility.
@@ -260,6 +297,14 @@ type CollateralServiceServer interface {
 	// collateral state and current appraised_value reflect the latest valuation
 	// or default action.
 	GetCollateral(context.Context, *GetCollateralRequest) (*GetCollateralResponse, error)
+	// Lists collateral records ordered by creation time descending, then id.
+	//
+	// An optional quota_id filter must be a UUID when set. Each item contains
+	// the collateral header and current appraised value but not its valuation
+	// history; call GetCollateral for valuations. The current handler returns
+	// all matching rows and leaves the page metadata unset. Requires at least
+	// the member role.
+	ListCollaterals(context.Context, *ListCollateralsRequest) (*ListCollateralsResponse, error)
 	// Appends an immutable valuation and updates the collateral value.
 	//
 	// The valuation currency and scale must match the collateral. A positive
@@ -325,6 +370,13 @@ type CollateralServiceServer interface {
 	// Returns NOT_FOUND when the default id does not exist. Actions are returned
 	// oldest first with actor, policy version, and reason code.
 	GetDefault(context.Context, *GetDefaultRequest) (*GetDefaultResponse, error)
+	// Lists collateral defaults ordered by opening time descending, then id.
+	//
+	// An optional quota_id filter must be a UUID when set. Actions are omitted
+	// from list items; call GetDefault to read the ordered action trail. The
+	// current handler returns all matching rows and leaves the page metadata
+	// unset. Requires at least the member role.
+	ListDefaults(context.Context, *ListDefaultsRequest) (*ListDefaultsResponse, error)
 	mustEmbedUnimplementedCollateralServiceServer()
 }
 
@@ -340,6 +392,9 @@ func (UnimplementedCollateralServiceServer) CreateCollateral(context.Context, *C
 }
 func (UnimplementedCollateralServiceServer) GetCollateral(context.Context, *GetCollateralRequest) (*GetCollateralResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCollateral not implemented")
+}
+func (UnimplementedCollateralServiceServer) ListCollaterals(context.Context, *ListCollateralsRequest) (*ListCollateralsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCollaterals not implemented")
 }
 func (UnimplementedCollateralServiceServer) RecordValuation(context.Context, *RecordValuationRequest) (*RecordValuationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordValuation not implemented")
@@ -364,6 +419,9 @@ func (UnimplementedCollateralServiceServer) ReleaseCollateral(context.Context, *
 }
 func (UnimplementedCollateralServiceServer) GetDefault(context.Context, *GetDefaultRequest) (*GetDefaultResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDefault not implemented")
+}
+func (UnimplementedCollateralServiceServer) ListDefaults(context.Context, *ListDefaultsRequest) (*ListDefaultsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDefaults not implemented")
 }
 func (UnimplementedCollateralServiceServer) mustEmbedUnimplementedCollateralServiceServer() {}
 func (UnimplementedCollateralServiceServer) testEmbeddedByValue()                           {}
@@ -418,6 +476,24 @@ func _CollateralService_GetCollateral_Handler(srv interface{}, ctx context.Conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(CollateralServiceServer).GetCollateral(ctx, req.(*GetCollateralRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CollateralService_ListCollaterals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCollateralsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CollateralServiceServer).ListCollaterals(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CollateralService_ListCollaterals_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CollateralServiceServer).ListCollaterals(ctx, req.(*ListCollateralsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -566,6 +642,24 @@ func _CollateralService_GetDefault_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CollateralService_ListDefaults_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDefaultsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CollateralServiceServer).ListDefaults(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CollateralService_ListDefaults_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CollateralServiceServer).ListDefaults(ctx, req.(*ListDefaultsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CollateralService_ServiceDesc is the grpc.ServiceDesc for CollateralService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -580,6 +674,10 @@ var CollateralService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCollateral",
 			Handler:    _CollateralService_GetCollateral_Handler,
+		},
+		{
+			MethodName: "ListCollaterals",
+			Handler:    _CollateralService_ListCollaterals_Handler,
 		},
 		{
 			MethodName: "RecordValuation",
@@ -612,6 +710,10 @@ var CollateralService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDefault",
 			Handler:    _CollateralService_GetDefault_Handler,
+		},
+		{
+			MethodName: "ListDefaults",
+			Handler:    _CollateralService_ListDefaults_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

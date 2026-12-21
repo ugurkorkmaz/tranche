@@ -120,20 +120,20 @@ handling, and error mapping apply equally to gRPC and REST requests.
 
 - Ledger: post/replay/conflict transactions, get transaction, list accounts,
   and transaction reversal.
-- Pool: create/get/activate/close pool, create/get quota, quota state
-  transitions, schedule listing, lottery draw/run/get, allocation create/get,
-  quota revision, quota installment payment recording with ledger posting,
-  early exit request/get, exit installment settlement, and quota transfer
-  create/get with the real collateral gate.
+- Pool: create/get/activate/close/list pool, create/get/list quota, quota state
+  transitions, schedule listing, lottery draw/run/get, allocation create/get/
+  list, quota revision, quota installment payment recording with ledger
+  posting, early exit request/get, exit installment settlement, and quota
+  transfer create/get with the real collateral gate.
 - Policy: signing keys (register/list), policies, versions, signed activation,
   and evaluation.
 - Runtime: virtual clock (read/advance), branches (create/list), sim run
   lifecycle (create/start/finish/get), and outbox get/replay.
-- Liquidity: liquidity position, reserve configuration, bridge facilities,
-  tranche open/draw/repay, slip recording, and period-close waterfall with
-  conservation report.
-- Collateral: collateral create/get/release, valuations, lien create/list/
-  release, default opening/read, and audited default actions.
+- Liquidity: liquidity position, reserve configuration, bridge facility
+  create/list, tranche open/draw/repay, slip recording, and period-close
+  waterfall with conservation report.
+- Collateral: collateral create/get/list/release, valuations, lien create/
+  list/release, default opening/get/list, and audited default actions.
 
 Background worker operations (outbox claim/complete/fail, lease administration),
 ledger reconciliation/snapshots, and payment adapters remain internal Go APIs

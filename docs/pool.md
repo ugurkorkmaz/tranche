@@ -74,6 +74,24 @@ Repeating a key with the same request returns the stored result with
 `ledger.ErrIdempotencyConflict`. Validation errors happen before claiming a key;
 database errors roll back the claim.
 
+## List reads
+
+The public API exposes read-only list methods with optional filters. They are
+available to members and operators and do not require idempotency keys. The
+current handlers return all matching rows; `page` fields are reserved for
+future pagination and are left unset.
+
+- `ListPools` returns pools ordered by `created_at DESC, id` and accepts an
+  optional status filter (`DRAFT`, `ACTIVE`, or `CLOSED`).
+- `ListQuotas` returns quotas ordered by `created_at DESC, id` and accepts
+  optional `pool_id`, `participant_id`, and `state` filters. Non-empty ids must
+  be UUIDs and the state must be a known quota state.
+- `ListAllocations` returns allocation plans ordered by `period DESC,
+  created_at, id` and accepts optional `pool_id` and `quota_id` filters.
+
+Empty filters match every value. Unknown filters return validation errors
+before any query runs.
+
 ## Quota payments
 
 `RecordPayment` settles one full installment schedule row for a quota:

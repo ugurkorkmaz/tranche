@@ -144,6 +144,18 @@ Gate failures wrap `ErrCollateralRequired`, `ErrCollateralBlocked`, or
 `ErrDefaultInProgress`; pool commands wrap them with
 `pool.ErrCollateralNotVerified` and roll back the whole command.
 
+## List reads
+
+- `ListCollaterals` returns collateral headers ordered by creation time
+  descending, then id, with an optional `quota_id` filter. Valuation history is
+  omitted; call `GetCollateral` for it.
+- `ListDefaults` returns defaults ordered by opening time descending, then id,
+  with an optional `quota_id` filter. The `actions` list is empty in list
+  responses; call `GetDefault` for the ordered action trail.
+
+Both methods require at least the member role and leave pagination metadata
+unset for now. Non-empty quota ids must be UUIDs.
+
 ## Scope boundary
 
 The collateral gate is wired into pool accelerated delivery, transfer, and

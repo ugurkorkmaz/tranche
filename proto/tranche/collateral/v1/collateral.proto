@@ -47,6 +47,19 @@ service CollateralService {
     };
   }
 
+  // Lists collateral records ordered by creation time descending, then id.
+  //
+  // An optional quota_id filter must be a UUID when set. Each item contains
+  // the collateral header and current appraised value but not its valuation
+  // history; call GetCollateral for valuations. The current handler returns
+  // all matching rows and leaves the page metadata unset. Requires at least
+  // the member role.
+  rpc ListCollaterals(ListCollateralsRequest) returns (ListCollateralsResponse) {
+    option (google.api.http) = {
+      get: "/v1/collaterals"
+    };
+  }
+
   // Appends an immutable valuation and updates the collateral value.
   //
   // The valuation currency and scale must match the collateral. A positive
@@ -155,6 +168,18 @@ service CollateralService {
   rpc GetDefault(GetDefaultRequest) returns (GetDefaultResponse) {
     option (google.api.http) = {
       get: "/v1/defaults/{default_id}"
+    };
+  }
+
+  // Lists collateral defaults ordered by opening time descending, then id.
+  //
+  // An optional quota_id filter must be a UUID when set. Actions are omitted
+  // from list items; call GetDefault to read the ordered action trail. The
+  // current handler returns all matching rows and leaves the page metadata
+  // unset. Requires at least the member role.
+  rpc ListDefaults(ListDefaultsRequest) returns (ListDefaultsResponse) {
+    option (google.api.http) = {
+      get: "/v1/defaults"
     };
   }
 }
@@ -583,4 +608,44 @@ message GetDefaultRequest {
 message GetDefaultResponse {
   // Default case with ordered actions.
   CollateralDefault default_record = 1;
+}
+
+// Request to list collateral records.
+message ListCollateralsRequest {
+  // Optional quota identifier filter. When empty, collaterals for every quota
+  // are returned. A non-empty value must be a UUID.
+  string quota_id = 1;
+  // Optional pagination input reserved for future pagination. The current
+  // handler returns all matching collateral records.
+  tranche.common.v1.PageRequest page = 2;
+}
+
+// Response containing collateral records.
+message ListCollateralsResponse {
+  // Matching collateral headers ordered by creation time descending, then id.
+  repeated Collateral collaterals = 1;
+  // Page metadata. The current handler leaves this unset because all matching
+  // collaterals fit in one response.
+  tranche.common.v1.PageResponse page = 2;
+}
+
+// Request to list collateral defaults.
+message ListDefaultsRequest {
+  // Optional quota identifier filter. When empty, defaults for every quota are
+  // returned. A non-empty value must be a UUID.
+  string quota_id = 1;
+  // Optional pagination input reserved for future pagination. The current
+  // handler returns all matching defaults.
+  tranche.common.v1.PageRequest page = 2;
+}
+
+// Response containing collateral defaults.
+message ListDefaultsResponse {
+  // Matching defaults ordered by opening time descending, then id. The
+  // actions field in each item is empty in list responses; call GetDefault for
+  // the ordered action trail.
+  repeated CollateralDefault defaults = 1;
+  // Page metadata. The current handler leaves this unset because all matching
+  // defaults fit in one response.
+  tranche.common.v1.PageResponse page = 2;
 }

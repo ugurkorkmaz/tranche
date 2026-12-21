@@ -331,8 +331,10 @@ var methodPermissions = map[string]Role{
 
 	"/tranche.pool.v1.PoolService/CreatePool":            RoleOperator,
 	"/tranche.pool.v1.PoolService/GetPool":               RoleMember,
+	"/tranche.pool.v1.PoolService/ListPools":             RoleMember,
 	"/tranche.pool.v1.PoolService/CreateQuota":           RoleOperator,
 	"/tranche.pool.v1.PoolService/GetQuota":              RoleMember,
+	"/tranche.pool.v1.PoolService/ListQuotas":            RoleMember,
 	"/tranche.pool.v1.PoolService/RunDraw":               RoleOperator,
 	"/tranche.pool.v1.PoolService/CreateAllocation":      RoleOperator,
 	"/tranche.pool.v1.PoolService/ReviseQuota":           RoleOperator,
@@ -347,10 +349,12 @@ var methodPermissions = map[string]Role{
 	"/tranche.pool.v1.PoolService/ListSchedules":        RoleMember,
 	"/tranche.pool.v1.PoolService/GetDraw":              RoleMember,
 	"/tranche.pool.v1.PoolService/GetAllocation":        RoleMember,
+	"/tranche.pool.v1.PoolService/ListAllocations":      RoleMember,
 	"/tranche.pool.v1.PoolService/GetExit":              RoleMember,
 	"/tranche.pool.v1.PoolService/GetTransfer":          RoleMember,
 
 	"/tranche.liquidity.v1.LiquidityService/GetLiquidityPosition": RoleMember,
+	"/tranche.liquidity.v1.LiquidityService/ListBridgeFacilities": RoleMember,
 	"/tranche.liquidity.v1.LiquidityService/ConfigureReserve":     RoleOperator,
 	"/tranche.liquidity.v1.LiquidityService/CreateBridgeFacility": RoleOperator,
 	"/tranche.liquidity.v1.LiquidityService/OpenBridgeTranche":    RoleOperator,
@@ -361,6 +365,7 @@ var methodPermissions = map[string]Role{
 
 	"/tranche.collateral.v1.CollateralService/CreateCollateral":    RoleOperator,
 	"/tranche.collateral.v1.CollateralService/GetCollateral":       RoleMember,
+	"/tranche.collateral.v1.CollateralService/ListCollaterals":     RoleMember,
 	"/tranche.collateral.v1.CollateralService/RecordValuation":     RoleOperator,
 	"/tranche.collateral.v1.CollateralService/OpenDefault":         RoleOperator,
 	"/tranche.collateral.v1.CollateralService/RecordDefaultAction": RoleOperator,
@@ -369,6 +374,7 @@ var methodPermissions = map[string]Role{
 	"/tranche.collateral.v1.CollateralService/ReleaseLien":         RoleOperator,
 	"/tranche.collateral.v1.CollateralService/ReleaseCollateral":   RoleOperator,
 	"/tranche.collateral.v1.CollateralService/GetDefault":          RoleMember,
+	"/tranche.collateral.v1.CollateralService/ListDefaults":        RoleMember,
 
 	"/tranche.policy.v1.PolicyService/RegisterSigningKey":    RoleAdmin,
 	"/tranche.policy.v1.PolicyService/ListSigningKeys":       RoleOperator,

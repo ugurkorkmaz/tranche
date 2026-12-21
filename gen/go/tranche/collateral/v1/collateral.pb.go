@@ -2188,6 +2188,234 @@ func (x *GetDefaultResponse) GetDefaultRecord() *CollateralDefault {
 	return nil
 }
 
+// Request to list collateral records.
+type ListCollateralsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional quota identifier filter. When empty, collaterals for every quota
+	// are returned. A non-empty value must be a UUID.
+	QuotaId string `protobuf:"bytes,1,opt,name=quota_id,json=quotaId,proto3" json:"quota_id,omitempty"`
+	// Optional pagination input reserved for future pagination. The current
+	// handler returns all matching collateral records.
+	Page          *v1.PageRequest `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCollateralsRequest) Reset() {
+	*x = ListCollateralsRequest{}
+	mi := &file_tranche_collateral_v1_collateral_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCollateralsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCollateralsRequest) ProtoMessage() {}
+
+func (x *ListCollateralsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_collateral_v1_collateral_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCollateralsRequest.ProtoReflect.Descriptor instead.
+func (*ListCollateralsRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_collateral_v1_collateral_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ListCollateralsRequest) GetQuotaId() string {
+	if x != nil {
+		return x.QuotaId
+	}
+	return ""
+}
+
+func (x *ListCollateralsRequest) GetPage() *v1.PageRequest {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+// Response containing collateral records.
+type ListCollateralsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Matching collateral headers ordered by creation time descending, then id.
+	Collaterals []*Collateral `protobuf:"bytes,1,rep,name=collaterals,proto3" json:"collaterals,omitempty"`
+	// Page metadata. The current handler leaves this unset because all matching
+	// collaterals fit in one response.
+	Page          *v1.PageResponse `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCollateralsResponse) Reset() {
+	*x = ListCollateralsResponse{}
+	mi := &file_tranche_collateral_v1_collateral_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCollateralsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCollateralsResponse) ProtoMessage() {}
+
+func (x *ListCollateralsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_collateral_v1_collateral_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCollateralsResponse.ProtoReflect.Descriptor instead.
+func (*ListCollateralsResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_collateral_v1_collateral_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ListCollateralsResponse) GetCollaterals() []*Collateral {
+	if x != nil {
+		return x.Collaterals
+	}
+	return nil
+}
+
+func (x *ListCollateralsResponse) GetPage() *v1.PageResponse {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+// Request to list collateral defaults.
+type ListDefaultsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional quota identifier filter. When empty, defaults for every quota are
+	// returned. A non-empty value must be a UUID.
+	QuotaId string `protobuf:"bytes,1,opt,name=quota_id,json=quotaId,proto3" json:"quota_id,omitempty"`
+	// Optional pagination input reserved for future pagination. The current
+	// handler returns all matching defaults.
+	Page          *v1.PageRequest `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDefaultsRequest) Reset() {
+	*x = ListDefaultsRequest{}
+	mi := &file_tranche_collateral_v1_collateral_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDefaultsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDefaultsRequest) ProtoMessage() {}
+
+func (x *ListDefaultsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_collateral_v1_collateral_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDefaultsRequest.ProtoReflect.Descriptor instead.
+func (*ListDefaultsRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_collateral_v1_collateral_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ListDefaultsRequest) GetQuotaId() string {
+	if x != nil {
+		return x.QuotaId
+	}
+	return ""
+}
+
+func (x *ListDefaultsRequest) GetPage() *v1.PageRequest {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+// Response containing collateral defaults.
+type ListDefaultsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Matching defaults ordered by opening time descending, then id. The
+	// actions field in each item is empty in list responses; call GetDefault for
+	// the ordered action trail.
+	Defaults []*CollateralDefault `protobuf:"bytes,1,rep,name=defaults,proto3" json:"defaults,omitempty"`
+	// Page metadata. The current handler leaves this unset because all matching
+	// defaults fit in one response.
+	Page          *v1.PageResponse `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDefaultsResponse) Reset() {
+	*x = ListDefaultsResponse{}
+	mi := &file_tranche_collateral_v1_collateral_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDefaultsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDefaultsResponse) ProtoMessage() {}
+
+func (x *ListDefaultsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_collateral_v1_collateral_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDefaultsResponse.ProtoReflect.Descriptor instead.
+func (*ListDefaultsResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_collateral_v1_collateral_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ListDefaultsResponse) GetDefaults() []*CollateralDefault {
+	if x != nil {
+		return x.Defaults
+	}
+	return nil
+}
+
+func (x *ListDefaultsResponse) GetPage() *v1.PageResponse {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
 var File_tranche_collateral_v1_collateral_proto protoreflect.FileDescriptor
 
 const file_tranche_collateral_v1_collateral_proto_rawDesc = "" +
@@ -2338,7 +2566,19 @@ const file_tranche_collateral_v1_collateral_proto_rawDesc = "" +
 	"\n" +
 	"default_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\tdefaultId\"e\n" +
 	"\x12GetDefaultResponse\x12O\n" +
-	"\x0edefault_record\x18\x01 \x01(\v2(.tranche.collateral.v1.CollateralDefaultR\rdefaultRecord*\x9e\x02\n" +
+	"\x0edefault_record\x18\x01 \x01(\v2(.tranche.collateral.v1.CollateralDefaultR\rdefaultRecord\"g\n" +
+	"\x16ListCollateralsRequest\x12\x19\n" +
+	"\bquota_id\x18\x01 \x01(\tR\aquotaId\x122\n" +
+	"\x04page\x18\x02 \x01(\v2\x1e.tranche.common.v1.PageRequestR\x04page\"\x93\x01\n" +
+	"\x17ListCollateralsResponse\x12C\n" +
+	"\vcollaterals\x18\x01 \x03(\v2!.tranche.collateral.v1.CollateralR\vcollaterals\x123\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page\"d\n" +
+	"\x13ListDefaultsRequest\x12\x19\n" +
+	"\bquota_id\x18\x01 \x01(\tR\aquotaId\x122\n" +
+	"\x04page\x18\x02 \x01(\v2\x1e.tranche.common.v1.PageRequestR\x04page\"\x91\x01\n" +
+	"\x14ListDefaultsResponse\x12D\n" +
+	"\bdefaults\x18\x01 \x03(\v2(.tranche.collateral.v1.CollateralDefaultR\bdefaults\x123\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page*\x9e\x02\n" +
 	"\x0fCollateralState\x12 \n" +
 	"\x1cCOLLATERAL_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15COLLATERAL_STATE_NONE\x10\x01\x12&\n" +
@@ -2375,10 +2615,11 @@ const file_tranche_collateral_v1_collateral_proto_rawDesc = "" +
 	"\x17LIEN_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12LIEN_STATUS_ACTIVE\x10\x01\x12\x18\n" +
 	"\x14LIEN_STATUS_RELEASED\x10\x02\x12\x18\n" +
-	"\x14LIEN_STATUS_ENFORCED\x10\x032\xfa\v\n" +
+	"\x14LIEN_STATUS_ENFORCED\x10\x032\x85\x0e\n" +
 	"\x11CollateralService\x12\x8f\x01\n" +
 	"\x10CreateCollateral\x12..tranche.collateral.v1.CreateCollateralRequest\x1a/.tranche.collateral.v1.CreateCollateralResponse\"\x1a\x82\xd3\xe4\x93\x02\x14:\x01*\"\x0f/v1/collaterals\x12\x93\x01\n" +
-	"\rGetCollateral\x12+.tranche.collateral.v1.GetCollateralRequest\x1a,.tranche.collateral.v1.GetCollateralResponse\"'\x82\xd3\xe4\x93\x02!\x12\x1f/v1/collaterals/{collateral_id}\x12\xa7\x01\n" +
+	"\rGetCollateral\x12+.tranche.collateral.v1.GetCollateralRequest\x1a,.tranche.collateral.v1.GetCollateralResponse\"'\x82\xd3\xe4\x93\x02!\x12\x1f/v1/collaterals/{collateral_id}\x12\x89\x01\n" +
+	"\x0fListCollaterals\x12-.tranche.collateral.v1.ListCollateralsRequest\x1a..tranche.collateral.v1.ListCollateralsResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/collaterals\x12\xa7\x01\n" +
 	"\x0fRecordValuation\x12-.tranche.collateral.v1.RecordValuationRequest\x1a..tranche.collateral.v1.RecordValuationResponse\"5\x82\xd3\xe4\x93\x02/:\x01*\"*/v1/collaterals/{collateral_id}/valuations\x12}\n" +
 	"\vOpenDefault\x12).tranche.collateral.v1.OpenDefaultRequest\x1a*.tranche.collateral.v1.OpenDefaultResponse\"\x17\x82\xd3\xe4\x93\x02\x11:\x01*\"\f/v1/defaults\x12\xaa\x01\n" +
 	"\x13RecordDefaultAction\x121.tranche.collateral.v1.RecordDefaultActionRequest\x1a2.tranche.collateral.v1.RecordDefaultActionResponse\",\x82\xd3\xe4\x93\x02&:\x01*\"!/v1/defaults/{default_id}/actions\x12\x93\x01\n" +
@@ -2388,7 +2629,8 @@ const file_tranche_collateral_v1_collateral_proto_rawDesc = "" +
 	"\vReleaseLien\x12).tranche.collateral.v1.ReleaseLienRequest\x1a*.tranche.collateral.v1.ReleaseLienResponse\"&\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/v1/liens/{lien_id}/release\x12\xaa\x01\n" +
 	"\x11ReleaseCollateral\x12/.tranche.collateral.v1.ReleaseCollateralRequest\x1a0.tranche.collateral.v1.ReleaseCollateralResponse\"2\x82\xd3\xe4\x93\x02,:\x01*\"'/v1/collaterals/{collateral_id}/release\x12\x84\x01\n" +
 	"\n" +
-	"GetDefault\x12(.tranche.collateral.v1.GetDefaultRequest\x1a).tranche.collateral.v1.GetDefaultResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/defaults/{default_id}BJZHgithub.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1;collateralv1b\x06proto3"
+	"GetDefault\x12(.tranche.collateral.v1.GetDefaultRequest\x1a).tranche.collateral.v1.GetDefaultResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/defaults/{default_id}\x12}\n" +
+	"\fListDefaults\x12*.tranche.collateral.v1.ListDefaultsRequest\x1a+.tranche.collateral.v1.ListDefaultsResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/defaultsBJZHgithub.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1;collateralv1b\x06proto3"
 
 var (
 	file_tranche_collateral_v1_collateral_proto_rawDescOnce sync.Once
@@ -2403,7 +2645,7 @@ func file_tranche_collateral_v1_collateral_proto_rawDescGZIP() []byte {
 }
 
 var file_tranche_collateral_v1_collateral_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_tranche_collateral_v1_collateral_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_tranche_collateral_v1_collateral_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_tranche_collateral_v1_collateral_proto_goTypes = []any{
 	(CollateralState)(0),                // 0: tranche.collateral.v1.CollateralState
 	(DefaultState)(0),                   // 1: tranche.collateral.v1.DefaultState
@@ -2435,77 +2677,93 @@ var file_tranche_collateral_v1_collateral_proto_goTypes = []any{
 	(*ReleaseCollateralResponse)(nil),   // 27: tranche.collateral.v1.ReleaseCollateralResponse
 	(*GetDefaultRequest)(nil),           // 28: tranche.collateral.v1.GetDefaultRequest
 	(*GetDefaultResponse)(nil),          // 29: tranche.collateral.v1.GetDefaultResponse
-	(*v1.Money)(nil),                    // 30: tranche.common.v1.Money
-	(*timestamppb.Timestamp)(nil),       // 31: google.protobuf.Timestamp
-	(v1.ReasonCode)(0),                  // 32: tranche.common.v1.ReasonCode
+	(*ListCollateralsRequest)(nil),      // 30: tranche.collateral.v1.ListCollateralsRequest
+	(*ListCollateralsResponse)(nil),     // 31: tranche.collateral.v1.ListCollateralsResponse
+	(*ListDefaultsRequest)(nil),         // 32: tranche.collateral.v1.ListDefaultsRequest
+	(*ListDefaultsResponse)(nil),        // 33: tranche.collateral.v1.ListDefaultsResponse
+	(*v1.Money)(nil),                    // 34: tranche.common.v1.Money
+	(*timestamppb.Timestamp)(nil),       // 35: google.protobuf.Timestamp
+	(v1.ReasonCode)(0),                  // 36: tranche.common.v1.ReasonCode
+	(*v1.PageRequest)(nil),              // 37: tranche.common.v1.PageRequest
+	(*v1.PageResponse)(nil),             // 38: tranche.common.v1.PageResponse
 }
 var file_tranche_collateral_v1_collateral_proto_depIdxs = []int32{
-	30, // 0: tranche.collateral.v1.Collateral.appraised_value:type_name -> tranche.common.v1.Money
+	34, // 0: tranche.collateral.v1.Collateral.appraised_value:type_name -> tranche.common.v1.Money
 	0,  // 1: tranche.collateral.v1.Collateral.state:type_name -> tranche.collateral.v1.CollateralState
-	31, // 2: tranche.collateral.v1.Collateral.created_at:type_name -> google.protobuf.Timestamp
-	31, // 3: tranche.collateral.v1.Collateral.updated_at:type_name -> google.protobuf.Timestamp
-	30, // 4: tranche.collateral.v1.CollateralValuation.appraised_value:type_name -> tranche.common.v1.Money
-	31, // 5: tranche.collateral.v1.CollateralValuation.valued_at:type_name -> google.protobuf.Timestamp
-	31, // 6: tranche.collateral.v1.CollateralValuation.created_at:type_name -> google.protobuf.Timestamp
+	35, // 2: tranche.collateral.v1.Collateral.created_at:type_name -> google.protobuf.Timestamp
+	35, // 3: tranche.collateral.v1.Collateral.updated_at:type_name -> google.protobuf.Timestamp
+	34, // 4: tranche.collateral.v1.CollateralValuation.appraised_value:type_name -> tranche.common.v1.Money
+	35, // 5: tranche.collateral.v1.CollateralValuation.valued_at:type_name -> google.protobuf.Timestamp
+	35, // 6: tranche.collateral.v1.CollateralValuation.created_at:type_name -> google.protobuf.Timestamp
 	2,  // 7: tranche.collateral.v1.CollateralAction.action_type:type_name -> tranche.collateral.v1.DefaultActionType
 	3,  // 8: tranche.collateral.v1.CollateralAction.status:type_name -> tranche.collateral.v1.ActionStatus
-	32, // 9: tranche.collateral.v1.CollateralAction.reason_code:type_name -> tranche.common.v1.ReasonCode
-	31, // 10: tranche.collateral.v1.CollateralAction.created_at:type_name -> google.protobuf.Timestamp
-	31, // 11: tranche.collateral.v1.CollateralAction.performed_at:type_name -> google.protobuf.Timestamp
+	36, // 9: tranche.collateral.v1.CollateralAction.reason_code:type_name -> tranche.common.v1.ReasonCode
+	35, // 10: tranche.collateral.v1.CollateralAction.created_at:type_name -> google.protobuf.Timestamp
+	35, // 11: tranche.collateral.v1.CollateralAction.performed_at:type_name -> google.protobuf.Timestamp
 	1,  // 12: tranche.collateral.v1.CollateralDefault.state:type_name -> tranche.collateral.v1.DefaultState
-	30, // 13: tranche.collateral.v1.CollateralDefault.missed_amount:type_name -> tranche.common.v1.Money
-	32, // 14: tranche.collateral.v1.CollateralDefault.reason_code:type_name -> tranche.common.v1.ReasonCode
-	31, // 15: tranche.collateral.v1.CollateralDefault.opened_at:type_name -> google.protobuf.Timestamp
-	31, // 16: tranche.collateral.v1.CollateralDefault.resolved_at:type_name -> google.protobuf.Timestamp
+	34, // 13: tranche.collateral.v1.CollateralDefault.missed_amount:type_name -> tranche.common.v1.Money
+	36, // 14: tranche.collateral.v1.CollateralDefault.reason_code:type_name -> tranche.common.v1.ReasonCode
+	35, // 15: tranche.collateral.v1.CollateralDefault.opened_at:type_name -> google.protobuf.Timestamp
+	35, // 16: tranche.collateral.v1.CollateralDefault.resolved_at:type_name -> google.protobuf.Timestamp
 	7,  // 17: tranche.collateral.v1.CollateralDefault.actions:type_name -> tranche.collateral.v1.CollateralAction
-	30, // 18: tranche.collateral.v1.CreateCollateralRequest.appraised_value:type_name -> tranche.common.v1.Money
+	34, // 18: tranche.collateral.v1.CreateCollateralRequest.appraised_value:type_name -> tranche.common.v1.Money
 	5,  // 19: tranche.collateral.v1.CreateCollateralResponse.collateral:type_name -> tranche.collateral.v1.Collateral
 	5,  // 20: tranche.collateral.v1.GetCollateralResponse.collateral:type_name -> tranche.collateral.v1.Collateral
 	6,  // 21: tranche.collateral.v1.GetCollateralResponse.valuations:type_name -> tranche.collateral.v1.CollateralValuation
-	30, // 22: tranche.collateral.v1.RecordValuationRequest.appraised_value:type_name -> tranche.common.v1.Money
-	31, // 23: tranche.collateral.v1.RecordValuationRequest.valued_at:type_name -> google.protobuf.Timestamp
+	34, // 22: tranche.collateral.v1.RecordValuationRequest.appraised_value:type_name -> tranche.common.v1.Money
+	35, // 23: tranche.collateral.v1.RecordValuationRequest.valued_at:type_name -> google.protobuf.Timestamp
 	6,  // 24: tranche.collateral.v1.RecordValuationResponse.valuation:type_name -> tranche.collateral.v1.CollateralValuation
-	30, // 25: tranche.collateral.v1.OpenDefaultRequest.missed_amount:type_name -> tranche.common.v1.Money
-	32, // 26: tranche.collateral.v1.OpenDefaultRequest.reason_code:type_name -> tranche.common.v1.ReasonCode
+	34, // 25: tranche.collateral.v1.OpenDefaultRequest.missed_amount:type_name -> tranche.common.v1.Money
+	36, // 26: tranche.collateral.v1.OpenDefaultRequest.reason_code:type_name -> tranche.common.v1.ReasonCode
 	8,  // 27: tranche.collateral.v1.OpenDefaultResponse.default_record:type_name -> tranche.collateral.v1.CollateralDefault
 	2,  // 28: tranche.collateral.v1.RecordDefaultActionRequest.action_type:type_name -> tranche.collateral.v1.DefaultActionType
-	31, // 29: tranche.collateral.v1.RecordDefaultActionRequest.performed_at:type_name -> google.protobuf.Timestamp
+	35, // 29: tranche.collateral.v1.RecordDefaultActionRequest.performed_at:type_name -> google.protobuf.Timestamp
 	7,  // 30: tranche.collateral.v1.RecordDefaultActionResponse.action:type_name -> tranche.collateral.v1.CollateralAction
-	30, // 31: tranche.collateral.v1.Lien.amount:type_name -> tranche.common.v1.Money
+	34, // 31: tranche.collateral.v1.Lien.amount:type_name -> tranche.common.v1.Money
 	4,  // 32: tranche.collateral.v1.Lien.status:type_name -> tranche.collateral.v1.LienStatus
-	31, // 33: tranche.collateral.v1.Lien.created_at:type_name -> google.protobuf.Timestamp
-	31, // 34: tranche.collateral.v1.Lien.released_at:type_name -> google.protobuf.Timestamp
-	30, // 35: tranche.collateral.v1.CreateLienRequest.amount:type_name -> tranche.common.v1.Money
+	35, // 33: tranche.collateral.v1.Lien.created_at:type_name -> google.protobuf.Timestamp
+	35, // 34: tranche.collateral.v1.Lien.released_at:type_name -> google.protobuf.Timestamp
+	34, // 35: tranche.collateral.v1.CreateLienRequest.amount:type_name -> tranche.common.v1.Money
 	19, // 36: tranche.collateral.v1.CreateLienResponse.lien:type_name -> tranche.collateral.v1.Lien
 	19, // 37: tranche.collateral.v1.ListLiensResponse.liens:type_name -> tranche.collateral.v1.Lien
 	19, // 38: tranche.collateral.v1.ReleaseLienResponse.lien:type_name -> tranche.collateral.v1.Lien
 	5,  // 39: tranche.collateral.v1.ReleaseCollateralResponse.collateral:type_name -> tranche.collateral.v1.Collateral
 	8,  // 40: tranche.collateral.v1.GetDefaultResponse.default_record:type_name -> tranche.collateral.v1.CollateralDefault
-	9,  // 41: tranche.collateral.v1.CollateralService.CreateCollateral:input_type -> tranche.collateral.v1.CreateCollateralRequest
-	11, // 42: tranche.collateral.v1.CollateralService.GetCollateral:input_type -> tranche.collateral.v1.GetCollateralRequest
-	13, // 43: tranche.collateral.v1.CollateralService.RecordValuation:input_type -> tranche.collateral.v1.RecordValuationRequest
-	15, // 44: tranche.collateral.v1.CollateralService.OpenDefault:input_type -> tranche.collateral.v1.OpenDefaultRequest
-	17, // 45: tranche.collateral.v1.CollateralService.RecordDefaultAction:input_type -> tranche.collateral.v1.RecordDefaultActionRequest
-	20, // 46: tranche.collateral.v1.CollateralService.CreateLien:input_type -> tranche.collateral.v1.CreateLienRequest
-	22, // 47: tranche.collateral.v1.CollateralService.ListLiens:input_type -> tranche.collateral.v1.ListLiensRequest
-	24, // 48: tranche.collateral.v1.CollateralService.ReleaseLien:input_type -> tranche.collateral.v1.ReleaseLienRequest
-	26, // 49: tranche.collateral.v1.CollateralService.ReleaseCollateral:input_type -> tranche.collateral.v1.ReleaseCollateralRequest
-	28, // 50: tranche.collateral.v1.CollateralService.GetDefault:input_type -> tranche.collateral.v1.GetDefaultRequest
-	10, // 51: tranche.collateral.v1.CollateralService.CreateCollateral:output_type -> tranche.collateral.v1.CreateCollateralResponse
-	12, // 52: tranche.collateral.v1.CollateralService.GetCollateral:output_type -> tranche.collateral.v1.GetCollateralResponse
-	14, // 53: tranche.collateral.v1.CollateralService.RecordValuation:output_type -> tranche.collateral.v1.RecordValuationResponse
-	16, // 54: tranche.collateral.v1.CollateralService.OpenDefault:output_type -> tranche.collateral.v1.OpenDefaultResponse
-	18, // 55: tranche.collateral.v1.CollateralService.RecordDefaultAction:output_type -> tranche.collateral.v1.RecordDefaultActionResponse
-	21, // 56: tranche.collateral.v1.CollateralService.CreateLien:output_type -> tranche.collateral.v1.CreateLienResponse
-	23, // 57: tranche.collateral.v1.CollateralService.ListLiens:output_type -> tranche.collateral.v1.ListLiensResponse
-	25, // 58: tranche.collateral.v1.CollateralService.ReleaseLien:output_type -> tranche.collateral.v1.ReleaseLienResponse
-	27, // 59: tranche.collateral.v1.CollateralService.ReleaseCollateral:output_type -> tranche.collateral.v1.ReleaseCollateralResponse
-	29, // 60: tranche.collateral.v1.CollateralService.GetDefault:output_type -> tranche.collateral.v1.GetDefaultResponse
-	51, // [51:61] is the sub-list for method output_type
-	41, // [41:51] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	37, // 41: tranche.collateral.v1.ListCollateralsRequest.page:type_name -> tranche.common.v1.PageRequest
+	5,  // 42: tranche.collateral.v1.ListCollateralsResponse.collaterals:type_name -> tranche.collateral.v1.Collateral
+	38, // 43: tranche.collateral.v1.ListCollateralsResponse.page:type_name -> tranche.common.v1.PageResponse
+	37, // 44: tranche.collateral.v1.ListDefaultsRequest.page:type_name -> tranche.common.v1.PageRequest
+	8,  // 45: tranche.collateral.v1.ListDefaultsResponse.defaults:type_name -> tranche.collateral.v1.CollateralDefault
+	38, // 46: tranche.collateral.v1.ListDefaultsResponse.page:type_name -> tranche.common.v1.PageResponse
+	9,  // 47: tranche.collateral.v1.CollateralService.CreateCollateral:input_type -> tranche.collateral.v1.CreateCollateralRequest
+	11, // 48: tranche.collateral.v1.CollateralService.GetCollateral:input_type -> tranche.collateral.v1.GetCollateralRequest
+	30, // 49: tranche.collateral.v1.CollateralService.ListCollaterals:input_type -> tranche.collateral.v1.ListCollateralsRequest
+	13, // 50: tranche.collateral.v1.CollateralService.RecordValuation:input_type -> tranche.collateral.v1.RecordValuationRequest
+	15, // 51: tranche.collateral.v1.CollateralService.OpenDefault:input_type -> tranche.collateral.v1.OpenDefaultRequest
+	17, // 52: tranche.collateral.v1.CollateralService.RecordDefaultAction:input_type -> tranche.collateral.v1.RecordDefaultActionRequest
+	20, // 53: tranche.collateral.v1.CollateralService.CreateLien:input_type -> tranche.collateral.v1.CreateLienRequest
+	22, // 54: tranche.collateral.v1.CollateralService.ListLiens:input_type -> tranche.collateral.v1.ListLiensRequest
+	24, // 55: tranche.collateral.v1.CollateralService.ReleaseLien:input_type -> tranche.collateral.v1.ReleaseLienRequest
+	26, // 56: tranche.collateral.v1.CollateralService.ReleaseCollateral:input_type -> tranche.collateral.v1.ReleaseCollateralRequest
+	28, // 57: tranche.collateral.v1.CollateralService.GetDefault:input_type -> tranche.collateral.v1.GetDefaultRequest
+	32, // 58: tranche.collateral.v1.CollateralService.ListDefaults:input_type -> tranche.collateral.v1.ListDefaultsRequest
+	10, // 59: tranche.collateral.v1.CollateralService.CreateCollateral:output_type -> tranche.collateral.v1.CreateCollateralResponse
+	12, // 60: tranche.collateral.v1.CollateralService.GetCollateral:output_type -> tranche.collateral.v1.GetCollateralResponse
+	31, // 61: tranche.collateral.v1.CollateralService.ListCollaterals:output_type -> tranche.collateral.v1.ListCollateralsResponse
+	14, // 62: tranche.collateral.v1.CollateralService.RecordValuation:output_type -> tranche.collateral.v1.RecordValuationResponse
+	16, // 63: tranche.collateral.v1.CollateralService.OpenDefault:output_type -> tranche.collateral.v1.OpenDefaultResponse
+	18, // 64: tranche.collateral.v1.CollateralService.RecordDefaultAction:output_type -> tranche.collateral.v1.RecordDefaultActionResponse
+	21, // 65: tranche.collateral.v1.CollateralService.CreateLien:output_type -> tranche.collateral.v1.CreateLienResponse
+	23, // 66: tranche.collateral.v1.CollateralService.ListLiens:output_type -> tranche.collateral.v1.ListLiensResponse
+	25, // 67: tranche.collateral.v1.CollateralService.ReleaseLien:output_type -> tranche.collateral.v1.ReleaseLienResponse
+	27, // 68: tranche.collateral.v1.CollateralService.ReleaseCollateral:output_type -> tranche.collateral.v1.ReleaseCollateralResponse
+	29, // 69: tranche.collateral.v1.CollateralService.GetDefault:output_type -> tranche.collateral.v1.GetDefaultResponse
+	33, // 70: tranche.collateral.v1.CollateralService.ListDefaults:output_type -> tranche.collateral.v1.ListDefaultsResponse
+	59, // [59:71] is the sub-list for method output_type
+	47, // [47:59] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_tranche_collateral_v1_collateral_proto_init() }
@@ -2519,7 +2777,7 @@ func file_tranche_collateral_v1_collateral_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tranche_collateral_v1_collateral_proto_rawDesc), len(file_tranche_collateral_v1_collateral_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   25,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

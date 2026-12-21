@@ -49,6 +49,18 @@ service PoolService {
     };
   }
 
+  // Lists pools ordered by creation time descending, then id.
+  //
+  // An optional status filter returns only pools in that status. When status
+  // is UNSPECIFIED, pools in every status are returned. The current handler
+  // returns all matching rows and leaves the page metadata unset. Requires at
+  // least the member role.
+  rpc ListPools(ListPoolsRequest) returns (ListPoolsResponse) {
+    option (google.api.http) = {
+      get: "/v1/pools"
+    };
+  }
+
   // Creates a quota and its installment schedule inside an ACTIVE pool.
   //
   // The quota starts in PENDING state with paid_amount zero. quota_no must be
@@ -74,6 +86,19 @@ service PoolService {
   rpc GetQuota(GetQuotaRequest) returns (GetQuotaResponse) {
     option (google.api.http) = {
       get: "/v1/quotas/{quota_id}"
+    };
+  }
+
+  // Lists quotas ordered by creation time descending, then id.
+  //
+  // Optional filters narrow the result by pool id, participant id, and quota
+  // state. Empty filter fields match every value; UNSPECIFIED state returns
+  // quotas in every state. Pool id and participant id must be UUIDs when set.
+  // The current handler returns all matching rows and leaves the page metadata
+  // unset. Requires at least the member role.
+  rpc ListQuotas(ListQuotasRequest) returns (ListQuotasResponse) {
+    option (google.api.http) = {
+      get: "/v1/quotas"
     };
   }
 
@@ -265,6 +290,19 @@ service PoolService {
   rpc GetAllocation(GetAllocationRequest) returns (GetAllocationResponse) {
     option (google.api.http) = {
       get: "/v1/allocations/{allocation_id}"
+    };
+  }
+
+  // Lists allocation plans ordered by period descending, then creation time
+  // and id.
+  //
+  // Optional pool_id and quota_id filters must be UUIDs when set. Each item
+  // includes its current state, funding mix, conditions, policy version, and
+  // reason code. The current handler returns all matching rows and leaves the
+  // page metadata unset. Requires at least the member role.
+  rpc ListAllocations(ListAllocationsRequest) returns (ListAllocationsResponse) {
+    option (google.api.http) = {
+      get: "/v1/allocations"
     };
   }
 
@@ -1218,4 +1256,68 @@ message RecordQuotaPaymentResponse {
   Quota quota = 2;
   // Schedule row after it was marked PAID.
   Schedule schedule = 3;
+}
+
+// Request to list pools.
+message ListPoolsRequest {
+  // Optional status filter. UNSPECIFIED returns pools in every status.
+  PoolStatus status = 1;
+  // Optional pagination input reserved for future pagination. The current
+  // handler returns all matching pools.
+  tranche.common.v1.PageRequest page = 2;
+}
+
+// Response containing pools.
+message ListPoolsResponse {
+  // Matching pools ordered by creation time descending, then id.
+  repeated Pool pools = 1;
+  // Page metadata. The current handler leaves this unset because all matching
+  // pools fit in one response.
+  tranche.common.v1.PageResponse page = 2;
+}
+
+// Request to list quotas.
+message ListQuotasRequest {
+  // Optional pool identifier filter. When empty, quotas from every pool are
+  // returned. A non-empty value must be a UUID.
+  string pool_id = 1;
+  // Optional participant identifier filter. When empty, quotas for every
+  // participant are returned. A non-empty value must be a UUID.
+  string participant_id = 2;
+  // Optional quota state filter. UNSPECIFIED returns quotas in every state.
+  QuotaState state = 3;
+  // Optional pagination input reserved for future pagination. The current
+  // handler returns all matching quotas.
+  tranche.common.v1.PageRequest page = 4;
+}
+
+// Response containing quotas.
+message ListQuotasResponse {
+  // Matching quotas ordered by creation time descending, then id.
+  repeated Quota quotas = 1;
+  // Page metadata. The current handler leaves this unset because all matching
+  // quotas fit in one response.
+  tranche.common.v1.PageResponse page = 2;
+}
+
+// Request to list allocation plans.
+message ListAllocationsRequest {
+  // Optional pool identifier filter. When empty, allocations from every pool
+  // are returned. A non-empty value must be a UUID.
+  string pool_id = 1;
+  // Optional quota identifier filter. When empty, allocations for every quota
+  // are returned. A non-empty value must be a UUID.
+  string quota_id = 2;
+  // Optional pagination input reserved for future pagination. The current
+  // handler returns all matching allocations.
+  tranche.common.v1.PageRequest page = 3;
+}
+
+// Response containing allocation plans.
+message ListAllocationsResponse {
+  // Matching allocations ordered by period descending, creation time, and id.
+  repeated PoolAllocation allocations = 1;
+  // Page metadata. The current handler leaves this unset because all matching
+  // allocations fit in one response.
+  tranche.common.v1.PageResponse page = 2;
 }

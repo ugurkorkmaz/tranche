@@ -61,6 +61,17 @@ service LiquidityService {
     };
   }
 
+  // Lists bridge facilities ordered by creation time descending, then id.
+  //
+  // Returns active, suspended, and closed facilities with their cap, fee, and
+  // policy version. The current handler returns all facilities and leaves the
+  // page metadata unset. Requires at least the member role.
+  rpc ListBridgeFacilities(ListBridgeFacilitiesRequest) returns (ListBridgeFacilitiesResponse) {
+    option (google.api.http) = {
+      get: "/v1/bridge-facilities"
+    };
+  }
+
   // Opens bridge capacity under a facility for one pool.
   //
   // The facility must be ACTIVE and its currency and scale must match the
@@ -574,4 +585,20 @@ message ClosePeriodResponse {
   repeated string bridge_tranche_ids = 17;
   // Zero-tolerance cash conservation report for this close.
   ConservationReport conservation = 18;
+}
+
+// Request to list bridge facilities.
+message ListBridgeFacilitiesRequest {
+  // Optional pagination input reserved for future pagination. The current
+  // handler returns all bridge facilities.
+  tranche.common.v1.PageRequest page = 1;
+}
+
+// Response containing bridge facilities.
+message ListBridgeFacilitiesResponse {
+  // Bridge facilities ordered by creation time descending, then id.
+  repeated BridgeFacility facilities = 1;
+  // Page metadata. The current handler leaves this unset because all
+  // facilities fit in one response.
+  tranche.common.v1.PageResponse page = 2;
 }
