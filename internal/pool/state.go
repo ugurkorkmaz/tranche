@@ -83,6 +83,19 @@ var quotaStateTransitions = map[string]map[string]bool{
 	},
 }
 
+var allQuotaStates = map[string]bool{
+	QuotaStatePending:           true,
+	QuotaStateActive:            true,
+	QuotaStateDelinquent:        true,
+	QuotaStateEligible:          true,
+	QuotaStateScheduled:         true,
+	QuotaStateDelivered:         true,
+	QuotaStateRescheduled:       true,
+	QuotaStateEarlyExitSettled:  true,
+	QuotaStateTransferred:       true,
+	QuotaStateCollateralDefault: true,
+}
+
 // CanTransitionPoolStatus reports whether a pool status change is allowed.
 func CanTransitionPoolStatus(from, to string) bool {
 	return poolStatusTransitions[from][to]
@@ -91,4 +104,8 @@ func CanTransitionPoolStatus(from, to string) bool {
 // CanTransitionQuotaState reports whether a quota state change is allowed.
 func CanTransitionQuotaState(from, to string) bool {
 	return quotaStateTransitions[from][to]
+}
+
+func isValidQuotaState(state string) bool {
+	return allQuotaStates[state]
 }

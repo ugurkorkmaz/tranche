@@ -101,6 +101,10 @@ Repeated calls with the same key and input return the stored result and trace id
 without adding a new trace row. A different context with the same key returns an
 idempotency conflict.
 
+For multi-module commands, `EvaluatePolicyInCommand` loads the signed version,
+evaluates it, and writes the trace without touching the ledger idempotency
+store; the caller owns the surrounding idempotency claim and transaction.
+
 The test suite includes fixed-input/fixed-output fixtures for delivery savings
 ratio, liquidity waterfall, early exit, transfer eligibility, revision cap,
 default escalation, and clock window rules, plus invalid CEL, cache, limits,

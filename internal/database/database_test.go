@@ -106,8 +106,8 @@ func TestDatabaseFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}
-	if len(results) != 14 {
-		t.Fatalf("applied %d migrations, want 14", len(results))
+	if len(results) != 15 {
+		t.Fatalf("applied %d migrations, want 15", len(results))
 	}
 
 	results, err = database.Migrate(ctx, pool)

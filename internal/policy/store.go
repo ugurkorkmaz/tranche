@@ -130,6 +130,14 @@ type EvalInput struct {
 	Context            *policyv1.EvalContext
 }
 
+// EvalCommandInput evaluates a policy version inside a caller-owned command.
+type EvalCommandInput struct {
+	PolicyKey          string
+	Version            int32
+	InputSchemaVersion string
+	Context            *policyv1.EvalContext
+}
+
 // EvalResult is the stored response for an evaluation command.
 type EvalResult struct {
 	PolicyKey     string `json:"policy_key"`
@@ -539,18 +547,16 @@ func EvaluatePolicy(ctx context.Context, tx *database.Tx, engine *Engine, input 
 	if err != nil {
 		return EvalResult{}, err
 	}
-	policyKey := strings.TrimSpace(input.PolicyKey)
-	inputSchemaVersion := strings.TrimSpace(input.InputSchemaVersion)
-	if policyKey == "" || input.Version <= 0 {
-		return EvalResult{}, fmt.Errorf("%w: policy_key and positive version are required", ErrInvalidInput)
+	commandInput, err := validateEvalCommandInput(EvalCommandInput{
+		PolicyKey:          input.PolicyKey,
+		Version:            input.Version,
+		InputSchemaVersion: input.InputSchemaVersion,
+		Context:            input.Context,
+	})
+	if err != nil {
+		return EvalResult{}, err
 	}
-	if inputSchemaVersion != ContextSchemaVersion {
-		return EvalResult{}, fmt.Errorf(
-			"%w: input_schema_version %q is not supported",
-			ErrInvalidInput, inputSchemaVersion,
-		)
-	}
-	normalizedContext, rawContext, err := normalizeEvalContext(input.Context)
+	normalizedContext, rawContext, err := normalizeEvalContext(commandInput.Context)
 	if err != nil {
 		return EvalResult{}, err
 	}
@@ -562,9 +568,9 @@ func EvaluatePolicy(ctx context.Context, tx *database.Tx, engine *Engine, input 
 		InputSchemaVersion string `json:"input_schema_version"`
 		ContextDigest      []byte `json:"context_digest"`
 	}{
-		PolicyKey:          policyKey,
-		Version:            input.Version,
-		InputSchemaVersion: inputSchemaVersion,
+		PolicyKey:          commandInput.PolicyKey,
+		Version:            commandInput.Version,
+		InputSchemaVersion: commandInput.InputSchemaVersion,
 		ContextDigest:      contextDigest[:],
 	})
 	if err != nil {
@@ -579,19 +585,70 @@ func EvaluatePolicy(ctx context.Context, tx *database.Tx, engine *Engine, input 
 		return result, nil
 	}
 
-	version, err := loadPolicyVersion(ctx, policyTx, policyKey, input.Version, false)
+	commandInput.Context = normalizedContext
+	result, err := evaluatePolicyInCommand(ctx, policyTx, engine, commandInput)
+	if err != nil {
+		return EvalResult{}, err
+	}
+	if err := completeCommand(ctx, ledgerTx, ScopeEvaluatePolicy, key, statusOK, result); err != nil {
+		return EvalResult{}, err
+	}
+	return result, nil
+}
+
+// EvaluatePolicyInCommand evaluates a signed policy version and writes its
+// eval_traces row without touching the ledger idempotency store. The caller
+// owns the surrounding idempotency claim and transaction.
+func EvaluatePolicyInCommand(ctx context.Context, tx *database.Tx, engine *Engine, input EvalCommandInput) (EvalResult, error) {
+	_, policyTx, err := policyScopes(tx)
+	if err != nil {
+		return EvalResult{}, err
+	}
+	if engine == nil {
+		return EvalResult{}, fmt.Errorf("%w: policy engine is required", ErrInvalidInput)
+	}
+	commandInput, err := validateEvalCommandInput(input)
+	if err != nil {
+		return EvalResult{}, err
+	}
+	return evaluatePolicyInCommand(ctx, policyTx, engine, commandInput)
+}
+
+func validateEvalCommandInput(input EvalCommandInput) (EvalCommandInput, error) {
+	policyKey := strings.TrimSpace(input.PolicyKey)
+	inputSchemaVersion := strings.TrimSpace(input.InputSchemaVersion)
+	if policyKey == "" || input.Version <= 0 {
+		return EvalCommandInput{}, fmt.Errorf("%w: policy_key and positive version are required", ErrInvalidInput)
+	}
+	if inputSchemaVersion != ContextSchemaVersion {
+		return EvalCommandInput{}, fmt.Errorf(
+			"%w: input_schema_version %q is not supported",
+			ErrInvalidInput, inputSchemaVersion,
+		)
+	}
+	input.PolicyKey = policyKey
+	input.InputSchemaVersion = inputSchemaVersion
+	return input, nil
+}
+
+func evaluatePolicyInCommand(ctx context.Context, policyTx *database.ModuleTx, engine *Engine, input EvalCommandInput) (EvalResult, error) {
+	normalizedContext, _, err := normalizeEvalContext(input.Context)
+	if err != nil {
+		return EvalResult{}, err
+	}
+	version, err := loadPolicyVersion(ctx, policyTx, input.PolicyKey, input.Version, false)
 	if err != nil {
 		return EvalResult{}, err
 	}
 	if version.Status == "DRAFT" {
 		return EvalResult{}, fmt.Errorf(
-			"%w: %s@%d is draft", ErrPolicyVersionNotEvaluable, policyKey, input.Version,
+			"%w: %s@%d is draft", ErrPolicyVersionNotEvaluable, input.PolicyKey, input.Version,
 		)
 	}
-	if version.InputSchemaVersion != inputSchemaVersion {
+	if version.InputSchemaVersion != input.InputSchemaVersion {
 		return EvalResult{}, fmt.Errorf(
 			"%w: input_schema_version %q does not match version schema %q",
-			ErrInvalidInput, inputSchemaVersion, version.InputSchemaVersion,
+			ErrInvalidInput, input.InputSchemaVersion, version.InputSchemaVersion,
 		)
 	}
 
@@ -602,7 +659,7 @@ func EvaluatePolicy(ctx context.Context, tx *database.Tx, engine *Engine, input 
 	version.Snapshot = &snapshot
 
 	rule, err := engine.CompileRule(RuleKey{
-		PolicyKey: policyKey,
+		PolicyKey: input.PolicyKey,
 		Version:   version.Version,
 		Checksum:  version.Checksum,
 	}, version.Expression)
@@ -628,7 +685,7 @@ func EvaluatePolicy(ctx context.Context, tx *database.Tx, engine *Engine, input 
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid)
 		RETURNING id::text`,
-		policyKey,
+		input.PolicyKey,
 		version.Version,
 		outcome.ReasonCode,
 		outcome.InputDigest,
@@ -641,19 +698,15 @@ func EvaluatePolicy(ctx context.Context, tx *database.Tx, engine *Engine, input 
 		return EvalResult{}, fmt.Errorf("policy: insert eval trace: %w", err)
 	}
 
-	result := EvalResult{
-		PolicyKey:     policyKey,
+	return EvalResult{
+		PolicyKey:     input.PolicyKey,
 		Version:       version.Version,
 		Result:        outcome.Result,
 		ReasonCode:    outcome.ReasonCode,
 		InputDigest:   outcome.InputDigest,
 		TraceID:       traceID,
 		PolicyVersion: outcome.PolicyVersion,
-	}
-	if err := completeCommand(ctx, ledgerTx, ScopeEvaluatePolicy, key, statusOK, result); err != nil {
-		return EvalResult{}, err
-	}
-	return result, nil
+	}, nil
 }
 
 // GetPolicy loads a policy header and its versions ordered by version number.

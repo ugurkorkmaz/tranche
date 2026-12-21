@@ -401,36 +401,66 @@ func GetQuota(ctx context.Context, tx *database.Tx, quotaID string) (Quota, erro
 	if err := validateUUID("quota_id", quotaID); err != nil {
 		return Quota{}, err
 	}
-	var quota Quota
-	err = poolTx.QueryRow(ctx, `
-		SELECT `+quotaColumns+`
-		FROM quotas
-		WHERE id = $1::uuid`, quotaID).Scan(
-		&quota.ID,
-		&quota.PoolID,
-		&quota.QuotaNo,
-		&quota.ParticipantID,
-		&quota.State,
-		&quota.TargetAmount,
-		&quota.PaidAmount,
-		&quota.InstallmentAmount,
-		&quota.Currency,
-		&quota.Scale,
-		&quota.InstallmentCount,
-		&quota.TargetPeriod,
-		&quota.DeliveryStrategy,
-		&quota.BranchID,
-		&quota.PolicyVersion,
-		&quota.CreatedAt,
-		&quota.UpdatedAt,
-	)
+	return loadQuota(ctx, poolTx, quotaID, false)
+}
+
+// TransitionQuotaState applies one allowed RFC-0001 quota state transition.
+func TransitionQuotaState(ctx context.Context, tx *database.Tx, input QuotaTransitionInput) (Quota, error) {
+	ledgerTx, poolTx, err := poolScopes(tx)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Quota{}, fmt.Errorf("%w: %s", ErrQuotaNotFound, quotaID)
-		}
-		return Quota{}, fmt.Errorf("pool: load quota: %w", err)
+		return Quota{}, err
 	}
-	return quota, nil
+	key, err := validateIdempotencyKey(input.IdempotencyKey)
+	if err != nil {
+		return Quota{}, err
+	}
+	quotaID := strings.TrimSpace(input.QuotaID)
+	targetState := strings.TrimSpace(input.TargetState)
+	if err := validateUUID("quota_id", quotaID); err != nil {
+		return Quota{}, err
+	}
+	if !isValidQuotaState(targetState) {
+		return Quota{}, fmt.Errorf("%w: unknown quota state %q", ErrInvalidInput, targetState)
+	}
+
+	claim, err := claimCommand(ctx, ledgerTx, ScopeTransitionQuota, key, struct {
+		QuotaID     string `json:"quota_id"`
+		TargetState string `json:"target_state"`
+	}{QuotaID: quotaID, TargetState: targetState})
+	if err != nil {
+		return Quota{}, err
+	}
+	if claim.Replay != nil {
+		result, err := replayResult[Quota](claim)
+		if err != nil {
+			return Quota{}, err
+		}
+		result.Replayed = true
+		return result, nil
+	}
+
+	current, err := loadQuota(ctx, poolTx, quotaID, true)
+	if err != nil {
+		return Quota{}, err
+	}
+	if !CanTransitionQuotaState(current.State, targetState) {
+		return Quota{}, fmt.Errorf(
+			"%w: quota %s cannot move from %s to %s",
+			ErrInvalidTransition, quotaID, current.State, targetState,
+		)
+	}
+	result, err := loadQuotaRow(ctx, poolTx, `
+		UPDATE quotas
+		SET state = $2, updated_at = now()
+		WHERE id = $1::uuid
+		RETURNING `+quotaColumns, quotaID, targetState)
+	if err != nil {
+		return Quota{}, fmt.Errorf("pool: update quota state: %w", err)
+	}
+	if err := completeCommand(ctx, ledgerTx, ScopeTransitionQuota, key, statusOK, result); err != nil {
+		return Quota{}, err
+	}
+	return result, nil
 }
 
 // ListSchedules returns the installment schedule for a quota ordered by period.
@@ -495,6 +525,47 @@ func ListSchedules(ctx context.Context, tx *database.Tx, quotaID string) ([]Sche
 		return nil, fmt.Errorf("pool: iterate schedules: %w", err)
 	}
 	return schedules, nil
+}
+
+func loadQuota(ctx context.Context, poolTx *database.ModuleTx, quotaID string, forUpdate bool) (Quota, error) {
+	query := `
+		SELECT ` + quotaColumns + `
+		FROM quotas
+		WHERE id = $1::uuid`
+	if forUpdate {
+		query += ` FOR UPDATE`
+	}
+	return loadQuotaRow(ctx, poolTx, query, quotaID)
+}
+
+func loadQuotaRow(ctx context.Context, poolTx *database.ModuleTx, query string, args ...any) (Quota, error) {
+	var quota Quota
+	err := poolTx.QueryRow(ctx, query, args...).Scan(
+		&quota.ID,
+		&quota.PoolID,
+		&quota.QuotaNo,
+		&quota.ParticipantID,
+		&quota.State,
+		&quota.TargetAmount,
+		&quota.PaidAmount,
+		&quota.InstallmentAmount,
+		&quota.Currency,
+		&quota.Scale,
+		&quota.InstallmentCount,
+		&quota.TargetPeriod,
+		&quota.DeliveryStrategy,
+		&quota.BranchID,
+		&quota.PolicyVersion,
+		&quota.CreatedAt,
+		&quota.UpdatedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Quota{}, fmt.Errorf("%w", ErrQuotaNotFound)
+		}
+		return Quota{}, fmt.Errorf("pool: load quota: %w", err)
+	}
+	return quota, nil
 }
 
 func loadPool(ctx context.Context, poolTx *database.ModuleTx, poolID string, forUpdate bool) (Pool, error) {
