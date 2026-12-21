@@ -6,6 +6,7 @@ POSTGRES_PORT ?= 5432
 TEST_DATABASE_URL ?= postgres://postgres:postgres@localhost:$(POSTGRES_PORT)/tranche_test?sslmode=disable
 MIGRATION_DATABASE_URL ?= postgres://postgres:postgres@localhost:$(POSTGRES_PORT)/tranche?sslmode=disable
 BIN_DIR ?= bin
+WEB_DIR ?= frontend
 BUF_VERSION ?= 1.76.0
 PROTOC_GEN_GO_VERSION ?= 1.36.12
 PROTOC_GEN_GO_GRPC_VERSION ?= 1.6.2
@@ -16,7 +17,7 @@ PROTO_TOOLS_STAMP := $(BIN_DIR)/.proto-tools-$(BUF_VERSION)-$(PROTOC_GEN_GO_VERS
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup fmt lint proto-tools proto-lint proto-generate proto-check vet build test check migrate db-up db-down
+.PHONY: help setup fmt lint proto-tools proto-lint proto-generate proto-check web-deps web-format web-analyze web-test web-build web-check web-run vet build test check migrate db-up db-down
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "}; /^[a-zA-Z_-]+:.*## / {printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -52,6 +53,30 @@ proto-generate: ## Generate Go gRPC, Gateway, and OpenAPI files from protos
 proto-check: ## Verify generated proto code and OpenAPI are up to date
 	$(MAKE) proto-generate
 	@if [ -n "$$(git status --porcelain -- gen/go gen/openapi)" ]; then git status --short -- gen/go gen/openapi; echo "Generated proto outputs are out of date. Run make proto-generate." >&2; exit 1; fi
+
+web-deps: ## Install Flutter web client dependencies
+	cd $(WEB_DIR) && flutter pub get
+
+web-format: ## Format Flutter web client code
+	cd $(WEB_DIR) && dart format lib test
+
+web-analyze: ## Analyze the Flutter web client
+	cd $(WEB_DIR) && flutter analyze
+
+web-test: ## Run Flutter web client tests
+	cd $(WEB_DIR) && flutter test
+
+web-build: ## Build the Flutter web client in release mode
+	cd $(WEB_DIR) && flutter build web --release
+
+web-check: ## Check format, analyze, test, and build the Flutter web client
+	cd $(WEB_DIR) && dart format --output=none --set-exit-if-changed lib test
+	cd $(WEB_DIR) && flutter analyze
+	cd $(WEB_DIR) && flutter test
+	cd $(WEB_DIR) && flutter build web --release
+
+web-run: ## Run the Flutter web client in Chrome on port 3000
+	cd $(WEB_DIR) && flutter run -d chrome --web-port=3000 --dart-define=API_BASE_URL="$${API_BASE_URL:-http://localhost:8080}"
 
 vet: ## Verify modules, vet, and build
 	go mod verify

@@ -100,6 +100,9 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 	if err := registerDocsRoutes(gatewayMux); err != nil {
 		return nil, err
 	}
+	if err := registerClientConfigRoute(gatewayMux, cfg); err != nil {
+		return nil, err
+	}
 
 	engine, err := policy.NewEngine(policy.DefaultLimits())
 	if err != nil {
@@ -188,7 +191,7 @@ func (s *Server) Start() error {
 	s.httpListener = httpListener
 	s.gatewayConn = gatewayConn
 	s.httpServer = &http.Server{
-		Handler:           s.gatewayMux,
+		Handler:           withCORS(s.cfg.CORSAllowedOrigins, s.gatewayMux),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	s.started = true

@@ -23,6 +23,7 @@ alongside `tranche migrate`. Configuration comes from environment variables:
 | `TRANCHE_HTTP_ADDR` | `:8080` | Gateway HTTP listen address |
 | `TRANCHE_REQUEST_TIMEOUT` | `15s` | per-request timeout |
 | `TRANCHE_DEMO_MODE` | `false` | enables demo-only endpoints such as clock advance |
+| `TRANCHE_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | comma-separated browser origins allowed to call the Gateway; `*` allows any origin for local experiments |
 | `TRANCHE_AUTH_MODE` | `disabled` | `disabled` for local development or `jwt` |
 | `TRANCHE_JWT_ISSUER` | required for `jwt` | expected `iss` claim |
 | `TRANCHE_JWT_AUDIENCE` | required for `jwt` | expected `aud` claim (string or array) |
@@ -35,13 +36,33 @@ interceptor; the transaction is available to handlers through
 Health is exposed through the standard gRPC health service and `GET /healthz`
 on the Gateway listener.
 
-The Gateway listener also exposes the generated API documentation without
-authentication:
+The Gateway listener also exposes public, unauthenticated utility routes:
 
 - `GET /openapi.json` returns the merged OpenAPI 2.0 document embedded from
   `gen/openapi/tranche.swagger.json`.
 - `GET /docs` serves a Swagger UI page that loads `/openapi.json`. The viewer
   assets come from a pinned CDN package; the spec itself is served locally.
+- `GET /v1/client-config` returns public bootstrap metadata for the web client:
+  `{"api_version":"v1","auth_mode":"disabled|jwt","demo_mode":true|false}`. It
+  contains no secrets and does not call gRPC.
+
+## Web client and CORS
+
+The Flutter web client lives in `frontend/` and targets the web platform only.
+See [frontend/README.md](../frontend/README.md) for local run steps, views, and
+known gaps.
+
+The Gateway wraps the HTTP mux in a CORS middleware. When a request carries an
+allowed `Origin`, the response includes `Access-Control-Allow-Origin` with that
+origin, `Vary: Origin`, and preflight `OPTIONS` requests return `204` with
+`Access-Control-Allow-Methods: GET, POST, OPTIONS` and
+`Access-Control-Allow-Headers: Authorization, Content-Type, X-Request-Id`.
+Origins not in `TRANCHE_CORS_ORIGINS` receive no CORS headers, so browsers block
+them. The default allows the Flutter web dev server on
+`http://localhost:3000` and `http://127.0.0.1:3000`. Set
+`TRANCHE_CORS_ORIGINS` to a comma-separated origin list in other environments.
+Each entry must be an `http` or `https` origin without a path, query, or user
+info; `*` is accepted for local experiments.
 
 ## Idempotency and error mapping
 
@@ -81,8 +102,8 @@ explicit minimum role:
 - `admin`: policy signing keys, policy creation, policy versions, and
   activation; admins satisfy every role.
 
-Health, OpenAPI, and docs endpoints bypass auth. Unknown methods are denied.
-With
+Health, OpenAPI, docs, and client-config endpoints bypass auth. Unknown methods
+are denied. With
 `TRANCHE_DEMO_MODE=false`, the demo method
 `RuntimeService.AdvanceVirtualClock` returns `PermissionDenied` with code
 `DEMO_MODE_DISABLED` even for admins; setting demo mode to `true` allows
