@@ -120,3 +120,10 @@ The test suite includes fixed-input/fixed-output fixtures for delivery savings
 ratio, liquidity waterfall, early exit, transfer eligibility, revision cap,
 default escalation, and clock window rules, plus invalid CEL, cache, limits,
 signature, versioning, trace, and replay tests.
+
+`VerifySnapshots` re-verifies every stored signed snapshot against its policy
+version content, checksum, signing-key material, and Ed25519 signature.
+Retired keys are accepted for historical snapshots. The CLI command
+`tranche verify-snapshots` prints a JSON report and fails with
+`ErrSnapshotVerificationFailed` on any mismatch; see
+[docs/recovery.md](./recovery.md).

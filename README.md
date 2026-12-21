@@ -53,6 +53,9 @@ make check          # RFC check, proto lint, format check, vet, build, and tests
 make migrate        # apply database migrations
 go run ./cmd/tranche serve # start gRPC + Gateway server (docs at /docs)
 make simulate       # run deterministic simulator (requires demo mode + sim DB URL)
+make verify-ledger  # reconcile all ledger transactions with zero tolerance
+make verify-snapshots # verify stored signed policy snapshots
+make restore-drill  # run local PostgreSQL PITR restore and ledger/snapshot checks
 make proto-generate # generate Go gRPC, Gateway, and OpenAPI files from protos
 make proto-check    # fail if generated proto outputs are stale
 make web-deps       # install Flutter web client dependencies
@@ -73,8 +76,10 @@ activation, and evaluation traces, [docs/pool.md](./docs/pool.md) for the pool
 and quota foundation, [docs/liquidity.md](./docs/liquidity.md) for the
 liquidity primitives and waterfall, [docs/collateral.md](./docs/collateral.md)
 for collateral primitives, [docs/runtime.md](./docs/runtime.md) for runtime
-primitives, and [docs/simulator.md](./docs/simulator.md) for the deterministic
-simulator scenarios, invariants, and isolation gate.
+primitives, [docs/simulator.md](./docs/simulator.md) for the deterministic
+simulator scenarios, invariants, and isolation gate, and
+[docs/recovery.md](./docs/recovery.md) for backup/PITR, restore drill, outbox
+replay, and signed policy snapshot runbooks.
 
 ## How we work
 
