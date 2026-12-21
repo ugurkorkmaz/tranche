@@ -17,8 +17,9 @@ with a collateral gate port, liquidity primitives, the period-close waterfall
 with repayment priority and conservation checks, collateral, valuation, and
 lien primitives, collateral default escalation with audited actions, and the
 real collateral gate wired into pool delivery, transfer, and exit checks, plus
-runtime virtual clock, branches, audit logs, and the PostgreSQL state machine.
-Outbox and lease workers, API, and simulator are next.
+runtime virtual clock, branches, audit logs, the PostgreSQL state machine,
+transactional outbox, lease-based worker retries/replay, and basic sim run
+lifecycle. API and simulator are next.
 
 ## Development
 

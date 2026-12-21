@@ -23,6 +23,30 @@ const (
 	ScopeCreateBranch = "runtime.create_branch"
 	// ScopeTransitionState is the idempotency scope for TransitionState.
 	ScopeTransitionState = "runtime.transition_state"
+	// ScopeReplayOutboxEvent is the idempotency scope for ReplayOutboxEvent.
+	ScopeReplayOutboxEvent = "runtime.replay_outbox_event"
+	// ScopeCreateSimRun is the idempotency scope for CreateSimRun.
+	ScopeCreateSimRun = "runtime.create_sim_run"
+	// ScopeStartSimRun is the idempotency scope for StartSimRun.
+	ScopeStartSimRun = "runtime.start_sim_run"
+	// ScopeFinishSimRun is the idempotency scope for FinishSimRun.
+	ScopeFinishSimRun = "runtime.finish_sim_run"
+
+	// OutboxStatusPending means the event is waiting to be claimed.
+	OutboxStatusPending = "PENDING"
+	// OutboxStatusPublished means the event was processed.
+	OutboxStatusPublished = "PUBLISHED"
+	// OutboxStatusFailed means retries were exhausted.
+	OutboxStatusFailed = "FAILED"
+
+	// SimRunStatusPending means the simulation run is queued.
+	SimRunStatusPending = "PENDING"
+	// SimRunStatusRunning means the simulation run is executing.
+	SimRunStatusRunning = "RUNNING"
+	// SimRunStatusCompleted means the simulation run finished successfully.
+	SimRunStatusCompleted = "COMPLETED"
+	// SimRunStatusFailed means the simulation run failed.
+	SimRunStatusFailed = "FAILED"
 
 	statusOK      = 200
 	statusCreated = 201
@@ -39,6 +63,16 @@ var (
 	ErrInvalidTransition = errors.New("runtime: invalid state transition")
 	// ErrStateNotFound means no current state exists for an entity.
 	ErrStateNotFound = errors.New("runtime: entity state not found")
+	// ErrOutboxEventNotFound means the outbox event does not exist.
+	ErrOutboxEventNotFound = errors.New("runtime: outbox event not found")
+	// ErrOutboxDedupeConflict means a dedupe key was reused with different content.
+	ErrOutboxDedupeConflict = errors.New("runtime: outbox dedupe key conflict")
+	// ErrOutboxNotOwned means the caller no longer owns the outbox claim.
+	ErrOutboxNotOwned = errors.New("runtime: outbox event is not owned by caller")
+	// ErrLeaseNotHeld means the caller does not hold an active lease.
+	ErrLeaseNotHeld = errors.New("runtime: lease not held by owner")
+	// ErrSimRunNotFound means the simulation run does not exist.
+	ErrSimRunNotFound = errors.New("runtime: sim run not found")
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -133,6 +167,126 @@ type StateTransitionInput struct {
 	PolicyVersion  string
 	ReasonCode     string
 	Metadata       json.RawMessage
+}
+
+// OutboxEvent is one transactional outbox row.
+type OutboxEvent struct {
+	Replayed      bool            `json:"-"`
+	ID            int64           `json:"id"`
+	EventID       string          `json:"event_id"`
+	AggregateType string          `json:"aggregate_type"`
+	AggregateID   string          `json:"aggregate_id"`
+	EventType     string          `json:"event_type"`
+	DedupeKey     string          `json:"dedupe_key"`
+	Payload       json.RawMessage `json:"payload"`
+	Status        string          `json:"status"`
+	Attempts      int32           `json:"attempts"`
+	AvailableAt   time.Time       `json:"available_at"`
+	ClaimedBy     string          `json:"claimed_by,omitempty"`
+	ClaimedUntil  *time.Time      `json:"claimed_until,omitempty"`
+	LastAttemptAt *time.Time      `json:"last_attempt_at,omitempty"`
+	PublishedAt   *time.Time      `json:"published_at,omitempty"`
+	LastError     string          `json:"last_error,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+}
+
+// OutboxEventInput writes one outbox row in a caller-owned transaction.
+type OutboxEventInput struct {
+	AggregateType string
+	AggregateID   string
+	EventType     string
+	DedupeKey     string
+	Payload       json.RawMessage
+	AvailableAt   *time.Time
+}
+
+// ClaimOutboxInput controls one outbox claim batch.
+type ClaimOutboxInput struct {
+	Owner    string
+	Limit    int32
+	LeaseTTL time.Duration
+}
+
+// CompleteOutboxInput marks a claimed outbox event published.
+type CompleteOutboxInput struct {
+	EventID string
+	Owner   string
+}
+
+// FailOutboxInput records an outbox failure and schedules a retry or terminal failure.
+type FailOutboxInput struct {
+	EventID     string
+	Owner       string
+	Error       string
+	RetryDelay  time.Duration
+	MaxAttempts int32
+}
+
+// ReplayOutboxInput requeues an outbox event with caller-owned idempotency.
+type ReplayOutboxInput struct {
+	IdempotencyKey string
+	EventID        string
+}
+
+// Lease is one persisted runtime lease.
+type Lease struct {
+	LeaseKey  string    `json:"lease_key"`
+	Owner     string    `json:"owner"`
+	ExpiresAt time.Time `json:"expires_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// LeaseInput acquires or renews a runtime lease.
+type LeaseInput struct {
+	LeaseKey string
+	Owner    string
+	TTL      time.Duration
+}
+
+// LeaseRef identifies a lease owner for release.
+type LeaseRef struct {
+	LeaseKey string
+	Owner    string
+}
+
+// SimRun is one persisted simulation run record.
+type SimRun struct {
+	Replayed        bool            `json:"-"`
+	ID              string          `json:"id"`
+	Name            string          `json:"name"`
+	Seed            int64           `json:"seed"`
+	Scenario        string          `json:"scenario"`
+	Status          string          `json:"status"`
+	ClockAt         *time.Time      `json:"clock_at,omitempty"`
+	InvariantReport json.RawMessage `json:"invariant_report,omitempty"`
+	StartedAt       *time.Time      `json:"started_at,omitempty"`
+	FinishedAt      *time.Time      `json:"finished_at,omitempty"`
+	CreatedAt       time.Time       `json:"created_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
+}
+
+// CreateSimRunInput queues one simulation run.
+type CreateSimRunInput struct {
+	IdempotencyKey string
+	Name           string
+	Seed           int64
+	Scenario       string
+}
+
+// StartSimRunInput moves a queued simulation run to RUNNING.
+type StartSimRunInput struct {
+	IdempotencyKey string
+	SimRunID       string
+	ClockAt        *time.Time
+}
+
+// FinishSimRunInput finishes a running simulation run.
+type FinishSimRunInput struct {
+	IdempotencyKey  string
+	SimRunID        string
+	Status          string
+	InvariantReport json.RawMessage
+	ClockAt         *time.Time
 }
 
 func validateIdempotencyKey(key string) (string, error) {
