@@ -10,6 +10,8 @@ BUF_VERSION ?= 1.76.0
 PROTOC_GEN_GO_VERSION ?= 1.36.12
 PROTOC_GEN_GO_GRPC_VERSION ?= 1.6.2
 PROTOC_GEN_GRPC_GATEWAY_VERSION ?= 2.35.0
+PROTO_SERVICES ?= common ledger pool liquidity collateral policy runtime
+PROTO_OUT_DIRS := $(addprefix internal/,$(addsuffix /v1,$(PROTO_SERVICES)))
 
 .DEFAULT_GOAL := help
 
@@ -43,7 +45,7 @@ proto-generate: ## Generate Go gRPC and Gateway code from protos
 
 proto-check: ## Verify generated proto code is up to date
 	$(MAKE) proto-generate
-	@if [ -n "$$(git status --porcelain -- gen/go)" ]; then git status --short -- gen/go; echo "Generated proto code is out of date. Run make proto-generate." >&2; exit 1; fi
+	@if [ -n "$$(git status --porcelain -- $(PROTO_OUT_DIRS))" ]; then git status --short -- $(PROTO_OUT_DIRS); echo "Generated proto code is out of date. Run make proto-generate." >&2; exit 1; fi
 
 vet: ## Verify modules, vet, and build
 	go mod verify

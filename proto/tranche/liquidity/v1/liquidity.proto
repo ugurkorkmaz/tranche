@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package tranche.liquidity.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1;liquidityv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/liquidity/v1;liquidityv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";

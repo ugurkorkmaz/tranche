@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package tranche.runtime.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1;runtimev1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/runtime/v1;runtimev1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";

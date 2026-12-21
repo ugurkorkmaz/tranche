@@ -9,13 +9,13 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
-	_ "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1"
-	_ "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	_ "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
-	_ "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1"
-	_ "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
-	_ "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
-	_ "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
+	_ "github.com/ugurkorkmaz/tranche/internal/collateral/v1"
+	_ "github.com/ugurkorkmaz/tranche/internal/common/v1"
+	_ "github.com/ugurkorkmaz/tranche/internal/ledger/v1"
+	_ "github.com/ugurkorkmaz/tranche/internal/liquidity/v1"
+	_ "github.com/ugurkorkmaz/tranche/internal/policy/v1"
+	_ "github.com/ugurkorkmaz/tranche/internal/pool/v1"
+	_ "github.com/ugurkorkmaz/tranche/internal/runtime/v1"
 )
 
 func TestProtoContracts(t *testing.T) {

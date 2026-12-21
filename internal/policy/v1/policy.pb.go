@@ -7,7 +7,7 @@
 package policyv1
 
 import (
-	v1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
+	v1 "github.com/ugurkorkmaz/tranche/internal/common/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -1920,7 +1920,7 @@ const file_tranche_policy_v1_policy_proto_rawDesc = "" +
 	"\tGetPolicy\x12#.tranche.policy.v1.GetPolicyRequest\x1a$.tranche.policy.v1.GetPolicyResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/policies/{policy_key}\x12\xa3\x01\n" +
 	"\x13CreatePolicyVersion\x12-.tranche.policy.v1.CreatePolicyVersionRequest\x1a..tranche.policy.v1.CreatePolicyVersionResponse\"-\x82\xd3\xe4\x93\x02':\x01*\"\"/v1/policies/{policy_key}/versions\x12\xbc\x01\n" +
 	"\x15ActivatePolicyVersion\x12/.tranche.policy.v1.ActivatePolicyVersionRequest\x1a0.tranche.policy.v1.ActivatePolicyVersionResponse\"@\x82\xd3\xe4\x93\x02::\x01*\"5/v1/policies/{policy_key}/versions/{version}/activate\x12j\n" +
-	"\x04Eval\x12\x1e.tranche.policy.v1.EvalRequest\x1a\x1f.tranche.policy.v1.EvalResponse\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/v1/policy-evaluationsBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1;policyv1b\x06proto3"
+	"\x04Eval\x12\x1e.tranche.policy.v1.EvalRequest\x1a\x1f.tranche.policy.v1.EvalResponse\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/v1/policy-evaluationsB<Z:github.com/ugurkorkmaz/tranche/internal/policy/v1;policyv1b\x06proto3"
 
 var (
 	file_tranche_policy_v1_policy_proto_rawDescOnce sync.Once

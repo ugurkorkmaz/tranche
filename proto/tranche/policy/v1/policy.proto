@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package tranche.policy.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1;policyv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/policy/v1;policyv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";

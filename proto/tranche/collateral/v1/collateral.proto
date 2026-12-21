@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package tranche.collateral.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1;collateralv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/collateral/v1;collateralv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";

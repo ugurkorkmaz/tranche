@@ -7,7 +7,7 @@
 package collateralv1
 
 import (
-	v1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
+	v1 "github.com/ugurkorkmaz/tranche/internal/common/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -1476,7 +1476,7 @@ const file_tranche_collateral_v1_collateral_proto_rawDesc = "" +
 	"\rGetCollateral\x12+.tranche.collateral.v1.GetCollateralRequest\x1a,.tranche.collateral.v1.GetCollateralResponse\"'\x82\xd3\xe4\x93\x02!\x12\x1f/v1/collaterals/{collateral_id}\x12\xa7\x01\n" +
 	"\x0fRecordValuation\x12-.tranche.collateral.v1.RecordValuationRequest\x1a..tranche.collateral.v1.RecordValuationResponse\"5\x82\xd3\xe4\x93\x02/:\x01*\"*/v1/collaterals/{collateral_id}/valuations\x12}\n" +
 	"\vOpenDefault\x12).tranche.collateral.v1.OpenDefaultRequest\x1a*.tranche.collateral.v1.OpenDefaultResponse\"\x17\x82\xd3\xe4\x93\x02\x11:\x01*\"\f/v1/defaults\x12\xaa\x01\n" +
-	"\x13RecordDefaultAction\x121.tranche.collateral.v1.RecordDefaultActionRequest\x1a2.tranche.collateral.v1.RecordDefaultActionResponse\",\x82\xd3\xe4\x93\x02&:\x01*\"!/v1/defaults/{default_id}/actionsBJZHgithub.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1;collateralv1b\x06proto3"
+	"\x13RecordDefaultAction\x121.tranche.collateral.v1.RecordDefaultActionRequest\x1a2.tranche.collateral.v1.RecordDefaultActionResponse\",\x82\xd3\xe4\x93\x02&:\x01*\"!/v1/defaults/{default_id}/actionsBDZBgithub.com/ugurkorkmaz/tranche/internal/collateral/v1;collateralv1b\x06proto3"
 
 var (
 	file_tranche_collateral_v1_collateral_proto_rawDescOnce sync.Once

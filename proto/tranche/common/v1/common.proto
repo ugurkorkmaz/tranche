@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package tranche.common.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1;commonv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/common/v1;commonv1";
 
 import "google/api/field_behavior.proto";
 

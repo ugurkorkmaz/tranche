@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package tranche.ledger.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1;ledgerv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/ledger/v1;ledgerv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";

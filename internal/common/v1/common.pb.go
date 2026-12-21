@@ -543,7 +543,7 @@ const file_tranche_common_v1_common_proto_rawDesc = "" +
 	"\x1cREASON_CODE_BRIDGE_REPAYMENT\x10\x15\x12\x1e\n" +
 	"\x1aREASON_CODE_ROUNDING_DRIFT\x10\x16\x12$\n" +
 	" REASON_CODE_RECONCILIATION_DRIFT\x10\x17\x12\x1c\n" +
-	"\x18REASON_CODE_OUTBOX_EVENT\x10\x18BBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1;commonv1b\x06proto3"
+	"\x18REASON_CODE_OUTBOX_EVENT\x10\x18B<Z:github.com/ugurkorkmaz/tranche/internal/common/v1;commonv1b\x06proto3"
 
 var (
 	file_tranche_common_v1_common_proto_rawDescOnce sync.Once

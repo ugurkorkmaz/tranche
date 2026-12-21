@@ -7,7 +7,7 @@
 package ledgerv1
 
 import (
-	v1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
+	v1 "github.com/ugurkorkmaz/tranche/internal/common/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -868,7 +868,7 @@ const file_tranche_ledger_v1_ledger_proto_rawDesc = "" +
 	"\rLedgerService\x12\x8c\x01\n" +
 	"\x0fPostTransaction\x12).tranche.ledger.v1.PostTransactionRequest\x1a*.tranche.ledger.v1.PostTransactionResponse\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/v1/ledger/transactions\x12\x97\x01\n" +
 	"\x0eGetTransaction\x12(.tranche.ledger.v1.GetTransactionRequest\x1a).tranche.ledger.v1.GetTransactionResponse\"0\x82\xd3\xe4\x93\x02*\x12(/v1/ledger/transactions/{transaction_id}\x12|\n" +
-	"\fListAccounts\x12&.tranche.ledger.v1.ListAccountsRequest\x1a'.tranche.ledger.v1.ListAccountsResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/ledger/accountsBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1;ledgerv1b\x06proto3"
+	"\fListAccounts\x12&.tranche.ledger.v1.ListAccountsRequest\x1a'.tranche.ledger.v1.ListAccountsResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/ledger/accountsB<Z:github.com/ugurkorkmaz/tranche/internal/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_tranche_ledger_v1_ledger_proto_rawDescOnce sync.Once

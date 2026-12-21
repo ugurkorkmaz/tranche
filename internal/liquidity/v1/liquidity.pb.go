@@ -7,7 +7,7 @@
 package liquidityv1
 
 import (
-	v1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
+	v1 "github.com/ugurkorkmaz/tranche/internal/common/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -1439,7 +1439,7 @@ const file_tranche_liquidity_v1_liquidity_proto_rawDesc = "" +
 	"\x11OpenBridgeTranche\x12..tranche.liquidity.v1.OpenBridgeTrancheRequest\x1a/.tranche.liquidity.v1.OpenBridgeTrancheResponse\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/v1/bridge-tranches\x12\xaf\x01\n" +
 	"\x12RepayBridgeTranche\x12/.tranche.liquidity.v1.RepayBridgeTrancheRequest\x1a0.tranche.liquidity.v1.RepayBridgeTrancheResponse\"6\x82\xd3\xe4\x93\x020:\x01*\"+/v1/bridge-tranches/{tranche_id}/repayments\x12\x91\x01\n" +
 	"\n" +
-	"RecordSlip\x12'.tranche.liquidity.v1.RecordSlipRequest\x1a(.tranche.liquidity.v1.RecordSlipResponse\"0\x82\xd3\xe4\x93\x02*:\x01*\"%/v1/allocations/{allocation_id}/slipsBHZFgithub.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1;liquidityv1b\x06proto3"
+	"RecordSlip\x12'.tranche.liquidity.v1.RecordSlipRequest\x1a(.tranche.liquidity.v1.RecordSlipResponse\"0\x82\xd3\xe4\x93\x02*:\x01*\"%/v1/allocations/{allocation_id}/slipsBBZ@github.com/ugurkorkmaz/tranche/internal/liquidity/v1;liquidityv1b\x06proto3"
 
 var (
 	file_tranche_liquidity_v1_liquidity_proto_rawDescOnce sync.Once

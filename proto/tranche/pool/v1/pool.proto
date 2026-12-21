@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package tranche.pool.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1;poolv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/pool/v1;poolv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";

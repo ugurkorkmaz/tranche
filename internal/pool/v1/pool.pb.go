@@ -7,7 +7,7 @@
 package poolv1
 
 import (
-	v1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
+	v1 "github.com/ugurkorkmaz/tranche/internal/common/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -3522,7 +3522,7 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\vReviseQuota\x12#.tranche.pool.v1.ReviseQuotaRequest\x1a$.tranche.pool.v1.ReviseQuotaResponse\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/v1/quotas/{quota_id}/revisions\x12\x80\x01\n" +
 	"\vRequestExit\x12#.tranche.pool.v1.RequestExitRequest\x1a$.tranche.pool.v1.RequestExitResponse\"&\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/v1/quotas/{quota_id}/exits\x12\xbb\x01\n" +
 	"\x15SettleExitInstallment\x12-.tranche.pool.v1.SettleExitInstallmentRequest\x1a..tranche.pool.v1.SettleExitInstallmentResponse\"C\x82\xd3\xe4\x93\x02=:\x01*\"8/v1/exits/{exit_id}/installments/{installment_no}/settle\x12\x8a\x01\n" +
-	"\rTransferQuota\x12%.tranche.pool.v1.TransferQuotaRequest\x1a&.tranche.pool.v1.TransferQuotaResponse\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/v1/quotas/{quota_id}/transfersB>Z<github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1;poolv1b\x06proto3"
+	"\rTransferQuota\x12%.tranche.pool.v1.TransferQuotaRequest\x1a&.tranche.pool.v1.TransferQuotaResponse\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/v1/quotas/{quota_id}/transfersB8Z6github.com/ugurkorkmaz/tranche/internal/pool/v1;poolv1b\x06proto3"
 
 var (
 	file_tranche_pool_v1_pool_proto_rawDescOnce sync.Once

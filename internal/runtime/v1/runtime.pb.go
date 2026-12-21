@@ -7,7 +7,7 @@
 package runtimev1
 
 import (
-	v1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
+	v1 "github.com/ugurkorkmaz/tranche/internal/common/v1"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -588,7 +588,7 @@ const file_tranche_runtime_v1_runtime_proto_rawDesc = "" +
 	"\x0fGetVirtualClock\x12*.tranche.runtime.v1.GetVirtualClockRequest\x1a+.tranche.runtime.v1.GetVirtualClockResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/runtime/clock\x12\x9c\x01\n" +
 	"\x13AdvanceVirtualClock\x12..tranche.runtime.v1.AdvanceVirtualClockRequest\x1a/.tranche.runtime.v1.AdvanceVirtualClockResponse\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/runtime/clock/advance\x12z\n" +
 	"\fCreateBranch\x12'.tranche.runtime.v1.CreateBranchRequest\x1a(.tranche.runtime.v1.CreateBranchResponse\"\x17\x82\xd3\xe4\x93\x02\x11:\x01*\"\f/v1/branches\x12w\n" +
-	"\fListBranches\x12'.tranche.runtime.v1.ListBranchesRequest\x1a(.tranche.runtime.v1.ListBranchesResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/branchesBDZBgithub.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1;runtimev1b\x06proto3"
+	"\fListBranches\x12'.tranche.runtime.v1.ListBranchesRequest\x1a(.tranche.runtime.v1.ListBranchesResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/branchesB>Z<github.com/ugurkorkmaz/tranche/internal/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_tranche_runtime_v1_runtime_proto_rawDescOnce sync.Once
