@@ -1,8 +1,9 @@
 # Runtime primitives
 
 `internal/runtime` owns the `runtime` schema. M3-4 covers the virtual clock,
-branches, audit log writes, and a PostgreSQL-backed state machine. Outbox
-events, lease workers, retries, and replay follow in the next slice of #10.
+branches, audit log writes, and a PostgreSQL-backed state machine. M3-5 adds
+transactional outbox events, lease-based claims, the outbox worker, retry and
+replay commands, plus basic `sim_runs` lifecycle commands.
 
 ## Virtual clock
 
@@ -62,8 +63,62 @@ transaction rolls back, the audit row rolls back with it.
 `ListStateTransitions` returns history ordered by transition id.
 `runtime.state_transitions` is append-only with an immutability trigger.
 
+## Transactional outbox
+
+`WriteOutboxEventInCommand` writes an outbox event inside the caller's
+transaction, so the domain change and its outbox row commit or roll back
+together. It requires `aggregate_type`, `aggregate_id` (UUID), `event_type`,
+`dedupe_key`, and valid JSON `payload` (default `{}`). Reusing a dedupe key with
+identical content returns the existing event with `Replayed: true`; changed
+content returns `ErrOutboxDedupeConflict`.
+
+`ClaimOutboxEvents` leases up to 100 pending events for one owner:
+
+- selects `PENDING` rows whose `available_at` is due and whose claim is empty or
+  expired, using `FOR UPDATE SKIP LOCKED`
+- sets `claimed_by`, `claimed_until`, `last_attempt_at`, and increments
+  `attempts`
+- active claims by another worker are not returned until their lease expires
+
+`CompleteOutboxEvent` marks an event `PUBLISHED` only when the caller still owns
+the claim, sets `published_at`, and clears claim fields. Otherwise it returns
+`ErrOutboxNotOwned`.
+
+`FailOutboxEvent` records `last_error`, clears the claim, and either schedules a
+retry by moving `available_at` forward as `PENDING` or marks the event `FAILED`
+once `attempts >= max_attempts`.
+
+`ReplayOutboxEvent` requeues one event as `PENDING`, clears claims, published
+time, and last error, and uses ledger idempotency scope
+`runtime.replay_outbox_event`. `GetOutboxEvent` reads one event by event id.
+
+Delivery is at-least-once: a worker that crashes after claiming leaves a lease
+that expires so another worker can reclaim the event; consumers should be
+idempotent by `event_id` or `dedupe_key`.
+
+## Leases and worker
+
+`AcquireLease` takes a lease when it is free, expired, or already owned by the
+caller; another active owner gets `acquired: false`. `RenewLease` extends an
+active lease held by the caller and `ReleaseLease` expires it; both return
+`ErrLeaseNotHeld` for non-owners.
+
+`Worker.RunOnce` claims one batch, invokes `Handler` for each event, and then
+records either `CompleteOutboxEvent` or `FailOutboxEvent` in separate
+transactions. Zero values default to batch size 10, lease TTL 30 seconds, and
+max attempts 5; owner and handler are required.
+
+## Simulation runs
+
+`CreateSimRun` queues a `PENDING` run with name, seed, and scenario
+(idempotency scope `runtime.create_sim_run`). `StartSimRun` moves `PENDING` to
+`RUNNING`, stamps `started_at`, and records the caller clock or current virtual
+clock as `clock_at`. `FinishSimRun` moves `RUNNING` to `COMPLETED` or `FAILED`,
+stamps `finished_at`, stores the invariant report JSON, and preserves or
+updates `clock_at`. `GetSimRun` reads one run. The scenario runner itself lands
+in #13.
+
 ## Scope boundary
 
-This slice does not implement outbox events, lease claiming, worker retries,
-outbox replay, `sim_runs`, or API handlers. Those flows land in the next slice
-of #10.
+This slice does not implement API handlers, automatic outbox emission from
+domain commands, or the simulation scenario engine.

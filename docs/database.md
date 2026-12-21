@@ -89,9 +89,10 @@ trace to the signed snapshot it used; old rows may keep a null value.
 and `runtime.state_transitions` keeps the immutable transition history.
 `runtime.outbox_events` has `claimed_by`, `claimed_until`, and `last_attempt_at`
 for worker leases. A claim sets both `claimed_by` and `claimed_until`; completion
-or release clears both. Delivery is at-least-once, so consumers must be
+or failure clears both. Delivery is at-least-once, so consumers must be
 idempotent by event id or dedupe key. `runtime.leases` stores expiring leases for
-periodic and singleton worker tasks.
+periodic and singleton worker tasks. `runtime.sim_runs` stores queued, running,
+completed, or failed simulation runs with clock time and invariant reports.
 
 ## Migrations
 
