@@ -1,3 +1,11 @@
+// Liquidity service contracts for reserves, bridge facilities, and period
+// close.
+//
+// The liquidity module protects pool cash in layers: pool cash first, then the
+// reserve buffer, then bridge credit, then controlled delivery slips, and
+// finally on-hold allocations. Period close runs this waterfall in a fixed
+// order and checks zero-tolerance cash conservation before it commits.
+
 syntax = "proto3";
 
 package tranche.liquidity.v1;
@@ -9,13 +17,31 @@ import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "tranche/common/v1/common.proto";
 
+// LiquidityService manages pool reserves, bridge facilities and tranches,
+// delivery slips, and the period-close waterfall.
+//
+// Read methods require at least the member role. Mutations require at least
+// the operator role and an idempotency_key.
 service LiquidityService {
+  // Reads the liquidity position of one pool.
+  //
+  // Returns the pool reserve when one is configured and all bridge tranches
+  // for the pool ordered by creation time and id. The reserve field is unset
+  // when the pool has no reserve yet. Bridge tranches include available,
+  // drawn, partly repaid, repaid, rejected, and overdue records.
   rpc GetLiquidityPosition(GetLiquidityPositionRequest) returns (GetLiquidityPositionResponse) {
     option (google.api.http) = {
       get: "/v1/pools/{pool_id}/liquidity"
     };
   }
 
+  // Creates or updates the reserve target for one pool.
+  //
+  // A new reserve starts with a zero available balance. Updating an existing
+  // reserve changes its target amount and policy version but keeps the
+  // available balance. The currency and scale must match the existing reserve
+  // on update. A zero target amount is allowed and pauses reserve refill until
+  // the target is raised again.
   rpc ConfigureReserve(ConfigureReserveRequest) returns (ConfigureReserveResponse) {
     option (google.api.http) = {
       post: "/v1/pools/{pool_id}/reserve"
@@ -23,6 +49,11 @@ service LiquidityService {
     };
   }
 
+  // Registers a bridge credit facility.
+  //
+  // The code must be unique, the provider name must be non-empty, the cap must
+  // be positive with an explicit currency and scale, and fee_bps must be
+  // between 0 and 100000. A new facility starts in ACTIVE status.
   rpc CreateBridgeFacility(CreateBridgeFacilityRequest) returns (CreateBridgeFacilityResponse) {
     option (google.api.http) = {
       post: "/v1/bridge-facilities"
@@ -30,6 +61,13 @@ service LiquidityService {
     };
   }
 
+  // Opens bridge capacity under a facility for one pool.
+  //
+  // The facility must be ACTIVE and its currency and scale must match the
+  // tranche. The principal must be positive. Committed principal across open
+  // and repaid tranches must stay within the facility cap. The tranche starts
+  // in AVAILABLE state with zero outstanding amount. If policy_version is
+  // empty, the server copies the facility policy version.
   rpc OpenBridgeTranche(OpenBridgeTrancheRequest) returns (OpenBridgeTrancheResponse) {
     option (google.api.http) = {
       post: "/v1/bridge-tranches"
@@ -37,6 +75,13 @@ service LiquidityService {
     };
   }
 
+  // Repays principal on a drawn bridge tranche.
+  //
+  // The tranche must be DRAWN, PARTIALLY_REPAID, or OVERDUE_ESCALATED. The
+  // repayment must be positive, match the tranche currency and scale, and not
+  // exceed the outstanding amount. A partial repayment moves the tranche to
+  // PARTIALLY_REPAID. Paying the full remainder moves it to REPAID. If
+  // policy_version is empty, the server keeps the stored policy version.
   rpc RepayBridgeTranche(RepayBridgeTrancheRequest) returns (RepayBridgeTrancheResponse) {
     option (google.api.http) = {
       post: "/v1/bridge-tranches/{tranche_id}/repayments"
@@ -44,6 +89,13 @@ service LiquidityService {
     };
   }
 
+  // Records an immutable delivery slip event.
+  //
+  // A slip moves a delivery allocation from one period to a later period.
+  // from_period must be positive and to_period must be greater than
+  // from_period. slipped_amount must not be negative and policy_version is
+  // required. Slip events are append-only and store reason code
+  // SLIPPED_RESCHEDULED.
   rpc RecordSlip(RecordSlipRequest) returns (RecordSlipResponse) {
     option (google.api.http) = {
       post: "/v1/allocations/{allocation_id}/slips"
@@ -51,6 +103,13 @@ service LiquidityService {
     };
   }
 
+  // Draws an available bridge tranche.
+  //
+  // The facility must be ACTIVE and the tranche must be AVAILABLE. Drawing
+  // moves the tranche to DRAWN, sets outstanding_amount to the full principal,
+  // and records the opening time. The server computes the facility fee as
+  // floor(principal_amount * fee_bps / 10000). Fees and principal are then
+  // repaid from pool cash during period close.
   rpc DrawBridgeTranche(DrawBridgeTrancheRequest) returns (DrawBridgeTrancheResponse) {
     option (google.api.http) = {
       post: "/v1/bridge-tranches/{tranche_id}/draw"
@@ -58,6 +117,27 @@ service LiquidityService {
     };
   }
 
+  // Closes one pool period and runs the liquidity waterfall.
+  //
+  // The close command is one idempotent transaction. It runs these steps in
+  // order:
+  //
+  //  1. Repay unpaid bridge fees and principal for the pool from pool cash,
+  //     overdue tranches first.
+  //  2. Fund earlier-period ON_HOLD allocations from remaining cash when the
+  //     full amount is available.
+  //  3. Fund current-period DRAFT allocations in creation order from cash,
+  //     then reserve, then a new drawn bridge tranche for the exact shortfall.
+  //  4. Slip an allocation that still cannot be funded when the slip limit
+  //     allows it, or keep it ON_HOLD when the slip limit is reached.
+  //  5. Refill the reserve up to its target from leftover cash.
+  //  6. Verify zero-tolerance cash conservation and roll back on any
+  //     difference.
+  //
+  // Slip events, funding updates, and hold updates keep the close
+  // policy_version and a reason code. Repeating the same idempotency key and
+  // request returns the stored result. Reusing the key with different inputs
+  // returns ALREADY_EXISTS with reason code IDEMPOTENCY_CONFLICT.
   rpc ClosePeriod(ClosePeriodRequest) returns (ClosePeriodResponse) {
     option (google.api.http) = {
       post: "/v1/pools/{pool_id}/period-closes"
@@ -66,205 +146,432 @@ service LiquidityService {
   }
 }
 
+// Lifecycle status of a bridge credit facility.
 enum BridgeFacilityStatus {
+  // Default zero value. It is never returned for a stored facility.
   BRIDGE_FACILITY_STATUS_UNSPECIFIED = 0;
+  // The facility can back new bridge tranches and bridge draws.
   BRIDGE_FACILITY_STATUS_ACTIVE = 1;
+  // The facility is paused. Existing tranches remain readable, but new
+  // tranches and draws are blocked.
   BRIDGE_FACILITY_STATUS_SUSPENDED = 2;
+  // The facility is closed to new business and kept for history.
   BRIDGE_FACILITY_STATUS_CLOSED = 3;
 }
 
+// Lifecycle state of one bridge tranche.
+//
+// Normal flow: AVAILABLE -> DRAWN -> PARTIALLY_REPAID -> REPAID. A tranche can
+// move to OVERDUE_ESCALATED from DRAWN or PARTIALLY_REPAID when it is overdue,
+// and then back to PARTIALLY_REPAID or REPAID after payment. CAPPED_REJECTED is
+// an end state for a tranche that could not be committed within the facility
+// cap.
 enum BridgeTrancheState {
+  // Default zero value. It is never returned for a stored tranche.
   BRIDGE_TRANCHE_STATE_UNSPECIFIED = 0;
+  // Capacity is opened and committed under the facility cap, but no cash has
+  // been drawn yet. Outstanding amount is zero.
   BRIDGE_TRANCHE_STATE_AVAILABLE = 1;
+  // Cash has been drawn. Outstanding amount equals the full principal.
   BRIDGE_TRANCHE_STATE_DRAWN = 2;
+  // Some principal has been repaid. Outstanding amount is positive and below
+  // the principal.
   BRIDGE_TRANCHE_STATE_PARTIALLY_REPAID = 3;
+  // The full principal has been repaid. Outstanding amount is zero.
   BRIDGE_TRANCHE_STATE_REPAID = 4;
+  // The tranche was rejected because it exceeded the facility cap.
   BRIDGE_TRANCHE_STATE_CAPPED_REJECTED = 5;
+  // The tranche is past due and escalated for repayment priority.
   BRIDGE_TRANCHE_STATE_OVERDUE_ESCALATED = 6;
 }
 
+// One pool reserve target and its available balance.
+//
+// The reserve is the second liquidity layer after pool cash. Period close can
+// draw from available_amount, and later refills it up to target_amount.
 message Reserve {
+  // Unique reserve identifier.
   string id = 1;
+  // Identifier of the pool that owns this reserve. A pool has at most one
+  // reserve.
   string pool_id = 2;
+  // Currency and scale used by both reserve amounts.
   tranche.common.v1.CurrencySpec currency = 3;
+  // Reserve balance the period-close refill tries to maintain. It must not be
+  // negative.
   tranche.common.v1.Money target_amount = 4;
+  // Reserve balance currently available for funding. It must not be negative.
   tranche.common.v1.Money available_amount = 5;
+  // Policy version label attached to the current reserve target.
   string policy_version = 6;
+  // Time when the reserve record was created.
   google.protobuf.Timestamp created_at = 7;
+  // Time when the reserve target or available balance last changed.
   google.protobuf.Timestamp updated_at = 8;
 }
 
+// One bridge credit facility with a cap, fee, and status.
+//
+// A facility is a credit source outside the pool. Open tranches under it
+// reserve capacity, and drawing a tranche turns capacity into bridge cash that
+// the pool must repay.
 message BridgeFacility {
+  // Unique facility identifier.
   string id = 1;
+  // Short facility code. It is unique across all facilities.
   string code = 2;
+  // Name of the bridge provider that offers this facility.
   string provider_name = 3;
+  // Maximum total principal that may be committed across tranches under this
+  // facility. It must be positive.
   tranche.common.v1.Money cap_amount = 4;
+  // Facility fee in basis points. Valid range is 0 to 100000. For example, 150
+  // means 1.50 percent of the drawn principal.
   int32 fee_bps = 5;
+  // Current facility status. New facilities start as ACTIVE.
   BridgeFacilityStatus status = 6;
+  // Policy version label attached to the facility.
   string policy_version = 7;
+  // Time when the facility was created.
   google.protobuf.Timestamp created_at = 8;
+  // Time when the facility last changed.
   google.protobuf.Timestamp updated_at = 9;
 }
 
+// One bridge tranche opened under a facility for a pool.
+//
+// A tranche reserves facility capacity in AVAILABLE state. Drawing it moves
+// the principal to the pool as bridge liquidity. Repayments reduce
+// outstanding_amount until the tranche is REPAID.
 message BridgeTranche {
+  // Unique tranche identifier.
   string id = 1;
+  // Identifier of the facility that backs this tranche.
   string facility_id = 2;
+  // Identifier of the pool that receives the bridge liquidity.
   string pool_id = 3;
+  // Principal amount reserved when the tranche was opened. It must be
+  // positive.
   tranche.common.v1.Money principal_amount = 4;
+  // Principal amount still owed. It is zero while AVAILABLE, the full
+  // principal after a draw, and decreases with each repayment.
   tranche.common.v1.Money outstanding_amount = 5;
+  // Current lifecycle state of the tranche.
   BridgeTrancheState state = 6;
+  // Optional due date in YYYY-MM-DD format. Overdue tranches receive repayment
+  // priority during period close.
   string due_on = 7;
+  // Policy version label attached to the tranche or its latest action.
   string policy_version = 8;
+  // Reason code that explains how the tranche was created or changed, such as
+  // FUNDED_BY_HYBRID_BRIDGE or BRIDGE_REPAYMENT.
   tranche.common.v1.ReasonCode reason_code = 9;
+  // Time when the tranche was opened.
   google.protobuf.Timestamp created_at = 10;
+  // Time when the tranche last changed.
   google.protobuf.Timestamp updated_at = 11;
 }
 
+// One immutable delivery slip event.
+//
+// A slip records that one allocation was moved from an earlier period to a
+// later period because liquidity was not enough. Slip events are append-only.
 message SlipEvent {
+  // Unique slip event identifier.
   string id = 1;
+  // Identifier of the allocation that was moved.
   string allocation_id = 2;
+  // Identifier of the pool that owns the allocation.
   string pool_id = 3;
+  // Identifier of the quota that owns the allocation.
   string quota_id = 4;
+  // Period before the slip. It must be positive.
   int32 from_period = 5;
+  // New period after the slip. It must be greater than from_period.
   int32 to_period = 6;
+  // Allocation amount that was deferred. It must not be negative.
   tranche.common.v1.Money slipped_amount = 7;
+  // Reason code for the slip. It is normally SLIPPED_RESCHEDULED.
   tranche.common.v1.ReasonCode reason_code = 8;
+  // Policy version label attached to the slip event.
   string policy_version = 9;
+  // Time when the slip event was recorded.
   google.protobuf.Timestamp created_at = 10;
 }
 
+// Request for the liquidity position of one pool.
 message GetLiquidityPositionRequest {
+  // Identifier of the pool to read.
   string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Liquidity position of one pool.
 message GetLiquidityPositionResponse {
+  // Pool reserve and its available balance. It is unset when the pool has no
+  // reserve configured.
   Reserve reserve = 1;
+  // All bridge tranches for the pool, ordered by creation time and id.
   repeated BridgeTranche bridge_tranches = 2;
 }
 
+// Request to create or update a pool reserve target.
 message ConfigureReserveRequest {
+  // Identifier of the pool that owns the reserve.
   string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // New reserve target. It carries the reserve currency and scale and must not
+  // be negative. Updating an existing reserve requires the same currency and
+  // scale.
   tranche.common.v1.Money target_amount = 3 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label for the new reserve target. It must be non-empty.
   string policy_version = 4 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the created or updated reserve.
 message ConfigureReserveResponse {
+  // Reserve after the target was created or updated.
   Reserve reserve = 1;
 }
 
+// Request to register a bridge credit facility.
 message CreateBridgeFacilityRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Short unique code for the facility.
   string code = 2 [(google.api.field_behavior) = REQUIRED];
+  // Name of the bridge provider.
   string provider_name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Maximum principal the facility can commit. It carries the facility
+  // currency and scale and must be positive.
   tranche.common.v1.Money cap_amount = 4 [(google.api.field_behavior) = REQUIRED];
+  // Facility fee in basis points. Valid range is 0 to 100000. Zero means no
+  // fee.
   int32 fee_bps = 5;
+  // Policy version label for the facility. It must be non-empty.
   string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the registered bridge facility.
 message CreateBridgeFacilityResponse {
+  // Facility in ACTIVE status.
   BridgeFacility facility = 1;
 }
 
+// Request to open a bridge tranche under a facility for one pool.
 message OpenBridgeTrancheRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the ACTIVE facility that backs the tranche.
   string facility_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the pool that receives the liquidity.
   string pool_id = 3 [(google.api.field_behavior) = REQUIRED];
+  // Principal amount to reserve under the facility cap. It must be positive
+  // and match the facility currency and scale.
   tranche.common.v1.Money principal_amount = 4 [(google.api.field_behavior) = REQUIRED];
+  // Optional due date in YYYY-MM-DD format.
   string due_on = 5;
+  // Policy version label for the tranche. When empty, the server uses the
+  // facility policy version.
   string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the newly opened bridge tranche.
 message OpenBridgeTrancheResponse {
+  // Tranche in AVAILABLE state with zero outstanding amount.
   BridgeTranche tranche = 1;
 }
 
+// Request to repay principal on a drawn bridge tranche.
 message RepayBridgeTrancheRequest {
+  // Identifier of the tranche to repay.
   string tranche_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Repayment amount. It must be positive, match the tranche currency and
+  // scale, and not exceed the outstanding amount.
   tranche.common.v1.Money amount = 3 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label for the repayment. When empty, the server keeps the
+  // stored tranche policy version.
   string policy_version = 4 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the bridge tranche after repayment.
 message RepayBridgeTrancheResponse {
+  // Tranche in PARTIALLY_REPAID or REPAID state.
   BridgeTranche tranche = 1;
 }
 
+// Request to record an immutable delivery slip event.
 message RecordSlipRequest {
+  // Identifier of the allocation that is moved to a later period.
   string allocation_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the pool that owns the allocation.
   string pool_id = 3 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the quota that owns the allocation.
   string quota_id = 4 [(google.api.field_behavior) = REQUIRED];
+  // Period before the slip. It must be positive.
   int32 from_period = 5 [(google.api.field_behavior) = REQUIRED];
+  // New period after the slip. It must be greater than from_period.
   int32 to_period = 6 [(google.api.field_behavior) = REQUIRED];
+  // Allocation amount that is deferred. It carries currency and scale and must
+  // not be negative.
   tranche.common.v1.Money slipped_amount = 7 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label for the slip. It must be non-empty.
   string policy_version = 8 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the recorded slip event.
 message RecordSlipResponse {
+  // Immutable slip event that was appended.
   SlipEvent slip_event = 1;
 }
 
+// Zero-tolerance cash conservation report for one closed period.
+//
+// Every amount is an integer in the period currency and scale. The report
+// balances when opening_cash + cash_in + reserve_used + bridge_drawn equals
+// exits_paid + payouts + bridge_repaid + bridge_fees_paid + reserve_refilled +
+// closing_cash. Any other difference is a hard error and rolls back the close.
 message ConservationReport {
+  // Identifier of the pool whose period was closed.
   string pool_id = 1;
+  // Period number that was closed.
   int32 period = 2;
+  // Currency and scale shared by all report amounts.
   tranche.common.v1.CurrencySpec currency = 3;
+  // Pool cash available at the start of the period, in minor units.
   int64 opening_cash = 4;
+  // New pool cash received during the period, in minor units.
   int64 cash_in = 5;
+  // Reserve balance used to fund allocations during the period, in minor
+  // units.
   int64 reserve_used = 6;
+  // Bridge cash drawn during the period, in minor units.
   int64 bridge_drawn = 7;
+  // Early-exit cash paid during the period, in minor units.
   int64 exits_paid = 8;
+  // Total allocation payouts funded during the period, in minor units. It
+  // includes rebalanced ON_HOLD allocations and newly funded allocations.
   int64 payouts = 9;
+  // Bridge principal repaid during the period, in minor units.
   int64 bridge_repaid = 10;
+  // Bridge fees paid during the period, in minor units.
   int64 bridge_fees_paid = 11;
+  // Cash moved back into the reserve during the period, in minor units.
   int64 reserve_refilled = 12;
+  // Pool cash remaining at the end of the period, in minor units.
   int64 closing_cash = 13;
+  // Difference between total sources and total uses. It must be zero.
   int64 difference = 14;
+  // True when difference is zero and the period is fully conserved.
   bool balanced = 15;
 }
 
+// Request to draw an available bridge tranche.
 message DrawBridgeTrancheRequest {
+  // Identifier of the AVAILABLE tranche to draw.
   string tranche_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the drawn bridge tranche.
 message DrawBridgeTrancheResponse {
+  // Tranche in DRAWN state with full principal outstanding.
   BridgeTranche tranche = 1;
 }
 
+// Request to close one pool period and run the liquidity waterfall.
+//
+// The cash inputs are integer amounts in the request currency and scale.
+// opening_cash, cash_in, and exits_paid must not be negative, and exits_paid
+// must not exceed opening_cash + cash_in. slip_delta_periods must be positive.
+// max_slip_count is the number of DRAFT allocations that may slip in this
+// close; zero means no limit. max_bridge_fee_bps must be between 0 and 100000.
+// If facility_id is empty, the server picks the lowest-fee ACTIVE facility
+// with matching currency, enough remaining cap, and fee at or below
+// max_bridge_fee_bps.
 message ClosePeriodRequest {
+  // Identifier of the pool to close.
   string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Period number to close. It must be positive.
   int32 period = 3 [(google.api.field_behavior) = REQUIRED];
+  // Currency and scale for all cash inputs, allocations, reserve, and bridge
+  // operations in this close.
   tranche.common.v1.CurrencySpec currency = 4 [(google.api.field_behavior) = REQUIRED];
+  // Policy version label written to every slip, hold, funding update, and
+  // bridge repayment from this close. It must be non-empty.
   string policy_version = 5 [(google.api.field_behavior) = REQUIRED];
+  // Pool cash available at the start of the period, in minor units.
   int64 opening_cash = 6;
+  // New pool cash received during the period, in minor units.
   int64 cash_in = 7;
+  // Early-exit cash paid during the period, in minor units. It is subtracted
+  // from cash before bridge repayment and allocation funding.
   int64 exits_paid = 8;
+  // Number of periods a slipped allocation moves forward. It must be positive.
   int32 slip_delta_periods = 9;
+  // Maximum number of DRAFT allocations that may slip during this close. Zero
+  // means no limit. Once the limit is reached, remaining unfunded allocations
+  // stay ON_HOLD.
   int32 max_slip_count = 10;
+  // Optional facility identifier for bridge funding. When empty, the server
+  // selects the lowest-fee eligible ACTIVE facility.
   string facility_id = 11;
+  // Maximum bridge fee in basis points that an automatic facility selection
+  // may accept. Valid range is 0 to 100000.
   int32 max_bridge_fee_bps = 12;
+  // Optional due date in YYYY-MM-DD format for bridge tranches opened by this
+  // close.
   string bridge_due_on = 13;
 }
 
+// Result of a period-close waterfall.
+//
+// The result lists every allocation and slip event touched by the close, the
+// bridge tranches opened or repaid, every cash total, and the zero-tolerance
+// conservation report.
 message ClosePeriodResponse {
+  // Identifier of the pool that was closed.
   string pool_id = 1;
+  // Period number that was closed.
   int32 period = 2;
+  // Currency and scale shared by all money fields in this response.
   tranche.common.v1.CurrencySpec currency = 3;
+  // Policy version label used for updates made by this close.
   string policy_version = 4;
+  // Reserve balance used to fund allocations, in minor units.
   int64 reserve_used = 5;
+  // Cash moved back into the reserve, in minor units.
   int64 reserve_refilled = 6;
+  // Bridge cash drawn for funding shortfalls, in minor units.
   int64 bridge_drawn = 7;
+  // Bridge principal repaid from pool cash, in minor units.
   int64 bridge_repaid = 8;
+  // Bridge fees paid from pool cash, in minor units.
   int64 bridge_fees_paid = 9;
+  // Total allocation payouts funded, in minor units.
   int64 payouts = 10;
+  // Pool cash remaining at period end, in minor units.
   int64 closing_cash = 11;
+  // Identifiers of DRAFT allocations funded during the close.
   repeated string funded_allocation_ids = 12;
+  // Identifiers of earlier ON_HOLD allocations funded again during the close.
   repeated string rebalanced_allocation_ids = 13;
+  // Identifiers of DRAFT allocations moved to a later period.
   repeated string slipped_allocation_ids = 14;
+  // Identifiers of DRAFT allocations kept ON_HOLD because the slip limit was
+  // reached.
   repeated string held_allocation_ids = 15;
+  // Identifiers of slip events appended during the close, in allocation order.
   repeated string slip_event_ids = 16;
+  // Identifiers of bridge tranches opened or repaid during the close.
   repeated string bridge_tranche_ids = 17;
+  // Zero-tolerance cash conservation report for this close.
   ConservationReport conservation = 18;
 }

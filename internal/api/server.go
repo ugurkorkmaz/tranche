@@ -97,6 +97,9 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 	}); err != nil {
 		return nil, fmt.Errorf("api: register health route: %w", err)
 	}
+	if err := registerDocsRoutes(gatewayMux); err != nil {
+		return nil, err
+	}
 
 	engine, err := policy.NewEngine(policy.DefaultLimits())
 	if err != nil {

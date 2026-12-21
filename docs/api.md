@@ -1,9 +1,15 @@
 # API contracts
 
-`tranche` uses one protobuf source tree for gRPC and gRPC-Gateway. The files live
-under `proto/tranche/<domain>/v1/` with matching packages such as
-`tranche.pool.v1`. Buf generates Go messages, gRPC server code, and
-gRPC-Gateway code into `gen/go/`.
+`tranche` uses one protobuf source tree for gRPC, gRPC-Gateway, and OpenAPI
+documentation. The files live under `proto/tranche/<domain>/v1/` with matching
+packages such as `tranche.pool.v1`. Buf generates Go messages, gRPC server
+code, and gRPC-Gateway code into `gen/go/`, and a merged OpenAPI 2.0 document
+into `gen/openapi/`.
+
+The `.proto` files are the primary API documentation. Every service, RPC,
+message, field, enum, and enum value has a simple English comment that explains
+its behavior, validation, and state rules. Read the proto files first; this
+document covers the server, cross-cutting behavior, and tooling.
 
 ## Server process
 
@@ -28,6 +34,14 @@ interceptor; the transaction is available to handlers through
 `api.TxFromContext`. The process shuts down gracefully on SIGINT/SIGTERM.
 Health is exposed through the standard gRPC health service and `GET /healthz`
 on the Gateway listener.
+
+The Gateway listener also exposes the generated API documentation without
+authentication:
+
+- `GET /openapi.json` returns the merged OpenAPI 2.0 document embedded from
+  `gen/openapi/tranche.swagger.json`.
+- `GET /docs` serves a Swagger UI page that loads `/openapi.json`. The viewer
+  assets come from a pinned CDN package; the spec itself is served locally.
 
 ## Idempotency and error mapping
 
@@ -61,12 +75,14 @@ explicit minimum role:
 - `member`: read pool/quota/liquidity position/collateral/clock/branches;
   request early exit; request quota transfer.
 - `operator`: pool lifecycle and delivery operations, liquidity operations,
-  collateral and default operations, ledger operations, policy evaluation and
-  reads, runtime clock advance and branches.
+  collateral, lien, and default operations, ledger operations, policy
+  evaluation and reads, virtual clock advance, branch writes, simulation runs,
+  and outbox reads and replay.
 - `admin`: policy signing keys, policy creation, policy versions, and
   activation; admins satisfy every role.
 
-Health endpoints bypass auth. Unknown methods are denied. With
+Health, OpenAPI, and docs endpoints bypass auth. Unknown methods are denied.
+With
 `TRANCHE_DEMO_MODE=false`, the demo method
 `RuntimeService.AdvanceVirtualClock` returns `PermissionDenied` with code
 `DEMO_MODE_DISABLED` even for admins; setting demo mode to `true` allows
@@ -106,31 +122,89 @@ and are not exposed as public RPCs.
 | Proto package | Service | Main operations |
 | --- | --- | --- |
 | `tranche.common.v1` | none | shared money, error, reason code, pagination |
-| `tranche.ledger.v1` | `LedgerService` | post and read ledger transactions, list accounts |
-| `tranche.pool.v1` | `PoolService` | pools, quotas, lottery draws, allocation plans, revisions, exits, transfers |
-| `tranche.liquidity.v1` | `LiquidityService` | reserves, bridge facilities and tranches, slip events |
-| `tranche.collateral.v1` | `CollateralService` | collateral, valuations, defaults, default actions |
-| `tranche.policy.v1` | `PolicyService` | signing keys, policies, versions, activation, evaluation |
-| `tranche.runtime.v1` | `RuntimeService` | virtual clock and branches |
+| `tranche.ledger.v1` | `LedgerService` | post and read ledger transactions, list accounts, reverse transactions |
+| `tranche.pool.v1` | `PoolService` | pools, quotas, schedules, lottery draws, allocation plans, revisions, exits, transfers |
+| `tranche.liquidity.v1` | `LiquidityService` | liquidity position, reserves, bridge facilities and tranches, slips, period close |
+| `tranche.collateral.v1` | `CollateralService` | collateral, valuations, liens, defaults, default actions |
+| `tranche.policy.v1` | `PolicyService` | signing keys, policies, versions, signed activation, evaluation |
+| `tranche.runtime.v1` | `RuntimeService` | virtual clock, branches, simulation runs, outbox reads and replay |
 
-Generated files are checked in. Do not edit them by hand; edit the `.proto`
-source and run `make proto-generate`.
+Generated files are checked in under `gen/`. Do not edit them by hand; edit
+the `.proto` source and run `make proto-generate`. `gen/openapi/embed.go` is a
+small hand-written wrapper that embeds the generated spec into the server
+binary; it does not change when the spec is regenerated.
+
+## OpenAPI
+
+`make proto-generate` runs `protoc-gen-openapiv2` after the Go and Gateway
+plugins and writes one merged OpenAPI 2.0 (Swagger 2.0) document to
+`gen/openapi/tranche.swagger.json`. The plugin uses `strategy: all` so all six
+services merge into one file.
+
+Generation settings live in `buf.gen.yaml` and `proto/openapi.yaml`:
+
+- `json_names_for_fields=false` keeps protobuf field names in `snake_case`, so
+  the spec matches the JSON field names that the Gateway sends and accepts.
+- `openapi_configuration=proto/openapi.yaml` sets the API title, version,
+  description, bearer authentication scheme, and shared error response. The
+  error response points to the generated `v1Error` schema, which comes from
+  `tranche.common.v1.Error`.
+- `disable_default_errors=true` removes the generic gRPC status response so
+  every operation documents only the real success schema and the shared
+  `v1Error` response.
+
+The spec includes all protobuf comments: the first paragraph of an RPC comment
+becomes the operation summary, remaining paragraphs become its description,
+and message and field comments become schema descriptions. The build checks
+the spec in two ways:
+
+- `make proto-check` fails when regenerating produces a diff in `gen/go` or
+  `gen/openapi`.
+- `internal/contracts/openapi_test.go` checks that every proto HTTP rule has a
+  matching OpenAPI operation with summary, description, success schema, error
+  schema, and `idempotency_key` in mutation bodies. It also checks that every
+  schema and property is documented and uses `snake_case` names.
+
+The document describes the REST surface only. gRPC callers use the same
+messages and methods from the proto files. OpenAPI 3 is not generated in this
+version: the stable grpc-gateway plugin emits Swagger 2.0, while the OpenAPI 3
+plugin in grpc-gateway v2.35 is still marked alpha.
+
+## Protobuf documentation rules
+
+- Write comments in simple English: short sentences, active voice, common
+  words. Explain what a field means, not just its name.
+- Document every service, RPC, message, field, enum, and enum value. Include
+  validation rules, required roles, idempotency behavior, state transitions,
+  and money or date formats where they apply.
+- Start each RPC comment with a one-sentence summary paragraph. Add a blank
+  comment line (`//`) and then details. The OpenAPI generator uses the first
+  paragraph as the operation summary.
+- Keep CEL expressions, secrets, and environment-specific values out of proto
+  comments. CEL text is policy data, not API documentation.
+- Update the comments in the same pull request when behavior changes. Stale
+  comments are API bugs because they become generated documentation.
 
 ## Tools and checks
 
 ```sh
 make proto-tools    # install pinned Buf and protoc plugins into bin/
 make proto-lint     # Buf STANDARD lint
-make proto-generate # generate Go gRPC and Gateway code
-make proto-check    # regenerate and fail if gen/go has a diff
+make proto-generate # generate Go gRPC, Gateway, and OpenAPI files
+make proto-check    # regenerate and fail if gen/go or gen/openapi has a diff
 ```
 
 `buf.yaml` uses `STANDARD` lint rules and `FILE` breaking-change rules. The
-`googleapis` dependency is pinned in `buf.lock`. CI installs the pinned tools,
-runs `make proto-lint` as part of `make check`, and runs `make proto-check`.
+`googleapis` dependency is pinned in `buf.lock`. The pinned tools are Buf,
+`protoc-gen-go`, `protoc-gen-go-grpc`, `protoc-gen-grpc-gateway`, and
+`protoc-gen-openapiv2`. CI installs the pinned tools, runs `make proto-lint` as
+part of `make check`, and runs `make proto-check`.
 
 ## Conventions
 
+- **Comments:** Every proto declaration carries a simple English comment.
+  `internal/contracts/openapi_test.go` fails when a generated operation is
+  missing its summary, description, or schema documentation.
 - **Idempotency:** Every mutating RPC uses a non-GET HTTP method (currently
   `POST`) and has a direct `string idempotency_key` field marked required on its
   request message. `internal/contracts` reflects over all generated descriptors

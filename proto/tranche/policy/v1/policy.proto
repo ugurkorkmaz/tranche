@@ -1,3 +1,12 @@
+// Policy service contracts for signing keys, versioned policy rules, signed
+// activation, and evaluation.
+//
+// A policy is a named container. Each version stores a CEL expression as text
+// data in the policy schema; expressions are never embedded in proto files or
+// engine code. A version becomes active only after an admin registers a signed
+// snapshot. Evaluation is sandboxed and every decision writes an immutable
+// trace.
+
 syntax = "proto3";
 
 package tranche.policy.v1;
@@ -9,10 +18,19 @@ import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "tranche/common/v1/common.proto";
 
-// PolicyService manages versioned policy rows and evaluates them.
-// CEL expression text is data stored in policy.policy_versions; no CEL
-// expression is embedded in this proto file.
+// PolicyService manages signing keys, policy headers, versioned CEL rules,
+// signed activation, and evaluation.
+//
+// Signing key, policy, version, and activation methods require the admin role.
+// Listing keys, reading a policy, and evaluating a version require the
+// operator role. Every mutation requires an idempotency_key.
 service PolicyService {
+  // Registers a public Ed25519 signing key for policy snapshots.
+  //
+  // The key id must be unique and non-empty, algorithm must be "ed25519"
+  // (case-insensitive), and public_key must be a 32-byte Ed25519 public key.
+  // The key starts in ACTIVE status. Private keys never enter the API or
+  // database.
   rpc RegisterSigningKey(RegisterSigningKeyRequest) returns (RegisterSigningKeyResponse) {
     option (google.api.http) = {
       post: "/v1/policy-signing-keys"
@@ -20,12 +38,19 @@ service PolicyService {
     };
   }
 
+  // Lists registered public signing keys ordered by key id.
+  //
+  // Returns active and retired keys with their algorithm and public key bytes.
   rpc ListSigningKeys(ListSigningKeysRequest) returns (ListSigningKeysResponse) {
     option (google.api.http) = {
       get: "/v1/policy-signing-keys"
     };
   }
 
+  // Creates a draft policy header.
+  //
+  // policy_key must match ^[a-z][a-z0-9_.-]*$ and be unique. name must be
+  // non-empty. A new policy starts in DRAFT status with no versions.
   rpc CreatePolicy(CreatePolicyRequest) returns (CreatePolicyResponse) {
     option (google.api.http) = {
       post: "/v1/policies"
@@ -33,12 +58,24 @@ service PolicyService {
     };
   }
 
+  // Reads a policy header and all of its versions.
+  //
+  // Versions are returned in ascending version order, including draft, active,
+  // superseded, and retired versions.
   rpc GetPolicy(GetPolicyRequest) returns (GetPolicyResponse) {
     option (google.api.http) = {
       get: "/v1/policies/{policy_key}"
     };
   }
 
+  // Validates and stores a new draft policy version.
+  //
+  // The CEL expression must compile in the sandbox, pass type checks, return
+  // bool, and stay inside the engine limits. input_schema_version must be
+  // "v1". The server computes the SHA-256 checksum of the expression. A
+  // version of 0 asks the server to allocate the next version number. A new
+  // version starts in DRAFT status and cannot be evaluated until it is
+  // activated with a signed snapshot.
   rpc CreatePolicyVersion(CreatePolicyVersionRequest) returns (CreatePolicyVersionResponse) {
     option (google.api.http) = {
       post: "/v1/policies/{policy_key}/versions"
@@ -46,6 +83,15 @@ service PolicyService {
     };
   }
 
+  // Activates a draft policy version with a signed snapshot.
+  //
+  // The server checks that the signing key exists and is ACTIVE, checks that
+  // the snapshot payload matches the stored policy key, version, expression,
+  // input schema version, and checksum, verifies the payload checksum, and
+  // verifies the Ed25519 signature. On success it stores the snapshot, marks
+  // the previous active version SUPERSEDED, and marks this version ACTIVE.
+  // The stored snapshot is immutable. Private keys are never sent to the
+  // server.
   rpc ActivatePolicyVersion(ActivatePolicyVersionRequest) returns (ActivatePolicyVersionResponse) {
     option (google.api.http) = {
       post: "/v1/policies/{policy_key}/versions/{version}/activate"
@@ -53,6 +99,16 @@ service PolicyService {
     };
   }
 
+  // Evaluates one signed, non-draft policy version and stores a trace.
+  //
+  // The version must have a signed snapshot. The context contains pool, quota,
+  // liquidity, and clock sections and must use input_schema_version "v1".
+  // Evaluation runs in the sandbox with a timeout, AST node limit, input size
+  // limit, and CEL cost limit. The server writes an immutable trace with the
+  // boolean result, reason code POLICY_APPROVED or POLICY_REJECTED, input
+  // digest, and trace id. Repeating the same idempotency key and request
+  // returns the stored result without adding a new trace. Older signed
+  // versions can still be evaluated after a newer version becomes active.
   rpc Eval(EvalRequest) returns (EvalResponse) {
     option (google.api.http) = {
       post: "/v1/policy-evaluations"
@@ -61,185 +117,359 @@ service PolicyService {
   }
 }
 
+// Lifecycle status of a policy header.
 enum PolicyStatus {
+  // Default zero value. It is never returned for a stored policy.
   POLICY_STATUS_UNSPECIFIED = 0;
+  // The policy header exists and has no active version yet.
   POLICY_STATUS_DRAFT = 1;
+  // The policy has an active version that can guard live decisions.
   POLICY_STATUS_ACTIVE = 2;
+  // The policy is retired and kept for history.
   POLICY_STATUS_RETIRED = 3;
 }
 
+// Lifecycle status of one policy version.
 enum PolicyVersionStatus {
+  // Default zero value. It is never returned for a stored version.
   POLICY_VERSION_STATUS_UNSPECIFIED = 0;
+  // The version is stored and checked, but has no signed snapshot yet. Draft
+  // versions cannot be evaluated or activated twice.
   POLICY_VERSION_STATUS_DRAFT = 1;
+  // The version has a valid signed snapshot and is the current active version
+  // for its policy.
   POLICY_VERSION_STATUS_ACTIVE = 2;
+  // A newer version became active. This version keeps its signed snapshot and
+  // can still be evaluated for reproducible decisions.
   POLICY_VERSION_STATUS_SUPERSEDED = 3;
+  // The version is retired and kept for history.
   POLICY_VERSION_STATUS_RETIRED = 4;
 }
 
+// Lifecycle status of a policy signing key.
 enum SigningKeyStatus {
+  // Default zero value. It is never returned for a stored key.
   SIGNING_KEY_STATUS_UNSPECIFIED = 0;
+  // The key can verify policy activation snapshots.
   SIGNING_KEY_STATUS_ACTIVE = 1;
+  // The key was retired and can no longer verify new activations.
   SIGNING_KEY_STATUS_RETIRED = 2;
 }
 
+// One registered public signing key for policy snapshots.
+//
+// Only the public key is stored. The matching private key stays with the
+// operator or signer outside Tranche.
 message SigningKey {
+  // Unique signing key identifier chosen by the registrar.
   string id = 1;
+  // Signature algorithm. The only supported value is "ed25519".
   string algorithm = 2;
+  // Raw 32-byte Ed25519 public key.
   bytes public_key = 3;
+  // Current key status. New keys start as ACTIVE.
   SigningKeyStatus status = 4;
+  // Time when the key was registered.
   google.protobuf.Timestamp created_at = 5;
+  // Time when the key was retired. It is unset for an active key.
   google.protobuf.Timestamp retired_at = 6;
 }
 
+// Signed canonical snapshot that activates one policy version.
+//
+// payload is the deterministic JSON bytes of the canonical snapshot object
+// with fields policy_key, version, expression, input_schema_version, and
+// checksum. The signature is an Ed25519 signature over payload made with the
+// private key that matches signing_key_id.
 message SignedPolicySnapshot {
+  // Canonical JSON payload bytes that were signed.
   bytes payload = 1 [(google.api.field_behavior) = REQUIRED];
+  // SHA-256 digest of payload bytes.
   bytes payload_checksum = 2 [(google.api.field_behavior) = REQUIRED];
+  // Signature algorithm. The only supported value is "ed25519".
   string signature_algorithm = 3 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the ACTIVE signing key that verifies the signature.
   string signing_key_id = 4 [(google.api.field_behavior) = REQUIRED];
+  // Raw 64-byte Ed25519 signature over payload.
   bytes signature = 5 [(google.api.field_behavior) = REQUIRED];
+  // Time when the snapshot was signed. It is required.
   google.protobuf.Timestamp signed_at = 6 [(google.api.field_behavior) = REQUIRED];
 }
 
+// One policy header.
+//
+// A policy groups immutable versions under a stable policy_key. Decisions
+// store the version label "<policy_key>@<version>" so they can be replayed
+// against the exact rule that produced them.
 message Policy {
+  // Unique policy identifier.
   string id = 1;
+  // Stable policy key. It matches ^[a-z][a-z0-9_.-]*$ and is unique.
   string policy_key = 2;
+  // Human-readable policy name.
   string name = 3;
+  // Optional human-readable description of the policy intent.
   string description = 4;
+  // Current policy header status. It becomes ACTIVE when a version is
+  // activated for the first time.
   PolicyStatus status = 5;
+  // Time when the policy was created.
   google.protobuf.Timestamp created_at = 6;
+  // Time when the policy header last changed.
   google.protobuf.Timestamp updated_at = 7;
 }
 
+// One immutable policy expression version with its status and signed snapshot.
 message PolicyVersion {
+  // Unique policy version identifier.
   string id = 1;
+  // Identifier of the parent policy header.
   string policy_id = 2;
+  // Positive version number, unique inside the policy.
   int32 version = 3;
+  // CEL expression stored as text data. It must return bool and stay inside
+  // the engine sandbox limits.
   string expression = 4;
+  // Schema version of the evaluation context. The only supported value is
+  // "v1".
   string input_schema_version = 5;
+  // SHA-256 digest of the UTF-8 expression bytes. The server computes it when
+  // the version is created.
   bytes checksum = 6;
+  // Current lifecycle status of this version.
   PolicyVersionStatus status = 7;
+  // Optional reference to the person or system that created this version.
   string created_by = 8;
+  // Time when the version row was created.
   google.protobuf.Timestamp created_at = 9;
+  // Time when the signed snapshot activated this version. It is unset for
+  // DRAFT versions.
   google.protobuf.Timestamp activated_at = 10;
+  // Signed snapshot that activated this version. It is unset for DRAFT
+  // versions and stored immutably after activation.
   SignedPolicySnapshot snapshot = 11;
 }
 
+// Pool values exposed to CEL policy expressions under the variable pool.
 message EvalPoolContext {
+  // Identifier of the pool being evaluated.
   string pool_id = 1;
+  // Pool currency and scale. It is a currency reference without an amount.
   tranche.common.v1.CurrencySpec currency = 2;
+  // Pool delivery strategy label, such as LOTTERY, SEQUENTIAL, ACCELERATED,
+  // SPLIT, or REVISED.
   string delivery_strategy = 3;
+  // Pool cash available for the decision. Use the amount field in expressions.
   tranche.common.v1.Money available_pool_cash = 4;
 }
 
+// Quota values exposed to CEL policy expressions under the variable quota.
 message EvalQuotaContext {
+  // Identifier of the quota being evaluated.
   string quota_id = 1;
+  // Identifier of the pool that owns the quota.
   string pool_id = 2;
+  // Opaque participant identifier of the quota owner.
   string participant_id = 3;
+  // Current quota state label, such as ACTIVE, ELIGIBLE, or DELIVERED.
   string state = 4;
+  // Quota target amount. Use the amount field in expressions.
   tranche.common.v1.Money target_amount = 5;
+  // Amount paid into the quota so far. Use the amount field in expressions.
   tranche.common.v1.Money paid_amount = 6;
+  // Scheduled installment amount. Use the amount field in expressions.
   tranche.common.v1.Money installment_amount = 7;
+  // Number of installments in the quota term.
   int32 installment_count = 8;
+  // Target delivery period number.
   int32 target_period = 9;
 }
 
+// Liquidity values exposed to CEL policy expressions under the variable
+// liquidity.
 message EvalLiquidityContext {
+  // Reserve balance available to the pool. Use the amount field in
+  // expressions.
   tranche.common.v1.Money reserve_available = 1;
+  // Remaining bridge capacity available to the pool. Use the amount field in
+  // expressions.
   tranche.common.v1.Money bridge_capacity = 2;
+  // Outstanding bridge principal owed by the pool. Use the amount field in
+  // expressions.
   tranche.common.v1.Money bridge_outstanding = 3;
 }
 
+// Clock values exposed to CEL policy expressions under the variable clock.
 message EvalClockContext {
+  // Current virtual clock time in UTC.
   google.protobuf.Timestamp now = 1;
+  // Current period number from the caller or virtual clock context.
   int32 period = 2;
 }
 
+// Typed context passed to one CEL policy evaluation.
+//
+// CEL expressions can read only the variables pool, quota, liquidity, and
+// clock. Each variable maps to the matching section of this message. The
+// server serializes the normalized context as deterministic protobuf bytes and
+// stores its SHA-256 digest with the trace.
 message EvalContext {
+  // Pool section exposed as the CEL variable pool.
   EvalPoolContext pool = 1;
+  // Quota section exposed as the CEL variable quota.
   EvalQuotaContext quota = 2;
+  // Liquidity section exposed as the CEL variable liquidity.
   EvalLiquidityContext liquidity = 3;
+  // Clock section exposed as the CEL variable clock.
   EvalClockContext clock = 4;
 }
 
+// Request to register a public policy signing key.
 message RegisterSigningKeyRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Unique key identifier chosen by the registrar.
   string id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Signature algorithm. The only supported value is "ed25519".
   string algorithm = 3 [(google.api.field_behavior) = REQUIRED];
+  // Raw 32-byte Ed25519 public key.
   bytes public_key = 4 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the registered signing key.
 message RegisterSigningKeyResponse {
+  // Signing key in ACTIVE status.
   SigningKey signing_key = 1;
 }
 
+// Request to list policy signing keys.
 message ListSigningKeysRequest {
+  // Optional pagination input. It is reserved for future pagination; the
+  // current handler ignores it and returns all keys.
   tranche.common.v1.PageRequest page = 1;
 }
 
+// Response with registered signing keys.
 message ListSigningKeysResponse {
+  // Signing keys ordered by key id.
   repeated SigningKey signing_keys = 1;
+  // Page metadata. The current handler leaves this unset because all keys fit
+  // in one response.
   tranche.common.v1.PageResponse page = 2;
 }
 
+// Request to create a draft policy header.
 message CreatePolicyRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Stable unique policy key. It must match ^[a-z][a-z0-9_.-]*$.
   string policy_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Human-readable policy name. It must be non-empty.
   string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Optional human-readable description of the policy intent.
   string description = 4;
 }
 
+// Response with the created policy header.
 message CreatePolicyResponse {
+  // Policy header in DRAFT status.
   Policy policy = 1;
 }
 
+// Request to read one policy and its versions.
 message GetPolicyRequest {
+  // Stable policy key of the policy to read.
   string policy_key = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one policy header and all of its versions.
 message GetPolicyResponse {
+  // Policy header.
   Policy policy = 1;
+  // All versions of the policy in ascending version order.
   repeated PolicyVersion versions = 2;
 }
 
+// Request to create a draft policy version.
 message CreatePolicyVersionRequest {
+  // Stable policy key of the parent policy.
   string policy_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Version number to create. Zero asks the server to allocate the next
+  // number. A positive number must not exist yet for this policy.
   int32 version = 3 [(google.api.field_behavior) = REQUIRED];
+  // CEL expression text stored as data. It must compile in the sandbox, pass
+  // type checks, and return bool.
   string expression = 4 [(google.api.field_behavior) = REQUIRED];
+  // Evaluation context schema version. It must be "v1".
   string input_schema_version = 5 [(google.api.field_behavior) = REQUIRED];
+  // SHA-256 checksum supplied by the caller for request integrity. The server
+  // always recomputes the stored checksum from the expression.
   bytes checksum = 6 [(google.api.field_behavior) = REQUIRED];
+  // Optional reference to the person or system that created this version.
   string created_by = 7;
 }
 
+// Response with the created policy version.
 message CreatePolicyVersionResponse {
+  // Policy version in DRAFT status with its computed checksum.
   PolicyVersion policy_version = 1;
 }
 
+// Request to activate a draft policy version with a signed snapshot.
 message ActivatePolicyVersionRequest {
+  // Stable policy key of the policy.
   string policy_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Version number to activate. The version must be in DRAFT status.
   int32 version = 2 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 3 [(google.api.field_behavior) = REQUIRED];
+  // Signed snapshot that proves an authorized signer approved this exact
+  // policy version. The signature must verify with an ACTIVE registered key.
   SignedPolicySnapshot snapshot = 4 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the activated policy version.
 message ActivatePolicyVersionResponse {
+  // Policy version in ACTIVE status with its stored signed snapshot.
   PolicyVersion policy_version = 1;
 }
 
+// Request to evaluate one signed policy version.
 message EvalRequest {
+  // Client-supplied idempotency key for this command. It must be non-empty.
+  // Evaluation is treated as a mutation because it writes a trace row.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Stable policy key of the policy to evaluate.
   string policy_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Version number of the signed version to evaluate. Draft versions are
+  // rejected.
   int32 version = 3 [(google.api.field_behavior) = REQUIRED];
+  // Evaluation context schema version. It must be "v1".
   string input_schema_version = 4 [(google.api.field_behavior) = REQUIRED];
+  // Typed context exposed to the CEL expression as pool, quota, liquidity,
+  // and clock.
   EvalContext context = 5 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Result of one policy evaluation.
 message EvalResponse {
+  // Stable policy key that was evaluated.
   string policy_key = 1;
+  // Version number that was evaluated.
   int32 version = 2;
+  // Boolean result returned by the CEL expression. True approves the guarded
+  // decision and false rejects it.
   bool result = 3;
+  // POLICY_APPROVED when result is true, or POLICY_REJECTED when result is
+  // false.
   tranche.common.v1.ReasonCode reason_code = 4;
+  // SHA-256 digest of the deterministic protobuf bytes of the normalized
+  // evaluation context.
   bytes input_digest = 5;
+  // Identifier of the immutable evaluation trace stored for this decision.
   string trace_id = 6;
+  // Policy version label in the form "<policy_key>@<version>".
   string policy_version = 7;
 }

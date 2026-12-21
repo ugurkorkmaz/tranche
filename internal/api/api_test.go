@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -444,6 +445,64 @@ func TestServerHealthAndGracefulShutdown(t *testing.T) {
 	defer cancel()
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		t.Errorf("second shutdown = %v, want nil", err)
+	}
+}
+
+func TestServerServesOpenAPIAndDocs(t *testing.T) {
+	db, _ := openAPITestPool(t)
+	server, _ := startCoreAPIServer(t, db, api.Config{})
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get("http://" + server.HTTPAddr() + "/openapi.json")
+	if err != nil {
+		t.Fatalf("get openapi.json: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("openapi status = %d", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Content-Type"); got != "application/json" {
+		t.Errorf("openapi content-type = %q, want application/json", got)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read openapi body: %v", err)
+	}
+	var spec struct {
+		Swagger string `json:"swagger"`
+		Info    struct {
+			Title string `json:"title"`
+		} `json:"info"`
+		Paths map[string]map[string]any `json:"paths"`
+	}
+	if err := json.Unmarshal(body, &spec); err != nil {
+		t.Fatalf("decode openapi body: %v", err)
+	}
+	if spec.Swagger != "2.0" || spec.Info.Title != "Tranche API" || len(spec.Paths) == 0 {
+		t.Errorf("openapi spec header = %q %+v paths=%d", spec.Swagger, spec.Info, len(spec.Paths))
+	}
+	if _, ok := spec.Paths["/v1/pools"]["post"]; !ok {
+		t.Error("openapi spec has no POST /v1/pools")
+	}
+	if _, ok := spec.Paths["/v1/pools/{pool_id}/period-closes"]["post"]; !ok {
+		t.Error("openapi spec has no POST /v1/pools/{pool_id}/period-closes")
+	}
+
+	docsResp, err := client.Get("http://" + server.HTTPAddr() + "/docs")
+	if err != nil {
+		t.Fatalf("get /docs: %v", err)
+	}
+	docsBody, _ := io.ReadAll(docsResp.Body)
+	_ = docsResp.Body.Close()
+	if docsResp.StatusCode != http.StatusOK {
+		t.Fatalf("/docs status = %d", docsResp.StatusCode)
+	}
+	if got := docsResp.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
+		t.Errorf("/docs content-type = %q", got)
+	}
+	if !strings.Contains(string(docsBody), "SwaggerUIBundle") ||
+		!strings.Contains(string(docsBody), `url: "/openapi.json"`) {
+		t.Error("/docs body does not load the OpenAPI spec")
 	}
 }
 

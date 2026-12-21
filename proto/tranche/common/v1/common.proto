@@ -1,3 +1,20 @@
+// Shared types used by every Tranche API service.
+//
+// This package defines scaled integer money, stable API error details, the
+// shared reason code vocabulary, and pagination messages. Domain services use
+// these types so gRPC and REST callers see the same shapes in every module.
+//
+// API conventions:
+//
+//   - Money is always a scaled integer. Floating point values are never used.
+//   - Mutations require an idempotency_key. Repeating the same key and request
+//     returns the stored result. Reusing a key with a different request returns
+//     ALREADY_EXISTS with reason code IDEMPOTENCY_CONFLICT.
+//   - Errors carry a stable code and reason_code. Callers should branch on
+//     these values, not on human-readable message text.
+//   - Calendar dates use YYYY-MM-DD. Event times use google.protobuf.Timestamp
+//     in UTC.
+
 syntax = "proto3";
 
 package tranche.common.v1;
@@ -6,72 +23,153 @@ option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1;com
 
 import "google/api/field_behavior.proto";
 
-// Money is a scaled integer amount with an explicit currency and scale.
-// Floating-point money is never valid.
+// A money amount stored as a scaled integer.
+//
+// Example: 1234 with currency "TRY" and scale 2 means 12.34 TRY. The amount is
+// stored in minor units at the given scale. Floating point values are not
+// allowed in requests, responses, or storage.
 message Money {
+  // Three-letter uppercase currency code, such as TRY or USD. It must match
+  // exactly three uppercase ASCII letters.
   string currency = 1 [(google.api.field_behavior) = REQUIRED];
+  // Amount in minor units at the given scale. For example, 1234 at scale 2
+  // means 12.34. A money amount must not be negative.
   int64 amount = 2 [(google.api.field_behavior) = REQUIRED];
+  // Number of decimal digits in amount. Valid range is 0 to 9.
   int32 scale = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
-// CurrencySpec is the currency and scale for a record that has no amount yet.
+// A currency code and scale for a record that has no amount yet.
+//
+// Use this type for headers and account records that carry currency rules but
+// no single numeric value. Use Money when a value is present.
 message CurrencySpec {
+  // Three-letter uppercase currency code, such as TRY or USD. It must match
+  // exactly three uppercase ASCII letters.
   string currency = 1 [(google.api.field_behavior) = REQUIRED];
+  // Number of decimal digits used with this currency. Valid range is 0 to 9.
   int32 scale = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
-// ReasonCode is the stable decision and event reason vocabulary.
+// Stable reason codes shared by API decisions, records, and stored events.
+//
+// A reason code explains why a record or decision exists. The enum name keeps
+// the REASON_CODE_ prefix on the wire. Database columns store the same code
+// without the prefix. For example, REASON_CODE_EARLY_EXIT is stored as
+// EARLY_EXIT.
 enum ReasonCode {
+  // Default zero value. It means no reason code was supplied or the stored
+  // code is not part of this enum. Commands that require a reason code reject
+  // this value.
   REASON_CODE_UNSPECIFIED = 0;
+  // Request validation or a command guard failed. The API returns this code
+  // with INVALID_ARGUMENT errors.
   REASON_CODE_REQUEST_VALIDATION_FAILED = 1;
+  // A mutation reused an idempotency key with the same request and returned
+  // the stored result instead of doing new work.
   REASON_CODE_IDEMPOTENCY_REPLAY = 2;
+  // A mutation reused an idempotency key with a different request body.
   REASON_CODE_IDEMPOTENCY_CONFLICT = 3;
+  // A policy expression returned true, so the guarded decision was approved.
   REASON_CODE_POLICY_APPROVED = 4;
+  // A policy expression returned false, or a command was rejected by policy.
   REASON_CODE_POLICY_REJECTED = 5;
+  // An allocation was funded from internal pool cash or the reserve buffer.
   REASON_CODE_FUNDED_BY_RESERVE = 6;
+  // An allocation or bridge draw used bridge liquidity together with internal
+  // liquidity.
   REASON_CODE_FUNDED_BY_HYBRID_BRIDGE = 7;
+  // A delivery allocation was deferred to a later period by a controlled slip.
   REASON_CODE_SLIPPED_RESCHEDULED = 8;
+  // A delivery allocation was kept on hold because liquidity was not enough.
   REASON_CODE_ON_HOLD = 9;
+  // A lottery draw selected this quota or allocation.
   REASON_CODE_LOTTERY_DRAW = 10;
+  // The record belongs to an early-exit request or settlement.
   REASON_CODE_EARLY_EXIT = 11;
+  // The record belongs to a quota transfer to a new participant.
   REASON_CODE_TRANSFER = 12;
+  // A ledger entry records a quota transfer fee.
   REASON_CODE_TRANSFER_FEE = 13;
+  // The record belongs to an immutable quota revision.
   REASON_CODE_REVISION = 14;
+  // A collateral default action moved the case toward escalation.
   REASON_CODE_DEFAULT_ESCALATION = 15;
+  // A collateral default was opened for a quota.
   REASON_CODE_COLLATERAL_DEFAULT = 16;
+  // A collateral default entered the enforcement stage.
   REASON_CODE_ENFORCEMENT = 17;
+  // Collateral was liquidated after enforcement.
   REASON_CODE_LIQUIDATED = 18;
+  // Settlement is pending and has not completed yet.
   REASON_CODE_SETTLEMENT_PENDING = 19;
+  // A settlement or default case reached its closed, settled state.
   REASON_CODE_SETTLED = 20;
+  // A bridge repayment or bridge fee payment was recorded.
   REASON_CODE_BRIDGE_REPAYMENT = 21;
+  // A rounding difference was recorded. Ledger conservation itself uses zero
+  // tolerance and does not accept this as a waiver.
   REASON_CODE_ROUNDING_DRIFT = 22;
+  // A reconciliation check found a debit or credit difference.
   REASON_CODE_RECONCILIATION_DRIFT = 23;
+  // The record belongs to a transactional outbox event.
   REASON_CODE_OUTBOX_EVENT = 24;
+  // An allocation plan follows the sequential delivery order.
   REASON_CODE_SEQUENTIAL_DELIVERY = 25;
+  // An allocation plan is one slice of a split delivery.
   REASON_CODE_SPLIT_DELIVERY = 26;
+  // An allocation plan was approved under accelerated delivery rules.
   REASON_CODE_ACCELERATED_DELIVERY = 27;
 }
 
+// One field-level validation failure.
+//
+// Field violations appear inside Error.field_violations when a request fails
+// validation for one or more specific fields.
 message FieldViolation {
+  // Request field path that failed validation, such as "plan.amount".
   string field = 1 [(google.api.field_behavior) = REQUIRED];
+  // Short, safe explanation of why the field failed validation.
   string description = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
-// Error is the error shape carried in gRPC status details and Gateway errors.
+// Stable error detail carried by gRPC status details and REST error bodies.
+//
+// gRPC errors attach this message as a status detail. The REST Gateway writes
+// the same fields as a JSON object with the matching HTTP status code. Callers
+// should use code, reason_code, and field_violations for program logic. The
+// message field is safe for display but may change over time.
 message Error {
+  // Stable machine-readable error code, such as INVALID_ARGUMENT,
+  // NOT_FOUND, IDEMPOTENCY_CONFLICT, or PERMISSION_DENIED.
   string code = 1 [(google.api.field_behavior) = REQUIRED];
+  // Short, safe error message for humans.
   string message = 2 [(google.api.field_behavior) = REQUIRED];
+  // Stable reason code for the error when one applies. It is UNSPECIFIED for
+  // errors that only need code, such as NOT_FOUND.
   ReasonCode reason_code = 3;
+  // Field-level validation failures, when the error relates to request fields.
   repeated FieldViolation field_violations = 4;
+  // Correlation identifier copied from the X-Request-Id header when supplied.
   string request_id = 5;
+  // Idempotency key supplied by the caller for a mutation, when present.
   string idempotency_key = 6;
 }
 
+// Pagination input for list endpoints.
+//
+// Send an empty message or leave fields unset to use the server defaults.
 message PageRequest {
+  // Maximum number of items to return in one page. Values must not be
+  // negative. The server may cap large values.
   int32 page_size = 1;
+  // Opaque token from the previous response page. Leave empty for the first
+  // page.
   string page_token = 2;
 }
 
+// Pagination output returned by list endpoints.
 message PageResponse {
+  // Opaque token for the next page. It is empty when no more items remain.
   string next_page_token = 1;
 }

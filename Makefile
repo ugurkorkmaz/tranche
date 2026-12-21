@@ -10,8 +10,9 @@ BUF_VERSION ?= 1.76.0
 PROTOC_GEN_GO_VERSION ?= 1.36.12
 PROTOC_GEN_GO_GRPC_VERSION ?= 1.6.2
 PROTOC_GEN_GRPC_GATEWAY_VERSION ?= 2.35.0
+PROTOC_GEN_OPENAPIV2_VERSION ?= 2.35.0
 BUF_DOWNLOAD_URL ?= https://github.com/bufbuild/buf/releases/download/v$(BUF_VERSION)/buf-$(shell uname -s)-$(shell uname -m)
-PROTO_TOOLS_STAMP := $(BIN_DIR)/.proto-tools-$(BUF_VERSION)-$(PROTOC_GEN_GO_VERSION)-$(PROTOC_GEN_GO_GRPC_VERSION)-$(PROTOC_GEN_GRPC_GATEWAY_VERSION)
+PROTO_TOOLS_STAMP := $(BIN_DIR)/.proto-tools-$(BUF_VERSION)-$(PROTOC_GEN_GO_VERSION)-$(PROTOC_GEN_GO_GRPC_VERSION)-$(PROTOC_GEN_GRPC_GATEWAY_VERSION)-$(PROTOC_GEN_OPENAPIV2_VERSION)
 
 .DEFAULT_GOAL := help
 
@@ -39,17 +40,18 @@ $(PROTO_TOOLS_STAMP):
 	GOBIN=$(CURDIR)/$(BIN_DIR) go install google.golang.org/protobuf/cmd/protoc-gen-go@v$(PROTOC_GEN_GO_VERSION)
 	GOBIN=$(CURDIR)/$(BIN_DIR) go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v$(PROTOC_GEN_GO_GRPC_VERSION)
 	GOBIN=$(CURDIR)/$(BIN_DIR) go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v$(PROTOC_GEN_GRPC_GATEWAY_VERSION)
+	GOBIN=$(CURDIR)/$(BIN_DIR) go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-openapiv2@v$(PROTOC_GEN_OPENAPIV2_VERSION)
 	@touch $@
 
 proto-lint: ## Lint protobuf contracts
 	PATH="$(CURDIR)/$(BIN_DIR):$$(go env GOPATH)/bin:$$PATH" buf lint
 
-proto-generate: ## Generate Go gRPC and Gateway code from protos
+proto-generate: ## Generate Go gRPC, Gateway, and OpenAPI files from protos
 	PATH="$(CURDIR)/$(BIN_DIR):$$(go env GOPATH)/bin:$$PATH" buf generate
 
-proto-check: ## Verify generated proto code is up to date
+proto-check: ## Verify generated proto code and OpenAPI are up to date
 	$(MAKE) proto-generate
-	@if [ -n "$$(git status --porcelain -- gen/go)" ]; then git status --short -- gen/go; echo "Generated proto code is out of date. Run make proto-generate." >&2; exit 1; fi
+	@if [ -n "$$(git status --porcelain -- gen/go gen/openapi)" ]; then git status --short -- gen/go gen/openapi; echo "Generated proto outputs are out of date. Run make proto-generate." >&2; exit 1; fi
 
 vet: ## Verify modules, vet, and build
 	go mod verify

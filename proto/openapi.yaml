@@ -1,0 +1,74 @@
+openapi_options:
+  file:
+    - file: tranche/common/v1/common.proto
+      option:
+        info:
+          title: Tranche API
+          version: v1
+          description: |
+            REST interface for the Tranche modular savings pool core.
+
+            This document is generated from the protobuf contracts under
+            `proto/tranche`. Every REST route calls the same gRPC handler
+            through an in-process connection, so authentication, role checks,
+            idempotency, transactions, and error mapping are the same for gRPC
+            and REST callers.
+
+            ## Conventions
+
+            - JSON field names use `snake_case`, matching the protobuf field
+              names.
+            - Money values use scaled integers with explicit `currency`,
+              `amount`, and `scale`. Floating point values are not allowed.
+            - Calendar dates use `YYYY-MM-DD`. Event times use RFC 3339 UTC
+              timestamps.
+            - Every mutation requires `idempotency_key`. Repeating the same key
+              and request returns the stored result. Reusing a key with a
+              different request returns `409` with code and reason code
+              `IDEMPOTENCY_CONFLICT`.
+            - List methods in this version return all rows; pagination message
+              fields are reserved for later use.
+
+            ## Authentication and roles
+
+            When `TRANCHE_AUTH_MODE=jwt`, send `Authorization: Bearer <token>`
+            with every API call. Roles are hierarchical:
+            `member < operator < admin`. Each operation comment names its
+            minimum role. `AdvanceVirtualClock` is demo-only and also requires
+            `TRANCHE_DEMO_MODE=true`. Local development can set
+            `TRANCHE_AUTH_MODE=disabled`.
+
+            `GET /healthz`, `GET /openapi.json`, and `GET /docs` are public and
+            do not call gRPC.
+
+            ## Errors
+
+            Non-2xx responses use the `tranche.common.v1.Error` JSON shape
+            shown in the default response schema. The HTTP status matches the
+            gRPC status code, such as `400`, `401`, `403`, `404`, `409`, `429`,
+            or `500`. Branch on the status, `code`, and `reason_code`, not on
+            message text.
+          license:
+            name: Apache-2.0
+            url: https://github.com/ugurkorkmaz/tranche/blob/main/LICENSE
+        security_definitions:
+          security:
+            bearer_auth:
+              type: TYPE_API_KEY
+              name: Authorization
+              in: IN_HEADER
+              description: >-
+                Bearer JWT when TRANCHE_AUTH_MODE=jwt. Local development can
+                run with auth disabled.
+        security:
+          - security_requirement:
+              bearer_auth: {}
+        responses:
+          default:
+            description: >-
+              Error response. The HTTP status matches the gRPC status code.
+              The body carries code, message, reason_code, field_violations,
+              request_id, and idempotency_key.
+            schema:
+              json_schema:
+                ref: .tranche.common.v1.Error

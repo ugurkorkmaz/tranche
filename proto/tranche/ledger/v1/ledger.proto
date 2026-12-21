@@ -1,3 +1,10 @@
+// Ledger service contracts for double-entry accounting.
+//
+// The ledger stores immutable debit and credit entries. Every posted
+// transaction is balanced, and mistakes are corrected with a new reversing
+// transaction instead of changing old rows. All amounts use scaled integers
+// with an explicit currency and scale.
+
 syntax = "proto3";
 
 package tranche.ledger.v1;
@@ -9,7 +16,21 @@ import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "tranche/common/v1/common.proto";
 
+// LedgerService posts balanced transactions, reads the journal, and reverses
+// mistakes.
+//
+// Every method requires at least the operator role. Mutations require an
+// idempotency_key and run in one coordinator transaction with their
+// idempotency record.
 service LedgerService {
+  // Posts one balanced transaction to the ledger.
+  //
+  // A transaction needs at least two postings. Each posting has exactly one
+  // positive debit or credit amount, and total debit must equal total credit.
+  // The transaction is stored with its currency, scale, reason code, policy
+  // version, and business time. Repeating the same idempotency key and request
+  // returns the stored transaction. Reusing the key with a different request
+  // returns ALREADY_EXISTS with reason code IDEMPOTENCY_CONFLICT.
   rpc PostTransaction(PostTransactionRequest) returns (PostTransactionResponse) {
     option (google.api.http) = {
       post: "/v1/ledger/transactions"
@@ -17,18 +38,35 @@ service LedgerService {
     };
   }
 
+  // Reads one ledger transaction with all of its entries.
+  //
+  // Returns NOT_FOUND when the transaction id does not exist. Entries keep
+  // their original posting order.
   rpc GetTransaction(GetTransactionRequest) returns (GetTransactionResponse) {
     option (google.api.http) = {
       get: "/v1/ledger/transactions/{transaction_id}"
     };
   }
 
+  // Lists the chart of accounts ordered by account code.
+  //
+  // The chart of accounts is seeded by database migrations. This endpoint
+  // returns every account with its type and normal balance. The page field in
+  // the request is reserved for future pagination.
   rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
     option (google.api.http) = {
       get: "/v1/ledger/accounts"
     };
   }
 
+  // Reverses one posted transaction by posting a new balanced transaction.
+  //
+  // The reversal copies every original entry with debit and credit swapped. It
+  // keeps the original currency and scale. The original transaction and its
+  // entries are never changed. When reference, description, policy_version, or
+  // reason_code are omitted, the server supplies reversal defaults for that
+  // transaction. Repeating the same idempotency key and request returns the
+  // stored reversing transaction.
   rpc ReverseTransaction(ReverseTransactionRequest) returns (ReverseTransactionResponse) {
     option (google.api.http) = {
       post: "/v1/ledger/transactions/{transaction_id}/reversals"
@@ -37,99 +75,209 @@ service LedgerService {
   }
 }
 
+// Account class in the chart of accounts.
 enum AccountType {
+  // Default zero value. It is never returned for a stored account.
   ACCOUNT_TYPE_UNSPECIFIED = 0;
+  // Asset account. It holds resources owned by the organization and normally
+  // has a debit balance.
   ACCOUNT_TYPE_ASSET = 1;
+  // Liability account. It holds amounts owed to others and normally has a
+  // credit balance.
   ACCOUNT_TYPE_LIABILITY = 2;
+  // Equity account. It holds residual ownership value and normally has a
+  // credit balance.
   ACCOUNT_TYPE_EQUITY = 3;
+  // Revenue account. It records income and normally has a credit balance.
   ACCOUNT_TYPE_REVENUE = 4;
+  // Expense account. It records costs and normally has a debit balance.
   ACCOUNT_TYPE_EXPENSE = 5;
 }
 
+// Side of the account that increases its balance.
 enum NormalBalance {
+  // Default zero value. It is never returned for a stored account.
   NORMAL_BALANCE_UNSPECIFIED = 0;
+  // Debit increases the account balance. Assets and expenses normally use this
+  // side.
   NORMAL_BALANCE_DEBIT = 1;
+  // Credit increases the account balance. Liabilities, equity, and revenue
+  // normally use this side.
   NORMAL_BALANCE_CREDIT = 2;
 }
 
+// One account in the ledger chart of accounts.
 message Account {
+  // Unique account identifier.
   string id = 1;
+  // Short account code used in postings, such as pool_cash or
+  // org_fee_revenue. Codes are unique and ordered alphabetically in list
+  // responses.
   string code = 2;
+  // Human-readable account name.
   string name = 3;
+  // Account class used for reporting.
   AccountType account_type = 4;
+  // Side of the account that increases its balance.
   NormalBalance normal_balance = 5;
+  // True for accounts created by migrations or system rules. System accounts
+  // are part of the core chart and are not ordinary user records.
   bool is_system = 6;
+  // Time when the account row was created.
   google.protobuf.Timestamp created_at = 7;
 }
 
+// One debit or credit line in a posting request.
+//
+// Set debit to a positive amount and leave credit at zero, or set credit to a
+// positive amount and leave debit at zero. Never set both to a positive value.
+// Amounts use the currency and scale of the parent transaction.
 message PostingInput {
+  // Code of an existing ledger account, such as pool_cash.
   string account_code = 1 [(google.api.field_behavior) = REQUIRED];
+  // Debit amount in minor units. Must be zero when credit is positive.
   int64 debit = 2;
+  // Credit amount in minor units. Must be zero when debit is positive.
   int64 credit = 3;
 }
 
+// One immutable debit or credit line stored in a posted transaction.
 message LedgerEntry {
+  // Unique entry identifier.
   string id = 1;
+  // Identifier of the account that was debited or credited.
   string account_id = 2;
+  // Code of the account at the time the transaction was posted.
   string account_code = 3;
+  // One-based line number that keeps the original posting order.
   int32 entry_no = 4;
+  // Debit amount in minor units. Zero for a credit entry.
   int64 debit = 5;
+  // Credit amount in minor units. Zero for a debit entry.
   int64 credit = 6;
 }
 
+// One posted, balanced ledger transaction with its entries.
+//
+// Ledger transactions are append-only. To undo a transaction, post a reversal
+// with ReverseTransaction. The currency and scale apply to every entry in the
+// transaction.
 message LedgerTransaction {
+  // Unique transaction identifier.
   string id = 1;
+  // Optional external reference, such as a payment or document id.
   string reference = 2;
+  // Short description of the business event.
   string description = 3;
+  // Currency and scale used by all amounts in this transaction. It does not
+  // carry a total amount.
   tranche.common.v1.CurrencySpec currency = 4;
+  // Reason code that explains why this transaction was posted.
   tranche.common.v1.ReasonCode reason_code = 5;
+  // Policy version label attached to the transaction or its decision.
   string policy_version = 6;
+  // Business time of the transaction in UTC. When omitted in a posting
+  // request, the server records the current time.
   google.protobuf.Timestamp occurred_at = 7;
+  // Time when the transaction row was stored.
   google.protobuf.Timestamp created_at = 8;
+  // Balanced debit and credit entries, ordered by entry_no.
   repeated LedgerEntry entries = 9;
 }
 
+// Request to post one balanced ledger transaction.
+//
+// At least two postings are required. Total debit must equal total credit with
+// zero tolerance. A description and a non-UNSPECIFIED reason_code are
+// required. Reusing idempotency_key with the same request returns the stored
+// transaction. Reusing it with a different request returns ALREADY_EXISTS
+// with reason code IDEMPOTENCY_CONFLICT.
 message PostTransactionRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Optional external reference, such as a payment or document id.
   string reference = 2;
+  // Short description of the business event. It must be non-empty.
   string description = 3 [(google.api.field_behavior) = REQUIRED];
+  // Currency and scale used by all postings. The currency must be three
+  // uppercase letters and the scale must be between 0 and 9.
   tranche.common.v1.CurrencySpec currency = 4 [(google.api.field_behavior) = REQUIRED];
+  // Balanced debit and credit lines. Each line must reference an existing
+  // account code and have exactly one positive side.
   repeated PostingInput postings = 5 [(google.api.field_behavior) = REQUIRED];
+  // Optional policy version label to attach to the transaction.
   string policy_version = 6;
+  // Reason code for the transaction. REASON_CODE_UNSPECIFIED is rejected.
   tranche.common.v1.ReasonCode reason_code = 7 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response returned after posting or replaying a ledger transaction.
 message PostTransactionResponse {
+  // The posted transaction, or the stored transaction on an idempotent replay.
   LedgerTransaction transaction = 1;
 }
 
+// Request to read one ledger transaction.
 message GetTransactionRequest {
+  // Identifier of the ledger transaction to read.
   string transaction_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response containing one ledger transaction and its entries.
 message GetTransactionResponse {
+  // The requested transaction.
   LedgerTransaction transaction = 1;
 }
 
+// Request to list the chart of accounts.
 message ListAccountsRequest {
+  // Optional pagination input. It is reserved for future pagination; the
+  // current handler ignores it and returns all accounts.
   tranche.common.v1.PageRequest page = 1;
 }
 
+// Response containing the chart of accounts.
 message ListAccountsResponse {
+  // Accounts ordered by account code.
   repeated Account accounts = 1;
+  // Page metadata. The current handler leaves this unset because all accounts
+  // fit in one response.
   tranche.common.v1.PageResponse page = 2;
 }
 
+// Request to reverse one posted transaction.
+//
+// The server reads the original transaction, swaps debit and credit on every
+// entry, and posts a new balanced transaction in the original currency and
+// scale. The original rows are not changed. If description, reference,
+// policy_version, or reason_code are omitted, the server fills them with
+// reversal defaults. Repeating idempotency_key with the same request returns
+// the stored reversing transaction.
 message ReverseTransactionRequest {
+  // Identifier of the posted transaction to reverse.
   string transaction_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional reference for the reversing transaction. When empty, the server
+  // uses "reversal:<original transaction id>".
   string reference = 3;
+  // Optional description for the reversing transaction. When empty, the server
+  // describes it as the reversal of the original transaction.
   string description = 4;
+  // Optional policy version label for the reversal. When empty, the server
+  // copies the original transaction policy_version.
   string policy_version = 5;
+  // Optional reason code for the reversal. When UNSPECIFIED, the server stores
+  // the internal reason code REVERSAL.
   tranche.common.v1.ReasonCode reason_code = 6;
+  // Optional business time for the reversal. When omitted, the server uses the
+  // current time.
   google.protobuf.Timestamp occurred_at = 7;
 }
 
+// Response containing the new reversing transaction.
 message ReverseTransactionResponse {
+  // The new reversing transaction with debit and credit swapped. The original
+  // transaction is unchanged.
   LedgerTransaction transaction = 1;
 }

@@ -1,3 +1,11 @@
+// Runtime service contracts for the virtual clock, branches, simulation runs,
+// and outbox replay.
+//
+// The runtime module owns deterministic time, branch references, simple
+// simulation run records, and the transactional outbox read and replay
+// surface. Background worker operations such as claiming, completing, and
+// failing outbox events remain internal Go APIs.
+
 syntax = "proto3";
 
 package tranche.runtime.v1;
@@ -10,13 +18,32 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "tranche/common/v1/common.proto";
 
+// RuntimeService manages the virtual clock, branches, simulation run records,
+// and outbox replay.
+//
+// Read methods require at least the member role. Outbox reads and replay
+// require the operator role. All mutations require an idempotency_key.
+// AdvanceVirtualClock is a demo-only method and also requires demo mode to be
+// enabled on the server.
 service RuntimeService {
+  // Reads the persisted virtual clock.
+  //
+  // The server has one virtual clock row with the current virtual time, the
+  // number of advances applied, and the last update time. Domain decisions use
+  // this clock instead of wall-clock time when they need deterministic time.
   rpc GetVirtualClock(GetVirtualClockRequest) returns (GetVirtualClockResponse) {
     option (google.api.http) = {
       get: "/v1/runtime/clock"
     };
   }
 
+  // Advances the virtual clock by a positive duration.
+  //
+  // This is a demo-only method. When demo mode is disabled on the server, the
+  // call fails with PERMISSION_DENIED and code DEMO_MODE_DISABLED even for
+  // admins. The duration must be positive and use whole microseconds. One
+  // successful call adds the duration to now_at and increments tick by one.
+  // Repeating the same idempotency key and request returns the stored clock.
   rpc AdvanceVirtualClock(AdvanceVirtualClockRequest) returns (AdvanceVirtualClockResponse) {
     option (google.api.http) = {
       post: "/v1/runtime/clock/advance"
@@ -24,6 +51,10 @@ service RuntimeService {
     };
   }
 
+  // Creates an active branch reference.
+  //
+  // code must be unique and non-empty, and name must be non-empty. Pools,
+  // quotas, and collateral can carry the branch id as an optional label.
   rpc CreateBranch(CreateBranchRequest) returns (CreateBranchResponse) {
     option (google.api.http) = {
       post: "/v1/branches"
@@ -31,12 +62,20 @@ service RuntimeService {
     };
   }
 
+  // Lists branch references ordered by code and id.
+  //
+  // Returns active and inactive branch references with their codes and names.
   rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse) {
     option (google.api.http) = {
       get: "/v1/branches"
     };
   }
 
+  // Queues a new simulation run in PENDING status.
+  //
+  // name and scenario must be non-empty. The seed is stored with the run so a
+  // later scenario runner can reproduce the same random choices. The scenario
+  // engine itself is not part of this method.
   rpc CreateSimRun(CreateSimRunRequest) returns (CreateSimRunResponse) {
     option (google.api.http) = {
       post: "/v1/sim-runs"
@@ -44,6 +83,11 @@ service RuntimeService {
     };
   }
 
+  // Starts a PENDING simulation run.
+  //
+  // Moves the run to RUNNING and records started_at. clock_at is taken from
+  // the request when supplied, or from the current virtual clock otherwise.
+  // Non-PENDING runs are rejected.
   rpc StartSimRun(StartSimRunRequest) returns (StartSimRunResponse) {
     option (google.api.http) = {
       post: "/v1/sim-runs/{sim_run_id}/start"
@@ -51,6 +95,13 @@ service RuntimeService {
     };
   }
 
+  // Finishes a RUNNING simulation run as COMPLETED or FAILED.
+  //
+  // Stores finished_at, the invariant report JSON, and an optional clock_at.
+  // When clock_at is empty, the run keeps the clock time captured at start.
+  // invariant_report must be valid JSON and defaults to an empty object.
+  // Statuses other than COMPLETED or FAILED are rejected, and non-RUNNING runs
+  // cannot finish.
   rpc FinishSimRun(FinishSimRunRequest) returns (FinishSimRunResponse) {
     option (google.api.http) = {
       post: "/v1/sim-runs/{sim_run_id}/finish"
@@ -58,18 +109,33 @@ service RuntimeService {
     };
   }
 
+  // Reads one simulation run by id.
+  //
+  // Returns NOT_FOUND when the simulation run id does not exist. The response
+  // includes status, seed, scenario, clock time, timestamps, and invariant
+  // report.
   rpc GetSimRun(GetSimRunRequest) returns (GetSimRunResponse) {
     option (google.api.http) = {
       get: "/v1/sim-runs/{sim_run_id}"
     };
   }
 
+  // Reads one transactional outbox event by event id.
+  //
+  // This is an operator read used to inspect delivery state, attempts, lease
+  // ownership, and the last error. The event id is a UUID.
   rpc GetOutboxEvent(GetOutboxEventRequest) returns (GetOutboxEventResponse) {
     option (google.api.http) = {
       get: "/v1/outbox-events/{event_id}"
     };
   }
 
+  // Requeues one outbox event as PENDING for another delivery attempt.
+  //
+  // The server sets status to PENDING, sets available_at to now, and clears
+  // the claim owner, claim expiry, published time, and last error. The stored
+  // attempt count is kept. Delivery is at-least-once, so consumers should
+  // deduplicate by event_id or dedupe_key.
   rpc ReplayOutboxEvent(ReplayOutboxEventRequest) returns (ReplayOutboxEventResponse) {
     option (google.api.http) = {
       post: "/v1/outbox-events/{event_id}/replay"
@@ -78,157 +144,285 @@ service RuntimeService {
   }
 }
 
+// One persisted virtual clock.
 message VirtualClock {
+  // Current virtual time in UTC.
   google.protobuf.Timestamp now_at = 1;
+  // Number of successful clock advances applied. Each advance increments it by
+  // one, no matter how large the duration is.
   int64 tick = 2;
+  // Time when the clock row last changed.
   google.protobuf.Timestamp updated_at = 3;
 }
 
+// One branch reference.
 message Branch {
+  // Unique branch identifier.
   string id = 1;
+  // Short unique branch code.
   string code = 2;
+  // Human-readable branch name.
   string name = 3;
+  // True when the branch is active. New branches start as active.
   bool active = 4;
+  // Time when the branch was created.
   google.protobuf.Timestamp created_at = 5;
+  // Time when the branch last changed.
   google.protobuf.Timestamp updated_at = 6;
 }
 
+// Request to read the virtual clock. It has no fields.
 message GetVirtualClockRequest {}
 
+// Response with the current virtual clock.
 message GetVirtualClockResponse {
+  // Current virtual clock row.
   VirtualClock clock = 1;
 }
 
+// Request to advance the virtual clock. This method is demo-only.
 message AdvanceVirtualClockRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Positive duration to add to the virtual clock. It must use whole
+  // microseconds and be at least one microsecond.
   google.protobuf.Duration advance_by = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the virtual clock after the advance.
 message AdvanceVirtualClockResponse {
+  // Updated virtual clock row.
   VirtualClock clock = 1;
 }
 
+// Request to create a branch reference.
 message CreateBranchRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Unique short branch code. It must be non-empty.
   string code = 2 [(google.api.field_behavior) = REQUIRED];
+  // Human-readable branch name. It must be non-empty.
   string name = 3 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the created branch.
 message CreateBranchResponse {
+  // Newly created active branch.
   Branch branch = 1;
 }
 
+// Request to list branch references.
 message ListBranchesRequest {
+  // Optional pagination input. It is reserved for future pagination; the
+  // current handler ignores it and returns all branches.
   tranche.common.v1.PageRequest page = 1;
 }
 
+// Response with branch references.
 message ListBranchesResponse {
+  // Branches ordered by code and id.
   repeated Branch branches = 1;
+  // Page metadata. The current handler leaves this unset because all branches
+  // fit in one response.
   tranche.common.v1.PageResponse page = 2;
 }
 
+// Status of one simulation run.
 enum SimRunStatus {
+  // Default zero value. It is never returned for a stored run.
   SIM_RUN_STATUS_UNSPECIFIED = 0;
+  // The run is queued and has not started yet.
   SIM_RUN_STATUS_PENDING = 1;
+  // The run is in progress and has a start time and clock time.
   SIM_RUN_STATUS_RUNNING = 2;
+  // The run finished without an execution failure. Its invariant report is
+  // stored on the run.
   SIM_RUN_STATUS_COMPLETED = 3;
+  // The run finished with a failure. Its invariant report and clock time are
+  // still stored for inspection.
   SIM_RUN_STATUS_FAILED = 4;
 }
 
+// Delivery status of one transactional outbox event.
 enum OutboxStatus {
+  // Default zero value. It is never returned for a stored event.
   OUTBOX_STATUS_UNSPECIFIED = 0;
+  // The event is waiting for a worker claim or retry. available_at controls
+  // when it becomes due.
   OUTBOX_STATUS_PENDING = 1;
+  // A worker completed delivery and cleared the claim. published_at is set.
   OUTBOX_STATUS_PUBLISHED = 2;
+  // Delivery failed and reached the maximum attempt count. The event can be
+  // replayed by an operator.
   OUTBOX_STATUS_FAILED = 3;
 }
 
+// One simulation run record with status, clock time, and report.
 message SimRun {
+  // Unique simulation run identifier.
   string id = 1;
+  // Human-readable run name.
   string name = 2;
+  // Deterministic seed stored for the scenario runner.
   int64 seed = 3;
+  // Scenario name that describes the simulation to run.
   string scenario = 4;
+  // Current run status.
   SimRunStatus status = 5;
+  // Virtual clock time captured for the run. It is set when the run starts and
+  // can be updated when the run finishes.
   google.protobuf.Timestamp clock_at = 6;
+  // JSON object with invariant check results. It is an empty object until a
+  // report is stored.
   string invariant_report = 7;
+  // Time when the run moved to RUNNING.
   google.protobuf.Timestamp started_at = 8;
+  // Time when the run moved to COMPLETED or FAILED.
   google.protobuf.Timestamp finished_at = 9;
+  // Time when the run record was created.
   google.protobuf.Timestamp created_at = 10;
+  // Time when the run record last changed.
   google.protobuf.Timestamp updated_at = 11;
 }
 
+// Request to queue a simulation run.
 message CreateSimRunRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Human-readable run name. It must be non-empty.
   string name = 2 [(google.api.field_behavior) = REQUIRED];
+  // Deterministic seed stored for the scenario runner. Zero is a valid seed.
   int64 seed = 3;
+  // Scenario name to run. It must be non-empty.
   string scenario = 4 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the queued simulation run.
 message CreateSimRunResponse {
+  // Simulation run in PENDING status.
   SimRun sim_run = 1;
 }
 
+// Request to start a PENDING simulation run.
 message StartSimRunRequest {
+  // Identifier of the simulation run to start.
   string sim_run_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Optional virtual clock time to capture. When unset, the server uses the
+  // current value of the persisted virtual clock.
   google.protobuf.Timestamp clock_at = 3;
 }
 
+// Response with the running simulation run.
 message StartSimRunResponse {
+  // Simulation run in RUNNING status with started_at and clock_at set.
   SimRun sim_run = 1;
 }
 
+// Request to finish a RUNNING simulation run.
 message FinishSimRunRequest {
+  // Identifier of the simulation run to finish.
   string sim_run_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Final status. It must be COMPLETED or FAILED.
   SimRunStatus status = 3 [(google.api.field_behavior) = REQUIRED];
+  // Optional JSON object with invariant check results. When empty, the server
+  // stores an empty object. Invalid JSON is rejected.
   string invariant_report = 4;
+  // Optional virtual clock time at finish. When unset, the run keeps the
+  // clock_at value captured at start.
   google.protobuf.Timestamp clock_at = 5;
 }
 
+// Response with the finished simulation run.
 message FinishSimRunResponse {
+  // Simulation run in COMPLETED or FAILED status with finished_at and the
+  // invariant report stored.
   SimRun sim_run = 1;
 }
 
+// Request to read one simulation run.
 message GetSimRunRequest {
+  // Identifier of the simulation run to read.
   string sim_run_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one simulation run.
 message GetSimRunResponse {
+  // Requested simulation run.
   SimRun sim_run = 1;
 }
 
+// One transactional outbox event with delivery state and lease details.
+//
+// Outbox events are written in the same database transaction as the domain
+// change that produces them. Workers deliver events at least once with leases
+// and retries. The public API can read and replay events but does not claim or
+// complete them.
 message OutboxEvent {
+  // Internal database sequence number for the event row.
   int64 id = 1;
+  // Public UUID of the event. Consumers should use this id for deduplication.
   string event_id = 2;
+  // Aggregate type that produced the event, such as pool or quota.
   string aggregate_type = 3;
+  // Identifier of the aggregate that produced the event.
   string aggregate_id = 4;
+  // Event type name that tells consumers what happened.
   string event_type = 5;
+  // Deduplication key that is unique across outbox events.
   string dedupe_key = 6;
+  // JSON payload text of the event. It is stored as JSON data, not as bytes.
   string payload = 7;
+  // Current delivery status.
   OutboxStatus status = 8;
+  // Number of delivery attempts started by workers. It is kept when an event
+  // is replayed.
   int32 attempts = 9;
+  // Earliest time when a worker may claim the event.
   google.protobuf.Timestamp available_at = 10;
+  // Identifier of the worker that currently owns the lease. It is empty when
+  // the event is not claimed.
   string claimed_by = 11;
+  // Expiry time of the current worker lease. An expired lease can be claimed
+  // by another worker.
   google.protobuf.Timestamp claimed_until = 12;
+  // Time when the latest delivery attempt started.
   google.protobuf.Timestamp last_attempt_at = 13;
+  // Time when a worker completed delivery. It is cleared when the event is
+  // replayed.
   google.protobuf.Timestamp published_at = 14;
+  // Last delivery error message. It is cleared when the event is replayed.
   string last_error = 15;
+  // Time when the outbox event was written.
   google.protobuf.Timestamp created_at = 16;
 }
 
+// Request to read one outbox event.
 message GetOutboxEventRequest {
+  // UUID of the outbox event to read.
   string event_id = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with one outbox event.
 message GetOutboxEventResponse {
+  // Requested outbox event with delivery state and lease details.
   OutboxEvent event = 1;
 }
 
+// Request to replay one outbox event.
 message ReplayOutboxEventRequest {
+  // UUID of the outbox event to requeue.
   string event_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
   string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Response with the requeued outbox event.
 message ReplayOutboxEventResponse {
+  // Outbox event in PENDING status with claim, published time, and last error
+  // cleared.
   OutboxEvent event = 1;
 }
