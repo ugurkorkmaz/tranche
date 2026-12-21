@@ -7,11 +7,13 @@ The design is fixed in [RFC-0001](./RFC.md) (v1.0.0). Read it before you write c
 ## Status
 
 Database foundation, API contracts, the ledger core, the sandboxed policy
-engine, and pool/quota foundation are in place: isolated module schemas,
+engine, and pool delivery planning are in place: isolated module schemas,
 capability roles, forward-only migrations, idempotent postings, reversals,
 reconciliation, snapshots, versioned CEL policies, signed snapshots, evaluation
-traces, runtime limits, pool lifecycle, quotas, and installment schedules.
-Delivery strategies and the remaining domain modules are next.
+traces, runtime limits, pool lifecycle, quotas, installment schedules,
+allocation plans, seeded lottery draws, sequential/split planning, and
+accelerated policy delivery. Revisions, exits, transfers, liquidity waterfall,
+and the remaining modules are next.
 
 ## Development
 

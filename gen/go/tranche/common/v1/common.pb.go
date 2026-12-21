@@ -51,6 +51,9 @@ const (
 	ReasonCode_REASON_CODE_ROUNDING_DRIFT            ReasonCode = 22
 	ReasonCode_REASON_CODE_RECONCILIATION_DRIFT      ReasonCode = 23
 	ReasonCode_REASON_CODE_OUTBOX_EVENT              ReasonCode = 24
+	ReasonCode_REASON_CODE_SEQUENTIAL_DELIVERY       ReasonCode = 25
+	ReasonCode_REASON_CODE_SPLIT_DELIVERY            ReasonCode = 26
+	ReasonCode_REASON_CODE_ACCELERATED_DELIVERY      ReasonCode = 27
 )
 
 // Enum value maps for ReasonCode.
@@ -81,6 +84,9 @@ var (
 		22: "REASON_CODE_ROUNDING_DRIFT",
 		23: "REASON_CODE_RECONCILIATION_DRIFT",
 		24: "REASON_CODE_OUTBOX_EVENT",
+		25: "REASON_CODE_SEQUENTIAL_DELIVERY",
+		26: "REASON_CODE_SPLIT_DELIVERY",
+		27: "REASON_CODE_ACCELERATED_DELIVERY",
 	}
 	ReasonCode_value = map[string]int32{
 		"REASON_CODE_UNSPECIFIED":               0,
@@ -108,6 +114,9 @@ var (
 		"REASON_CODE_ROUNDING_DRIFT":            22,
 		"REASON_CODE_RECONCILIATION_DRIFT":      23,
 		"REASON_CODE_OUTBOX_EVENT":              24,
+		"REASON_CODE_SEQUENTIAL_DELIVERY":       25,
+		"REASON_CODE_SPLIT_DELIVERY":            26,
+		"REASON_CODE_ACCELERATED_DELIVERY":      27,
 	}
 )
 
@@ -515,7 +524,7 @@ const file_tranche_common_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x02 \x01(\tR\tpageToken\"6\n" +
 	"\fPageResponse\x12&\n" +
-	"\x0fnext_page_token\x18\x01 \x01(\tR\rnextPageToken*\xba\x06\n" +
+	"\x0fnext_page_token\x18\x01 \x01(\tR\rnextPageToken*\xa5\a\n" +
 	"\n" +
 	"ReasonCode\x12\x1b\n" +
 	"\x17REASON_CODE_UNSPECIFIED\x10\x00\x12)\n" +
@@ -543,7 +552,10 @@ const file_tranche_common_v1_common_proto_rawDesc = "" +
 	"\x1cREASON_CODE_BRIDGE_REPAYMENT\x10\x15\x12\x1e\n" +
 	"\x1aREASON_CODE_ROUNDING_DRIFT\x10\x16\x12$\n" +
 	" REASON_CODE_RECONCILIATION_DRIFT\x10\x17\x12\x1c\n" +
-	"\x18REASON_CODE_OUTBOX_EVENT\x10\x18BBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1;commonv1b\x06proto3"
+	"\x18REASON_CODE_OUTBOX_EVENT\x10\x18\x12#\n" +
+	"\x1fREASON_CODE_SEQUENTIAL_DELIVERY\x10\x19\x12\x1e\n" +
+	"\x1aREASON_CODE_SPLIT_DELIVERY\x10\x1a\x12$\n" +
+	" REASON_CODE_ACCELERATED_DELIVERY\x10\x1bBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1;commonv1b\x06proto3"
 
 var (
 	file_tranche_common_v1_common_proto_rawDescOnce sync.Once
