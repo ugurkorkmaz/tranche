@@ -9,7 +9,7 @@ cross-schema SQL or joins.
 | Schema | Capability role | Core tables |
 | --- | --- | --- |
 | `ledger` | `tranche_ledger` | `accounts`, `transactions`, `entries`, `idempotency_keys`, `snapshots` |
-| `pool` | `tranche_pool` | `pools`, `quotas`, `schedules`, `allocations`, `revisions`, `exits`, `transfers` |
+| `pool` | `tranche_pool` | `pools`, `quotas`, `schedules`, `allocations`, `revisions`, `draws`, `draw_entries`, `exits`, `exit_installments`, `transfers` |
 | `liquidity` | `tranche_liquidity` | `reserves`, `bridge_facilities`, `bridge_tranches`, `slip_events` |
 | `collateral` | `tranche_collateral` | `collaterals`, `liens`, `valuations`, `defaults`, `actions` |
 | `policy` | `tranche_policy` | `policies`, `policy_versions`, `eval_traces` |
@@ -35,7 +35,7 @@ Append-only tables have `SELECT` and `INSERT` grants only. These tables also
 have triggers that reject `UPDATE` and `DELETE`:
 
 - `ledger.transactions`, `ledger.entries`, and `ledger.snapshots`
-- `pool.revisions`
+- `pool.revisions`, `pool.draws`, and `pool.draw_entries`
 - `liquidity.slip_events`
 - `collateral.valuations`
 - `policy.eval_traces`
@@ -48,6 +48,15 @@ role.
 `ledger.accounts` is seeded with the chart of accounts from RFC-0001 Section 6.
 The ledger also has a deferred constraint trigger that rejects a transaction
 unless its debits equal its credits.
+
+`pool.draws` and `pool.draw_entries` store the seed, algorithm, ordered candidate
+list, and selected ranks for lottery deliveries. `pool.allocations.draw_entry_id`
+links a lottery allocation to its selected entry.
+
+`pool.exits` requires `withheld_amount + settlement_amount = principal_base`.
+Installment exits keep rows in `pool.exit_installments` whose amounts must sum to
+`settlement_amount`; lump-sum exits must not have installment rows. Deferred
+triggers check these rules at commit.
 
 ## Migrations
 
