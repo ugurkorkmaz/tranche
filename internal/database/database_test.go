@@ -24,7 +24,7 @@ const envTestDatabaseURL = "TRANCHE_TEST_DATABASE_URL"
 
 var expectedTables = map[database.Module][]string{
 	database.Ledger:     {"accounts", "entries", "idempotency_keys", "snapshots", "transactions"},
-	database.Pool:       {"allocations", "draw_entries", "draws", "exit_installments", "exits", "pools", "quotas", "revisions", "schedules", "transfers"},
+	database.Pool:       {"allocations", "draw_entries", "draws", "exit_installments", "exits", "payments", "pools", "quotas", "revisions", "schedules", "transfers"},
 	database.Liquidity:  {"bridge_facilities", "bridge_tranches", "reserves", "slip_events"},
 	database.Collateral: {"actions", "collaterals", "defaults", "liens", "valuations"},
 	database.Policy:     {"eval_traces", "policies", "policy_snapshots", "policy_versions", "signing_keys"},
@@ -33,7 +33,7 @@ var expectedTables = map[database.Module][]string{
 
 var appendOnlyTables = map[database.Module][]string{
 	database.Ledger:     {"accounts", "entries", "idempotency_keys", "snapshots", "transactions"},
-	database.Pool:       {"draw_entries", "draws", "revisions"},
+	database.Pool:       {"draw_entries", "draws", "payments", "revisions"},
 	database.Liquidity:  {"slip_events"},
 	database.Collateral: {"valuations"},
 	database.Policy:     {"eval_traces", "policy_snapshots"},
@@ -48,6 +48,7 @@ var expectedAccountCodes = []string{
 	"exit_settlement",
 	"org_fee_receivable",
 	"org_fee_revenue",
+	"participant_savings",
 	"pool_cash",
 	"reserve_buffer",
 }
@@ -106,8 +107,8 @@ func TestDatabaseFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}
-	if len(results) != 21 {
-		t.Fatalf("applied %d migrations, want 21", len(results))
+	if len(results) != 22 {
+		t.Fatalf("applied %d migrations, want 22", len(results))
 	}
 
 	results, err = database.Migrate(ctx, pool)

@@ -162,6 +162,22 @@ func quotaStateFromProto(value poolv1.QuotaState) string {
 	}
 }
 
+func toProtoQuotaPayment(item pool.Payment) *poolv1.QuotaPayment {
+	return &poolv1.QuotaPayment{
+		Id:                  item.ID,
+		QuotaId:             item.QuotaID,
+		ScheduleId:          item.ScheduleID,
+		PeriodNo:            item.PeriodNo,
+		Amount:              protoMoney(item.Currency, item.Scale, item.Amount),
+		PaidAt:              protoTimestamp(item.PaidAt),
+		PolicyVersion:       item.PolicyVersion,
+		ReasonCode:          reasonCodeToProto(item.ReasonCode),
+		Reference:           item.Reference,
+		LedgerTransactionId: item.LedgerTransactionID,
+		CreatedAt:           protoTimestamp(item.CreatedAt),
+	}
+}
+
 func toProtoSchedule(item pool.Schedule) *poolv1.Schedule {
 	return &poolv1.Schedule{
 		Id:       item.ID,

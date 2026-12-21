@@ -402,3 +402,26 @@ func (h *PoolHandler) GetTransfer(ctx context.Context, req *poolv1.GetTransferRe
 	}
 	return &poolv1.GetTransferResponse{Transfer: toProtoTransfer(item)}, nil
 }
+
+func (h *PoolHandler) RecordQuotaPayment(ctx context.Context, req *poolv1.RecordQuotaPaymentRequest) (*poolv1.RecordQuotaPaymentResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := pool.RecordPayment(ctx, tx, pool.RecordPaymentInput{
+		IdempotencyKey: req.IdempotencyKey,
+		QuotaID:        req.QuotaId,
+		PeriodNo:       req.PeriodNo,
+		PaidAt:         timeFromProto(req.PaidAt),
+		PolicyVersion:  req.PolicyVersion,
+		Reference:      req.Reference,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.RecordQuotaPaymentResponse{
+		Payment:  toProtoQuotaPayment(result.Payment),
+		Quota:    toProtoQuota(result.Quota),
+		Schedule: toProtoSchedule(result.Schedule),
+	}, nil
+}

@@ -162,6 +162,28 @@ service PoolService {
     };
   }
 
+  // Records one full installment payment for a quota schedule.
+  //
+  // The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or
+  // RESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.
+  // The server marks the schedule PAID, adds its amount to the quota
+  // paid_amount without exceeding the quota target, and moves a DELINQUENT
+  // quota back to ACTIVE. In the same database transaction it records an
+  // immutable payment row and posts a balanced ledger transaction that debits
+  // pool_cash and credits participant_savings with the quota currency and
+  // scale. The payment reason code is QUOTA_PAYMENT. When paid_at is empty, the
+  // server uses the current time. When policy_version is empty, the server
+  // copies the quota policy_version. Repeating the same idempotency key and
+  // request returns the stored payment, quota, and schedule. Reusing the key
+  // with different inputs returns ALREADY_EXISTS with reason code
+  // IDEMPOTENCY_CONFLICT. Requires the operator role.
+  rpc RecordQuotaPayment(RecordQuotaPaymentRequest) returns (RecordQuotaPaymentResponse) {
+    option (google.api.http) = {
+      post: "/v1/quotas/{quota_id}/payments"
+      body: "*"
+    };
+  }
+
   // Transfers a quota to a new participant.
   //
   // to_participant_id must be a UUID and differ from the current participant.
@@ -1135,4 +1157,65 @@ message GetTransferRequest {
 message GetTransferResponse {
   // Requested transfer record.
   QuotaTransfer transfer = 1;
+}
+
+// One recorded quota installment payment.
+//
+// A payment is immutable and is linked to the quota schedule it settled and to
+// the ledger transaction that recorded the cash and savings liability.
+message QuotaPayment {
+  // Unique payment identifier.
+  string id = 1;
+  // Identifier of the quota that was paid.
+  string quota_id = 2;
+  // Identifier of the schedule row that was settled.
+  string schedule_id = 3;
+  // Period number of the paid installment.
+  int32 period_no = 4;
+  // Installment amount that was paid, equal to the schedule amount.
+  tranche.common.v1.Money amount = 5;
+  // Business time when the payment was recorded.
+  google.protobuf.Timestamp paid_at = 6;
+  // Policy version label attached to the payment and ledger transaction.
+  string policy_version = 7;
+  // Reason code for the payment. It is QUOTA_PAYMENT.
+  tranche.common.v1.ReasonCode reason_code = 8;
+  // Optional external payment reference supplied by the caller.
+  string reference = 9;
+  // Identifier of the ledger transaction that recorded the payment.
+  string ledger_transaction_id = 10;
+  // Time when the payment row was stored.
+  google.protobuf.Timestamp created_at = 11;
+}
+
+// Request to record one full installment payment for a quota schedule.
+//
+// period_no must identify a PLANNED or DUE schedule row on the quota. The
+// payment amount is taken from that schedule. Reusing idempotency_key with the
+// same request returns the stored payment. Reusing it with different inputs
+// returns ALREADY_EXISTS with reason code IDEMPOTENCY_CONFLICT.
+message RecordQuotaPaymentRequest {
+  // Identifier of the quota whose installment is paid.
+  string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Period number of the installment schedule to settle. It must be positive.
+  int32 period_no = 3 [(google.api.field_behavior) = REQUIRED];
+  // Optional payment time. When unset, the server uses the current time.
+  google.protobuf.Timestamp paid_at = 4;
+  // Optional policy version label for the payment and ledger transaction. When
+  // empty, the server copies the quota policy_version.
+  string policy_version = 5;
+  // Optional external payment reference, such as a bank receipt number.
+  string reference = 6;
+}
+
+// Response returned after recording or replaying a quota payment.
+message RecordQuotaPaymentResponse {
+  // Immutable payment record linked to the schedule and ledger transaction.
+  QuotaPayment payment = 1;
+  // Quota after paid_amount and state were updated.
+  Quota quota = 2;
+  // Schedule row after it was marked PAID.
+  Schedule schedule = 3;
 }

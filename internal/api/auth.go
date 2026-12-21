@@ -338,6 +338,7 @@ var methodPermissions = map[string]Role{
 	"/tranche.pool.v1.PoolService/ReviseQuota":           RoleOperator,
 	"/tranche.pool.v1.PoolService/RequestExit":           RoleMember,
 	"/tranche.pool.v1.PoolService/SettleExitInstallment": RoleOperator,
+	"/tranche.pool.v1.PoolService/RecordQuotaPayment":    RoleOperator,
 	"/tranche.pool.v1.PoolService/TransferQuota":         RoleMember,
 
 	"/tranche.pool.v1.PoolService/ActivatePool":         RoleOperator,

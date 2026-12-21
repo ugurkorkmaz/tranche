@@ -132,7 +132,7 @@ func TestCoreServicesGRPC(t *testing.T) {
 			t.Fatalf("get transaction = %+v err=%v", got, err)
 		}
 		accounts, err := client.ListAccounts(ctx, &ledgerv1.ListAccountsRequest{})
-		if err != nil || len(accounts.Accounts) != 9 {
+		if err != nil || len(accounts.Accounts) != 10 {
 			t.Fatalf("list accounts len=%d err=%v", len(accounts.Accounts), err)
 		}
 	})

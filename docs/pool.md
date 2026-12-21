@@ -74,6 +74,39 @@ Repeating a key with the same request returns the stored result with
 `ledger.ErrIdempotencyConflict`. Validation errors happen before claiming a key;
 database errors roll back the claim.
 
+## Quota payments
+
+`RecordPayment` settles one full installment schedule row for a quota:
+
+- The quota must be `ACTIVE`, `DELINQUENT`, `ELIGIBLE`, `SCHEDULED`,
+  `DELIVERED`, or `RESCHEDULED`. `PENDING`, `EARLY_EXIT_SETTLED`,
+  `TRANSFERRED`, and `COLLATERAL_DEFAULT` quotas reject payments.
+- The schedule for `period_no` must exist and be `PLANNED` or `DUE`. `PAID`,
+  `WAIVED`, and `CANCELLED` rows are rejected with `ErrInvalidTransition`.
+  Missing schedules return `ErrScheduleNotFound`.
+- The payment amount is the schedule amount. The quota `paid_amount` is
+  increased by that amount and cannot exceed `target_amount`; an overflow or
+  target breach returns `ErrInvalidPayment`.
+- The schedule is marked `PAID` with `paid_at`, and a `DELINQUENT` quota moves
+  back to `ACTIVE`. Other allowed states stay unchanged.
+- `paid_at` defaults to the current time. `policy_version` defaults to the
+  quota policy version. `reference` is optional.
+
+Inside the same coordinator transaction, the command inserts an immutable row
+in `pool.payments` and posts a balanced ledger transaction through
+`ledger.PostTransactionInCommand` using the same `pool.record_payment`
+idempotency scope and key. The posting debits `pool_cash` and credits
+`participant_savings` (a liability account) for the installment amount, with
+reason code `QUOTA_PAYMENT`. If any step fails, the schedule update, quota
+update, payment row, ledger entries, and idempotency claim roll back together.
+
+Idempotency uses scope `pool.record_payment`. Replaying the same key and
+request returns the stored payment, quota, and schedule with `Replayed: true`;
+reusing the key with different inputs returns `ledger.ErrIdempotencyConflict`.
+
+The public API exposes this command as `PoolService.RecordQuotaPayment`
+(`POST /v1/quotas/{quota_id}/payments`).
+
 ## Allocation plans
 
 `AllocationPlan` is the single plan shape for every delivery strategy:

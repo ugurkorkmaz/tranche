@@ -52,6 +52,20 @@ completes the claim in the same database transaction.
 `ledger.GetTransaction` returns one transaction with its entries and account
 codes. `ledger.ListAccounts` returns the seeded chart of accounts.
 
+## Quota payment postings
+
+The pool module posts quota installment payments inside its own idempotent
+command transaction. It calls `ledger.PostTransactionInCommand` with scope
+`pool.record_payment` and the same idempotency key, and inserts a balanced
+transaction with reason code `QUOTA_PAYMENT`:
+
+- Debit `pool_cash` for the installment amount.
+- Credit `participant_savings` for the installment amount.
+
+`participant_savings` is a seeded liability account with a credit normal
+balance. The original journal rows stay immutable; corrections use the normal
+reversal command. The chart of accounts now contains 10 seeded accounts.
+
 ## Reversal
 
 `ledger.ReverseTransaction` posts a new balanced transaction with debit and

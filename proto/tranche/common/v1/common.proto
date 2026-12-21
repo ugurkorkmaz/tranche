@@ -120,6 +120,8 @@ enum ReasonCode {
   REASON_CODE_SPLIT_DELIVERY = 26;
   // An allocation plan was approved under accelerated delivery rules.
   REASON_CODE_ACCELERATED_DELIVERY = 27;
+  // A quota installment payment was recorded and posted to the ledger.
+  REASON_CODE_QUOTA_PAYMENT = 28;
 }
 
 // One field-level validation failure.
