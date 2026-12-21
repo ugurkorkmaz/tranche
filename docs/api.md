@@ -5,6 +5,45 @@ under `proto/tranche/<domain>/v1/` with matching packages such as
 `tranche.pool.v1`. Buf generates Go messages, gRPC server code, and
 gRPC-Gateway code into `gen/go/`.
 
+## Server process
+
+`tranche serve` runs the gRPC server and gRPC-Gateway HTTP server in one process
+alongside `tranche migrate`. Configuration comes from environment variables:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TRANCHE_DATABASE_URL` | required | coordinator login connection URL |
+| `TRANCHE_GRPC_ADDR` | `:50051` | gRPC listen address |
+| `TRANCHE_HTTP_ADDR` | `:8080` | Gateway HTTP listen address |
+| `TRANCHE_REQUEST_TIMEOUT` | `15s` | per-request timeout |
+| `TRANCHE_DEMO_MODE` | `false` | enables demo-only features in later slices |
+
+Every non-health RPC runs inside a coordinator transaction created by the unary
+interceptor; the transaction is available to handlers through
+`api.TxFromContext`. The process shuts down gracefully on SIGINT/SIGTERM.
+Health is exposed through the standard gRPC health service and `GET /healthz`
+on the Gateway listener.
+
+## Idempotency and error mapping
+
+Mutation RPCs must carry a non-empty `idempotency_key` matching their proto
+contract. The interceptor rejects missing keys with `InvalidArgument` and a
+`MISSING_IDEMPOTENCY_KEY` error detail before opening a transaction. Domain
+commands claim and complete keys in the ledger idempotency store; reusing a key
+with different content returns `AlreadyExists` and reason code
+`IDEMPOTENCY_CONFLICT`.
+
+Domain errors are mapped to gRPC statuses with `tranche.common.v1.Error`
+details. The Gateway error handler renders the same fields as JSON (`code`,
+`message`, `reason_code`, `field_violations`, `request_id`,
+`idempotency_key`) with matching HTTP status codes. Validation errors include
+`REQUEST_VALIDATION_FAILED`; policy rejections include `POLICY_REJECTED`;
+unexpected internal errors hide details behind `internal error`.
+
+Domain service registration and authentication/RBAC are added in the next API
+slices; this foundation currently serves health and exposes the generated
+gRPC/Gateway registration points through the server.
+
 ## Layout
 
 | Proto package | Service | Main operations |
