@@ -27,6 +27,21 @@ const (
 	ScopeReleaseLien = "collateral.release_lien"
 	// ScopeReleaseCollateral is the idempotency scope for ReleaseCollateral.
 	ScopeReleaseCollateral = "collateral.release_collateral"
+	// ScopeOpenDefault is the idempotency scope for OpenDefault.
+	ScopeOpenDefault = "collateral.open_default"
+	// ScopeRecordDefaultAction is the idempotency scope for RecordDefaultAction.
+	ScopeRecordDefaultAction = "collateral.record_default_action"
+
+	// ReasonCodeCollateralDefault is the default reason code for opening a default.
+	ReasonCodeCollateralDefault = "COLLATERAL_DEFAULT"
+	// ReasonCodeDefaultEscalation is the default reason code for escalation actions.
+	ReasonCodeDefaultEscalation = "DEFAULT_ESCALATION"
+	// ReasonCodeEnforcement is the reason code for enforcement actions.
+	ReasonCodeEnforcement = "ENFORCEMENT"
+	// ReasonCodeLiquidated is the reason code for liquidation actions.
+	ReasonCodeLiquidated = "LIQUIDATED"
+	// ReasonCodeSettled is the reason code for resolution actions.
+	ReasonCodeSettled = "SETTLED"
 
 	statusOK      = 200
 	statusCreated = 201
@@ -47,6 +62,12 @@ var (
 	ErrLienPriorityExists = errors.New("collateral: active lien priority already exists")
 	// ErrActiveLiens means collateral cannot be released while liens are active.
 	ErrActiveLiens = errors.New("collateral: active liens remain")
+	// ErrDefaultNotFound means the requested default does not exist.
+	ErrDefaultNotFound = errors.New("collateral: default not found")
+	// ErrDefaultInProgress means the quota already has an unresolved default.
+	ErrDefaultInProgress = errors.New("collateral: default already in progress")
+	// ErrInvalidAction means a default action type or field is not valid.
+	ErrInvalidAction = errors.New("collateral: invalid default action")
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -147,6 +168,64 @@ type ReleaseLienInput struct {
 type ReleaseCollateralInput struct {
 	IdempotencyKey string
 	CollateralID   string
+}
+
+// Default is one collateral default record with its action trail.
+type Default struct {
+	Replayed      bool            `json:"-"`
+	ID            string          `json:"id"`
+	QuotaID       string          `json:"quota_id"`
+	CollateralID  string          `json:"collateral_id,omitempty"`
+	State         string          `json:"state"`
+	MissedAmount  int64           `json:"missed_amount"`
+	Currency      string          `json:"currency"`
+	Scale         int32           `json:"scale"`
+	PolicyVersion string          `json:"policy_version"`
+	ReasonCode    string          `json:"reason_code"`
+	OpenedAt      time.Time       `json:"opened_at"`
+	ResolvedAt    *time.Time      `json:"resolved_at,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
+	Actions       []DefaultAction `json:"actions"`
+}
+
+// DefaultAction is one audited default escalation step.
+type DefaultAction struct {
+	Replayed      bool       `json:"-"`
+	ID            string     `json:"id"`
+	DefaultID     string     `json:"default_id"`
+	ActionType    string     `json:"action_type"`
+	Status        string     `json:"status"`
+	Note          string     `json:"note,omitempty"`
+	ActorRef      string     `json:"actor_ref"`
+	PolicyVersion string     `json:"policy_version"`
+	ReasonCode    string     `json:"reason_code"`
+	CreatedAt     time.Time  `json:"created_at"`
+	PerformedAt   *time.Time `json:"performed_at,omitempty"`
+}
+
+// OpenDefaultInput opens one default for a quota.
+type OpenDefaultInput struct {
+	IdempotencyKey string
+	QuotaID        string
+	CollateralID   string
+	Currency       string
+	Scale          int32
+	MissedAmount   int64
+	PolicyVersion  string
+	ReasonCode     string
+}
+
+// RecordDefaultActionInput records one audited default action.
+type RecordDefaultActionInput struct {
+	IdempotencyKey string
+	DefaultID      string
+	ActionType     string
+	Note           string
+	ActorRef       string
+	PolicyVersion  string
+	ReasonCode     string
+	PerformedAt    *time.Time
 }
 
 func validateIdempotencyKey(key string) (string, error) {
