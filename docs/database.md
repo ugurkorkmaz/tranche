@@ -39,7 +39,7 @@ have triggers that reject `UPDATE` and `DELETE`:
 - `liquidity.slip_events`
 - `collateral.valuations`
 - `policy.eval_traces` and `policy.policy_snapshots`
-- `runtime.audit_logs`
+- `runtime.audit_logs` and `runtime.state_transitions`
 
 Integrity trigger functions run as the table owner with a fixed `search_path`,
 so deferred checks still work when the coordinator commits under another module
@@ -85,6 +85,8 @@ snapshot exists. A deferred trigger requires an active policy version to have a
 signed snapshot at commit. `eval_traces.snapshot_id` links every new evaluation
 trace to the signed snapshot it used; old rows may keep a null value.
 
+`runtime.entity_states` stores the current state per `(machine_key, entity_id)`
+and `runtime.state_transitions` keeps the immutable transition history.
 `runtime.outbox_events` has `claimed_by`, `claimed_until`, and `last_attempt_at`
 for worker leases. A claim sets both `claimed_by` and `claimed_until`; completion
 or release clears both. Delivery is at-least-once, so consumers must be
