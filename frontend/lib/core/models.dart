@@ -1091,3 +1091,190 @@ class PoolAllocationInfo {
     );
   }
 }
+
+class QuotaPaymentInfo {
+  const QuotaPaymentInfo({
+    required this.id,
+    required this.quotaId,
+    required this.scheduleId,
+    required this.periodNo,
+    required this.amount,
+    required this.paidAt,
+    required this.policyVersion,
+    required this.reasonCode,
+    required this.reference,
+    required this.ledgerTransactionId,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String quotaId;
+  final String scheduleId;
+  final int periodNo;
+  final Money amount;
+  final DateTime? paidAt;
+  final String policyVersion;
+  final String reasonCode;
+  final String reference;
+  final String ledgerTransactionId;
+  final DateTime? createdAt;
+
+  factory QuotaPaymentInfo.fromJson(Map<String, dynamic> json) {
+    return QuotaPaymentInfo(
+      id: stringFrom(json['id']),
+      quotaId: stringFrom(json['quota_id']),
+      scheduleId: stringFrom(json['schedule_id']),
+      periodNo: intFrom(json['period_no']),
+      amount: Money.fromJson(mapFrom(json['amount'])),
+      paidAt: dateFrom(json['paid_at']),
+      policyVersion: stringFrom(json['policy_version']),
+      reasonCode: stringFrom(json['reason_code']),
+      reference: stringFrom(json['reference']),
+      ledgerTransactionId: stringFrom(json['ledger_transaction_id']),
+      createdAt: dateFrom(json['created_at']),
+    );
+  }
+}
+
+class QuotaPaymentResult {
+  const QuotaPaymentResult({
+    required this.payment,
+    required this.quota,
+    required this.schedule,
+  });
+
+  final QuotaPaymentInfo payment;
+  final QuotaInfo quota;
+  final ScheduleInfo schedule;
+
+  factory QuotaPaymentResult.fromJson(Map<String, dynamic> json) {
+    return QuotaPaymentResult(
+      payment: QuotaPaymentInfo.fromJson(mapFrom(json['payment'])),
+      quota: QuotaInfo.fromJson(mapFrom(json['quota'])),
+      schedule: ScheduleInfo.fromJson(mapFrom(json['schedule'])),
+    );
+  }
+}
+
+class QuotaRevisionInfo {
+  const QuotaRevisionInfo({
+    required this.id,
+    required this.quotaId,
+    required this.effectivePeriod,
+    required this.oldTargetAmount,
+    required this.newTargetAmount,
+    required this.oldInstallmentAmount,
+    required this.newInstallmentAmount,
+    required this.oldTermMonths,
+    required this.newTermMonths,
+    required this.policyVersion,
+    required this.reasonCode,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String quotaId;
+  final int effectivePeriod;
+  final Money oldTargetAmount;
+  final Money newTargetAmount;
+  final Money oldInstallmentAmount;
+  final Money newInstallmentAmount;
+  final int oldTermMonths;
+  final int newTermMonths;
+  final String policyVersion;
+  final String reasonCode;
+  final DateTime? createdAt;
+
+  factory QuotaRevisionInfo.fromJson(Map<String, dynamic> json) {
+    return QuotaRevisionInfo(
+      id: stringFrom(json['id']),
+      quotaId: stringFrom(json['quota_id']),
+      effectivePeriod: intFrom(json['effective_period']),
+      oldTargetAmount: Money.fromJson(mapFrom(json['old_target_amount'])),
+      newTargetAmount: Money.fromJson(mapFrom(json['new_target_amount'])),
+      oldInstallmentAmount: Money.fromJson(
+        mapFrom(json['old_installment_amount']),
+      ),
+      newInstallmentAmount: Money.fromJson(
+        mapFrom(json['new_installment_amount']),
+      ),
+      oldTermMonths: intFrom(json['old_term_months']),
+      newTermMonths: intFrom(json['new_term_months']),
+      policyVersion: stringFrom(json['policy_version']),
+      reasonCode: stringFrom(json['reason_code']),
+      createdAt: dateFrom(json['created_at']),
+    );
+  }
+}
+
+class QuotaRevisionResult {
+  const QuotaRevisionResult({required this.revision, required this.quota});
+
+  final QuotaRevisionInfo revision;
+  final QuotaInfo quota;
+
+  factory QuotaRevisionResult.fromJson(Map<String, dynamic> json) {
+    return QuotaRevisionResult(
+      revision: QuotaRevisionInfo.fromJson(mapFrom(json['revision'])),
+      quota: QuotaInfo.fromJson(mapFrom(json['quota'])),
+    );
+  }
+}
+
+class QuotaTransferInfo {
+  const QuotaTransferInfo({
+    required this.id,
+    required this.quotaId,
+    required this.fromParticipantId,
+    required this.toParticipantId,
+    required this.transferFee,
+    required this.feePayer,
+    required this.state,
+    required this.policyVersion,
+    required this.reasonCode,
+    required this.createdAt,
+    required this.completedAt,
+  });
+
+  final String id;
+  final String quotaId;
+  final String fromParticipantId;
+  final String toParticipantId;
+  final Money transferFee;
+  final String feePayer;
+  final String state;
+  final String policyVersion;
+  final String reasonCode;
+  final DateTime? createdAt;
+  final DateTime? completedAt;
+
+  factory QuotaTransferInfo.fromJson(Map<String, dynamic> json) {
+    return QuotaTransferInfo(
+      id: stringFrom(json['id']),
+      quotaId: stringFrom(json['quota_id']),
+      fromParticipantId: stringFrom(json['from_participant_id']),
+      toParticipantId: stringFrom(json['to_participant_id']),
+      transferFee: Money.fromJson(mapFrom(json['transfer_fee'])),
+      feePayer: stringFrom(json['fee_payer']),
+      state: stringFrom(json['state']),
+      policyVersion: stringFrom(json['policy_version']),
+      reasonCode: stringFrom(json['reason_code']),
+      createdAt: dateFrom(json['created_at']),
+      completedAt: dateFrom(json['completed_at']),
+    );
+  }
+}
+
+class QuotaTransferResult {
+  const QuotaTransferResult({required this.transfer, required this.quota});
+
+  final QuotaTransferInfo transfer;
+  final QuotaInfo quota;
+
+  factory QuotaTransferResult.fromJson(Map<String, dynamic> json) {
+    return QuotaTransferResult(
+      transfer: QuotaTransferInfo.fromJson(mapFrom(json['transfer'])),
+      quota: QuotaInfo.fromJson(mapFrom(json['quota'])),
+    );
+  }
+}

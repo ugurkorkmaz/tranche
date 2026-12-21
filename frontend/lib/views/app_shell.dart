@@ -24,6 +24,14 @@ class _AppShellState extends State<AppShell> {
   int _operatorTab = 0;
   Key _operatorKey = UniqueKey();
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.controller.refreshLists();
+    });
+  }
+
   void _navigate(AppSection section, {int? operatorTab}) {
     setState(() {
       _selected = section;
@@ -40,6 +48,9 @@ class _AppShellState extends State<AppShell> {
       context: context,
       builder: (context) => _ConnectionDialog(controller: widget.controller),
     );
+    if (mounted && widget.controller.connected) {
+      await widget.controller.refreshLists();
+    }
   }
 
   List<AppSection> _availableSections(AppController controller) {

@@ -128,6 +128,16 @@ class ApiClient {
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) =>
       _request('POST', path, body: body);
 
+  String _query(Map<String, String> params) {
+    final filtered = <String, String>{};
+    params.forEach((key, value) {
+      final trimmed = value.trim();
+      if (trimmed.isNotEmpty) filtered[key] = trimmed;
+    });
+    if (filtered.isEmpty) return '';
+    return '?${Uri(queryParameters: filtered).query}';
+  }
+
   // ---------------------------------------------------------------------------
   // Bootstrap and runtime
 
@@ -182,6 +192,15 @@ class ApiClient {
     return PoolInfo.fromJson(mapFrom(json['pool']));
   }
 
+  Future<List<PoolInfo>> listPools({String status = ''}) async {
+    final json = await _get(
+      '/v1/pools${_query(<String, String>{'status': status})}',
+    );
+    return mapListFrom(json['pools'])
+        .map(PoolInfo.fromJson)
+        .toList(growable: false);
+  }
+
   Future<PoolInfo> activatePool(String poolId) async {
     final json = await _post(
       '/v1/pools/${Uri.encodeComponent(poolId)}/activate',
@@ -234,6 +253,19 @@ class ApiClient {
     return QuotaInfo.fromJson(mapFrom(json['quota']));
   }
 
+  Future<List<QuotaInfo>> listQuotas({
+    String poolId = '',
+    String participantId = '',
+    String state = '',
+  }) async {
+    final json = await _get(
+      '/v1/quotas${_query(<String, String>{'pool_id': poolId, 'participant_id': participantId, 'state': state})}',
+    );
+    return mapListFrom(json['quotas'])
+        .map(QuotaInfo.fromJson)
+        .toList(growable: false);
+  }
+
   Future<QuotaInfo> transitionQuotaState(
     String quotaId,
     String targetState,
@@ -254,6 +286,83 @@ class ApiClient {
     );
     return mapListFrom(json['schedules'])
         .map(ScheduleInfo.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<QuotaPaymentResult> recordQuotaPayment({
+    required String quotaId,
+    required int periodNo,
+    DateTime? paidAt,
+    String policyVersion = '',
+    String reference = '',
+  }) async {
+    final body = <String, dynamic>{
+      'idempotency_key': idempotencyKey('quota-payment'),
+      'period_no': periodNo,
+    };
+    if (paidAt != null) body['paid_at'] = _protoTimestamp(paidAt);
+    if (policyVersion.trim().isNotEmpty) {
+      body['policy_version'] = policyVersion.trim();
+    }
+    if (reference.trim().isNotEmpty) body['reference'] = reference.trim();
+    final json = await _post(
+      '/v1/quotas/${Uri.encodeComponent(quotaId)}/payments',
+      body,
+    );
+    return QuotaPaymentResult.fromJson(json);
+  }
+
+  Future<QuotaRevisionResult> reviseQuota({
+    required String quotaId,
+    required int effectivePeriod,
+    required Money newTargetAmount,
+    required Money newInstallmentAmount,
+    required int newTermMonths,
+    required String policyVersion,
+  }) async {
+    final json = await _post(
+      '/v1/quotas/${Uri.encodeComponent(quotaId)}/revisions',
+      <String, dynamic>{
+        'idempotency_key': idempotencyKey('revise-quota'),
+        'effective_period': effectivePeriod,
+        'new_target_amount': newTargetAmount.toJson(),
+        'new_installment_amount': newInstallmentAmount.toJson(),
+        'new_term_months': newTermMonths,
+        'policy_version': policyVersion,
+      },
+    );
+    return QuotaRevisionResult.fromJson(json);
+  }
+
+  Future<QuotaTransferResult> transferQuota({
+    required String quotaId,
+    required String toParticipantId,
+    required Money transferFee,
+    required String feePayer,
+    required String policyVersion,
+  }) async {
+    final json = await _post(
+      '/v1/quotas/${Uri.encodeComponent(quotaId)}/transfers',
+      <String, dynamic>{
+        'idempotency_key': idempotencyKey('transfer-quota'),
+        'to_participant_id': toParticipantId,
+        'transfer_fee': transferFee.toJson(),
+        'fee_payer': feePayer,
+        'policy_version': policyVersion,
+      },
+    );
+    return QuotaTransferResult.fromJson(json);
+  }
+
+  Future<List<PoolAllocationInfo>> listAllocations({
+    String poolId = '',
+    String quotaId = '',
+  }) async {
+    final json = await _get(
+      '/v1/allocations${_query(<String, String>{'pool_id': poolId, 'quota_id': quotaId})}',
+    );
+    return mapListFrom(json['allocations'])
+        .map(PoolAllocationInfo.fromJson)
         .toList(growable: false);
   }
 
@@ -335,6 +444,58 @@ class ApiClient {
     return ReserveInfo.fromJson(mapFrom(json['reserve']));
   }
 
+  Future<List<BridgeFacilityInfo>> listBridgeFacilities() async {
+    final json = await _get('/v1/bridge-facilities');
+    return mapListFrom(json['facilities'])
+        .map(BridgeFacilityInfo.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<BridgeTrancheInfo> openBridgeTranche({
+    required String facilityId,
+    required String poolId,
+    required Money principalAmount,
+    required String policyVersion,
+    String dueOn = '',
+  }) async {
+    final body = <String, dynamic>{
+      'idempotency_key': idempotencyKey('open-bridge-tranche'),
+      'facility_id': facilityId,
+      'pool_id': poolId,
+      'principal_amount': principalAmount.toJson(),
+      'policy_version': policyVersion,
+    };
+    if (dueOn.trim().isNotEmpty) body['due_on'] = dueOn.trim();
+    final json = await _post('/v1/bridge-tranches', body);
+    return BridgeTrancheInfo.fromJson(mapFrom(json['tranche']));
+  }
+
+  Future<BridgeTrancheInfo> drawBridgeTranche(String trancheId) async {
+    final json = await _post(
+      '/v1/bridge-tranches/${Uri.encodeComponent(trancheId)}/draw',
+      <String, dynamic>{
+        'idempotency_key': idempotencyKey('draw-bridge-tranche'),
+      },
+    );
+    return BridgeTrancheInfo.fromJson(mapFrom(json['tranche']));
+  }
+
+  Future<BridgeTrancheInfo> repayBridgeTranche({
+    required String trancheId,
+    required Money amount,
+    required String policyVersion,
+  }) async {
+    final json = await _post(
+      '/v1/bridge-tranches/${Uri.encodeComponent(trancheId)}/repayments',
+      <String, dynamic>{
+        'idempotency_key': idempotencyKey('repay-bridge-tranche'),
+        'amount': amount.toJson(),
+        'policy_version': policyVersion,
+      },
+    );
+    return BridgeTrancheInfo.fromJson(mapFrom(json['tranche']));
+  }
+
   Future<ClosePeriodResult> closePeriod({
     required String poolId,
     required int period,
@@ -404,6 +565,26 @@ class ApiClient {
       '/v1/collaterals/${Uri.encodeComponent(collateralId)}',
     );
     return CollateralDetail.fromJson(json);
+  }
+
+  Future<List<CollateralInfo>> listCollaterals({String quotaId = ''}) async {
+    final json = await _get(
+      '/v1/collaterals${_query(<String, String>{'quota_id': quotaId})}',
+    );
+    return mapListFrom(json['collaterals'])
+        .map(CollateralInfo.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<List<CollateralDefaultInfo>> listDefaults({
+    String quotaId = '',
+  }) async {
+    final json = await _get(
+      '/v1/defaults${_query(<String, String>{'quota_id': quotaId})}',
+    );
+    return mapListFrom(json['defaults'])
+        .map(CollateralDefaultInfo.fromJson)
+        .toList(growable: false);
   }
 
   Future<CollateralValuationInfo> recordValuation({

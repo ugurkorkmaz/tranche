@@ -176,6 +176,7 @@ const Map<String, String> _reasonLabels = <String, String>{
   'TRANSFER': 'Kota devri',
   'TRANSFER_FEE': 'Devir ücreti',
   'REVISION': 'Kota revizyonu',
+  'QUOTA_PAYMENT': 'Kota taksit tahsilatı',
   'DEFAULT_ESCALATION': 'Temerrüt takibi',
   'COLLATERAL_DEFAULT': 'Teminat temerrüdü',
   'ENFORCEMENT': 'Takip veya haciz',

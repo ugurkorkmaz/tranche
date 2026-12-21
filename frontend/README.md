@@ -81,8 +81,10 @@ this public metadata to decide how to connect and which views to show.
   the Operator view needs `operator`, and the Simulation view needs `operator`
   plus demo mode.
 
-Tokens and recent ids live in browser memory for the current session. A page
-refresh starts a new session and asks you to connect again.
+Tokens and recent simulation-run ids live in browser memory for the current
+session. Workspace lists are loaded from the public API when the shell opens,
+after reconnects, and after mutations. A page refresh starts a new session and
+asks you to connect again.
 
 ## Overview and guided demo
 
@@ -104,27 +106,39 @@ through the public API with one click:
 
 The overview then shows the winner, funding bars, story steps, conservation
 equation, and participant cards. **Kotayı aç** opens that participant's quota
-in the Member view. Demo records stay selectable in memory for the browser
-session. The tour cards at the top of the page link directly to the relevant
-operator tabs.
+in the Member view. Below the guided story, **Kayıtlı çalışma alanı** shows the
+live lists loaded from the API: pools, quotas, delivery allocations, bridge
+facilities, collateral, and defaults with current states and amounts. The tour
+cards at the top of the page link directly to the relevant operator tabs.
 
 ## Views
 
 - **Genel Bakış (Overview)**: product explanation, one-click demo story,
-  funding breakdown, conservation report, and participant shortcuts.
-- **Katılımcı (Member)**: choose a quota from session chips (or use the
+  funding breakdown, conservation report, participant shortcuts, and the live
+  registered workspace lists.
+- **Katılımcı (Member)**: choose a quota from the live API list (or use the
   advanced UUID lookup), review the pool, schedule, and payment status, and
-  request an early exit. Exit forms show Turkish reason labels with the raw
-  `reason_code`, `policy_version`, and full API error details.
+  request an early exit from real paid-in principal. Operators see a
+  **Tahsilat kaydet** action on every `PLANNED` or `DUE` installment that
+  records the payment with an optional reference, updates the schedule and
+  paid amount, and posts the ledger transaction. Exit forms show Turkish
+  reason labels with the raw `reason_code`, `policy_version`, and full API
+  error details.
 - **Operatör (Operator)**
-  - **Havuzlar & Katılımcılar**: create, activate, and close pools; create
-    quotas with a participant name (the client generates the UUID) or select
-    session quotas; transition quota states; run lottery draws.
-  - **Likidite & Kapanış**: session pool chips, auto-loaded liquidity
-    position, reserve target setup, and period close with the conservation
-    report.
-  - **Teminat & Temerrüt**: collateral create/load, valuations, liens,
-    collateral release, defaults, and audited default actions.
+  - **Havuzlar & Katılımcılar**: create, activate, and close pools; select
+    live pools and quotas from dropdowns (advanced UUID lookup stays
+    available); create quotas with a participant name (the client generates
+    the UUID); transition quota states; revise future quota terms; transfer a
+    quota to a new or existing participant with fee payer selection; create
+    and list delivery allocation plans; run lottery draws on live pools.
+  - **Likidite & Kapanış**: select pools from the live list, auto-load the
+    liquidity position, configure the reserve target, list and create bridge
+    facilities, open/draw/repay bridge tranches with Turkish action buttons,
+    and close periods with the conservation report.
+  - **Teminat & Temerrüt**: select live collateral and defaults, create
+    collateral and default cases from quota/collateral dropdowns, record
+    valuations and liens, release liens/collateral, and record audited default
+    actions.
   - **Kayıt & Denetim**: chart of accounts, ledger transaction lookup, and
     outbox event lookup/replay.
 - **Simülasyon (Simulation)**: read and advance the virtual clock with quick
@@ -170,12 +184,10 @@ make web-check
 
 ## Known gaps
 
-- Payment capture and list endpoints for pools, quotas, collateral, and
-  defaults are not in the public API yet. Member views therefore show paid
-  amount as 0,00 TRY until those endpoints arrive; known items stay selectable
-  through session workspace chips.
-- Quota revision, quota transfer, allocation creation, and bridge facility
-  management forms are not in the web UI yet.
+- Settling individual installments of an installment-based early-exit plan is
+  available through the API but has no web action yet.
+- Cursor pagination is not in the public list APIs yet, so list selectors show
+  every matching record returned by the server.
 - Audit log listing and policy evaluation trace listing are internal APIs for
   now; the operator audit tab shows ledger and outbox records instead.
 - No token persistence, refresh flow, or login screen yet.

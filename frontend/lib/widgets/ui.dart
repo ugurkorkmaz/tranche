@@ -678,3 +678,71 @@ class InlineSpinner extends StatelessWidget {
     );
   }
 }
+
+/// One selectable option for [SelectField].
+class SelectOption<T> {
+  const SelectOption({required this.value, required this.label});
+
+  final T value;
+  final String label;
+}
+
+/// Dynamic single-choice field backed by a live list of options.
+///
+/// The widget rebuilds its inner form field whenever the selected value or
+/// option count changes so the dropdown always reflects freshly loaded API
+/// data without relying on stale form state.
+class SelectField<T> extends StatelessWidget {
+  const SelectField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.enabled = true,
+    this.hint,
+    this.helperText,
+    this.prefixIcon,
+  });
+
+  final String label;
+  final T? value;
+  final List<SelectOption<T>> options;
+  final ValueChanged<T?>? onChanged;
+  final bool enabled;
+  final String? hint;
+  final String? helperText;
+  final Widget? prefixIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValue =
+        value != null && options.any((item) => item.value == value);
+    final signature = <Object?>[
+      label,
+      hasValue ? value : null,
+      options.length,
+      options.isEmpty ? '' : options.map((item) => '${item.value}').join(','),
+    ].join('|');
+    return DropdownButtonFormField<T>(
+      key: ValueKey<String>(signature),
+      isExpanded: true,
+      initialValue: hasValue ? value : null,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: helperText,
+        prefixIcon: prefixIcon,
+        hintText: hint,
+      ),
+      hint: hint == null ? null : Text(hint!, overflow: TextOverflow.ellipsis),
+      items: <DropdownMenuItem<T>>[
+        for (final option in options)
+          DropdownMenuItem<T>(
+            value: option.value,
+            child: Text(option.label, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: enabled ? onChanged : null,
+    );
+  }
+}
