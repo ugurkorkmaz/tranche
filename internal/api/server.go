@@ -12,9 +12,17 @@ import (
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/protobuf/encoding/protojson"
+
+	ledgerv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
+	"github.com/ugurkorkmaz/tranche/internal/collateral"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
 )
 
 // Server runs the gRPC server and gRPC-Gateway HTTP server in one process.
@@ -27,6 +35,7 @@ type Server struct {
 	healthServer *health.Server
 	grpcListener net.Listener
 	httpListener net.Listener
+	gatewayConn  *grpc.ClientConn
 	errorCh      chan error
 	started      bool
 }
@@ -87,6 +96,20 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 		return nil, fmt.Errorf("api: register health route: %w", err)
 	}
 
+	engine, err := policy.NewEngine(policy.DefaultLimits())
+	if err != nil {
+		return nil, fmt.Errorf("api: create policy engine: %w", err)
+	}
+	ledgerHandler := &LedgerHandler{}
+	poolHandler := NewPoolHandler(engine, collateral.NewGate())
+	policyHandler := NewPolicyHandler(engine)
+	runtimeHandler := &RuntimeHandler{}
+
+	ledgerv1.RegisterLedgerServiceServer(grpcServer, ledgerHandler)
+	poolv1.RegisterPoolServiceServer(grpcServer, poolHandler)
+	policyv1.RegisterPolicyServiceServer(grpcServer, policyHandler)
+	runtimev1.RegisterRuntimeServiceServer(grpcServer, runtimeHandler)
+
 	return &Server{
 		cfg:          cfg,
 		db:           db,
@@ -121,8 +144,38 @@ func (s *Server) Start() error {
 		_ = grpcListener.Close()
 		return fmt.Errorf("api: listen http: %w", err)
 	}
+	dialer := func(ctx context.Context, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", grpcListener.Addr().String())
+	}
+	gatewayConn, err := grpc.NewClient(
+		"passthrough:///tranche",
+		grpc.WithContextDialer(dialer),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		_ = grpcListener.Close()
+		_ = httpListener.Close()
+		return fmt.Errorf("api: create gateway client: %w", err)
+	}
+	gatewayCtx := context.Background()
+	gatewayRegistrations := []func(context.Context, *runtime.ServeMux, *grpc.ClientConn) error{
+		ledgerv1.RegisterLedgerServiceHandler,
+		poolv1.RegisterPoolServiceHandler,
+		policyv1.RegisterPolicyServiceHandler,
+		runtimev1.RegisterRuntimeServiceHandler,
+	}
+	for _, register := range gatewayRegistrations {
+		if err := register(gatewayCtx, s.gatewayMux, gatewayConn); err != nil {
+			_ = gatewayConn.Close()
+			_ = grpcListener.Close()
+			_ = httpListener.Close()
+			return fmt.Errorf("api: register gateway service: %w", err)
+		}
+	}
 	s.grpcListener = grpcListener
 	s.httpListener = httpListener
+	s.gatewayConn = gatewayConn
 	s.httpServer = &http.Server{
 		Handler:           s.gatewayMux,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -204,6 +257,11 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.grpcServer.Stop()
 		if firstErr == nil {
 			firstErr = ctx.Err()
+		}
+	}
+	if s.gatewayConn != nil {
+		if err := s.gatewayConn.Close(); err != nil && firstErr == nil {
+			firstErr = err
 		}
 	}
 	s.started = false

@@ -73,9 +73,24 @@ Health endpoints bypass auth. Unknown methods are denied. With
 operators and admins. `TRANCHE_AUTH_MODE=disabled` explicitly bypasses token and
 role checks for local development.
 
-Domain service registration is added in the next API slices; this foundation
-currently serves health and exposes the generated gRPC/Gateway registration
-points through the server.
+## Implemented services
+
+`LedgerService`, `PoolService`, `PolicyService`, and `RuntimeService` are
+registered on both gRPC and the Gateway. Gateway routes call the gRPC server
+through an in-process client connection, so auth, RBAC, demo gating,
+idempotency guard, transaction handling, and error mapping apply equally to
+gRPC and REST requests.
+
+- Ledger: post/replay/conflict transactions, get transaction, list accounts.
+- Pool: create/get pool, create/get quota, lottery draw, allocation plan
+  (including `reason_code`), quota revision, early exit, exit installment
+  settlement, and quota transfer with the real collateral gate.
+- Policy: signing keys (register/list), policies, versions, signed activation,
+  and evaluation.
+- Runtime: virtual clock (read/advance), branches (create/list).
+
+`LiquidityService` and `CollateralService` handlers are added in the next API
+slice, along with proto RPCs for commands that are still internal-only.
 
 ## Layout
 

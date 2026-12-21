@@ -75,6 +75,7 @@ an immutable `policy.policy_snapshots` row, marks the previous active version
 database, repo, or API.
 
 `policy.CanonicalSnapshotPayload` builds the canonical payload for signing.
+`ListSigningKeys` returns registered public signing keys ordered by id.
 
 ## Evaluation traces
 
