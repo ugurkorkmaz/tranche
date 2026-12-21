@@ -3,7 +3,8 @@
 `internal/pool` owns the `pool` schema. M2-1 covers pool headers, quota records,
 installment schedules, and state transition helpers. M2-2 adds allocation
 plans, seeded lottery draws, sequential/split planning, and accelerated policy
-delivery. Revisions, exits, and transfers come in later slices.
+delivery. M2-3 adds immutable quota revisions and early-exit plans. Transfers
+come in the next slice.
 
 ## Pool lifecycle
 
@@ -151,8 +152,59 @@ and clock contexts and available pool cash.
 idempotency scope `pool.transition_quota`. For example,
 `PENDING -> ACTIVE -> ELIGIBLE -> SCHEDULED -> DELIVERED`.
 
+## Quota revisions
+
+`ReviseQuota` changes future quota terms while preserving history:
+
+- `EffectivePeriod` is the first period affected by the revision.
+- `NewTargetAmount`, `NewInstallmentAmount`, and `NewTermMonths` must be
+  positive, and `NewTermMonths >= EffectivePeriod`.
+- Existing schedules before `EffectivePeriod` are never changed.
+- Any schedule at or after `EffectivePeriod` in `DUE`, `PAID`, or `WAIVED`
+  state rejects the revision.
+- Future `PLANNED` schedules are updated in place with the new installment
+  amount. New periods up to `NewTermMonths` are inserted with due dates derived
+  from pool `starts_on`; existing periods past `NewTermMonths` are marked
+  `CANCELLED` (rows are not deleted).
+- An immutable `pool.revisions` row stores old and new target amount,
+  installment amount, term months, `policy_version`, and `reason_code`.
+- `installment_count` is treated as term months; `target_period` remains the
+  delivery period.
+
+If `PolicyKey` and positive `PolicyVersion` are supplied, the revision is
+evaluated through `policy.EvaluatePolicyInCommand` in the same transaction and
+its trace is written with scope `pool.revise_quota`; rejection returns
+`ErrPolicyRejected` and changes nothing. Idempotency uses scope
+`pool.revise_quota`.
+
+## Early exit
+
+`RequestExit` creates an early-exit plan from paid-in principal only:
+
+- `PrincipalBase` must equal the quota's `paid_amount`; future commitments are
+  not included.
+- `WithheldAmount + SettlementAmount == PrincipalBase` with non-negative
+  amounts.
+- `LUMP_SUM` exits must have no trigger and no `max_months`; no installment rows
+  are created.
+- `INSTALLMENTS` exits need `FIXED_DATE`, `LIQUIDITY_TRIGGERED`, or `HYBRID`
+  and `max_months > 0`. The settlement amount is split equally across
+  installments; any remainder goes to the last installment. Fixed/hybrid due
+  dates start at `FirstDueOn` (or today in UTC) and advance monthly with
+  month-end clamping; liquidity-triggered rows keep `due_on` null.
+- Only one open exit (`REQUESTED`, `APPROVED`, or `SETTLING`) is allowed per
+  quota.
+- Default reason code is `EARLY_EXIT`; idempotency scope is `pool.request_exit`.
+
+`SettleExitInstallment` marks one installment `PAID` with `paid_at`, increments
+exit `paid_amount`, moves the exit to `SETTLING`, and when the final installment
+is paid moves the exit to `SETTLED` and the quota to `EARLY_EXIT_SETTLED`.
+Idempotency scope is `pool.settle_exit_installment`. `GetExit` reads an exit
+with its installments. Early exits do not write ledger cash entries in this
+slice.
+
 ## Scope boundary
 
-M2-2 does not write ledger cash entries or outbox events, and does not make
-reserve/bridge/slip/hold funding decisions. Revisions, exits, transfers, and
-the liquidity waterfall are handled by later slices.
+M2-3 does not write ledger cash entries or outbox events, and does not make
+reserve/bridge/slip/hold funding decisions. Transfers and the liquidity
+waterfall are handled by the next slices.
