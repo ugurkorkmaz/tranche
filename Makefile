@@ -32,7 +32,7 @@ build: ## Build the tranche binary
 	go build -o bin/tranche ./cmd/tranche
 
 test: ## Run Go tests with PostgreSQL integration tests
-	TRANCHE_TEST_DATABASE_URL="$${TRANCHE_TEST_DATABASE_URL:-$(TEST_DATABASE_URL)}" go test -race ./...
+	TRANCHE_TEST_DATABASE_URL="$${TRANCHE_TEST_DATABASE_URL:-$(TEST_DATABASE_URL)}" go test -race -count=1 ./...
 
 check: lint vet test ## Run lint, vet, build, and tests
 

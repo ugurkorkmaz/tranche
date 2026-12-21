@@ -23,6 +23,10 @@ The migration creates one `NOLOGIN` capability role per module. Each role:
 - has no `DELETE`, `TRUNCATE`, `REFERENCES`, or `TRIGGER` table privileges
 - can connect to the database, but cannot create schemas or temporary tables
 
+`tranche_ledger` can also update only the response columns of
+`ledger.idempotency_keys` (`response_status`, `response_body`, and
+`completed_at`) and only once per key.
+
 `PUBLIC` has no privileges on the module schemas, tables, functions, or the
 `public` schema. The `public` schema only holds Goose migration history and is
 not available to module roles.
@@ -36,6 +40,10 @@ have triggers that reject `UPDATE` and `DELETE`:
 - `collateral.valuations`
 - `policy.eval_traces`
 - `runtime.audit_logs`
+
+Integrity trigger functions run as the table owner with a fixed `search_path`,
+so deferred checks still work when the coordinator commits under another module
+role.
 
 `ledger.accounts` is seeded with the chart of accounts from RFC-0001 Section 6.
 The ledger also has a deferred constraint trigger that rejects a transaction
@@ -69,32 +77,71 @@ To undo a change, write a new forward migration.
 
 ## App connections
 
-Do not connect the app as the migration user. For each module, create one login
-role and grant it only the matching capability role:
+Do not connect the app as the migration user. Create one coordinator login role.
+It has no direct module privileges; it can switch to each module capability role
+inside a transaction:
 
 ```sql
-CREATE ROLE tranche_pool_login LOGIN PASSWORD 'replace-me';
-GRANT tranche_pool TO tranche_pool_login;
+CREATE ROLE tranche_app LOGIN NOINHERIT PASSWORD 'replace-me';
+GRANT CONNECT ON DATABASE tranche TO tranche_app;
+GRANT tranche_ledger, tranche_pool, tranche_liquidity, tranche_collateral, tranche_policy, tranche_runtime
+  TO tranche_app WITH INHERIT FALSE, SET TRUE;
 ```
 
-Use one login role per module. Do not grant several module roles to the same
-login role.
+The migration revokes database `CONNECT` from `PUBLIC`, so grant it explicitly
+to the login role. Every login that connects to the database needs `CONNECT`.
 
-All module SQL must run inside `database.WithModuleTx`:
+Use `database.WithTx` for every command that touches one or more modules:
 
 ```go
-err := database.WithModuleTx(ctx, pool, database.Pool, func(tx pgx.Tx) error {
-	return tx.QueryRow(ctx, `SELECT count(*) FROM pools`).Scan(&count)
+err := database.WithTx(ctx, pool, func(tx *database.Tx) error {
+	ledgerTx, err := tx.Scoped(database.Ledger)
+	if err != nil {
+		return err
+	}
+	poolTx, err := tx.Scoped(database.Pool)
+	if err != nil {
+		return err
+	}
+
+	if _, err := poolTx.Exec(ctx, `UPDATE quotas SET paid_amount = paid_amount + 100 WHERE id = $1`, quotaID); err != nil {
+		return err
+	}
+	return ledger.CompleteIdempotency(ctx, ledgerTx, scope, key, 200, body)
 })
 ```
 
-`WithModuleTx` starts a transaction, runs `SET LOCAL ROLE`, and sets a
-transaction-local `search_path` to the module schema. Commit or rollback resets
-both settings, so a pooled connection never leaks module context. Never set
-`search_path` at the session level.
+`WithTx` starts the transaction and commits or rolls back. Every scoped handle
+runs `SET LOCAL ROLE` and sets a transaction-local `search_path` before its
+statements. Commit or rollback resets both settings, so a pooled connection never
+leaks module context. Never set `search_path` at the session level. Modules never
+open or commit their own transactions when called by a use case.
+
+`WithModuleTx` is a short wrapper for tools and tests that touch one module.
 
 Cross-schema identifiers are stored as plain UUIDs with no foreign key. Read
 another module's data through its Go interface, not with SQL.
+
+## Idempotency
+
+`ledger.idempotency_keys` is the idempotency store for mutation commands. Use the
+ledger service with the ledger-scoped handle inside the same transaction:
+
+1. Call `ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, requestHash)`.
+   - A fresh key returns `Claimed: true`. Run the command and finish with
+     `ledger.CompleteIdempotency` before commit.
+   - The same key and request hash returns `Replay` with the stored response.
+     Return it without running the command.
+   - A different request hash returns `ledger.ErrIdempotencyConflict`.
+2. If the transaction rolls back, the claim disappears and the client can retry.
+3. Completed rows are immutable. The ledger role may update only
+   `response_status`, `response_body`, and `completed_at`, and only once.
+4. One command posts at most one balanced ledger transaction. Use multiple
+   entries for a compound posting.
+
+`scope` names the command (for example `pool.deliver_quota`). `requestHash` must
+be a canonical hash of the request. `body` must be valid JSON when present, and
+money values in it must use scaled integers.
 
 ## Tests
 

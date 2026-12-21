@@ -2,6 +2,9 @@ package database_test
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/ledger"
 )
 
 const envTestDatabaseURL = "TRANCHE_TEST_DATABASE_URL"
@@ -102,8 +106,8 @@ func TestDatabaseFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}
-	if len(results) != 8 {
-		t.Fatalf("applied %d migrations, want 8", len(results))
+	if len(results) != 10 {
+		t.Fatalf("applied %d migrations, want 10", len(results))
 	}
 
 	results, err = database.Migrate(ctx, pool)
@@ -123,8 +127,14 @@ func TestDatabaseFoundation(t *testing.T) {
 	t.Run("module transaction boundary", func(t *testing.T) {
 		checkModuleTransactions(t, ctx, dsn, dbName)
 	})
+	t.Run("coordinator transactions", func(t *testing.T) {
+		checkCoordinatorTransactions(t, ctx, pool, adminPool, dsn, dbName)
+	})
 	t.Run("ledger invariants", func(t *testing.T) {
 		checkLedgerInvariants(t, ctx, pool)
+	})
+	t.Run("ledger idempotency", func(t *testing.T) {
+		checkLedgerIdempotency(t, ctx, pool)
 	})
 	t.Run("runtime writes", func(t *testing.T) {
 		checkRuntimeWrites(t, ctx, pool)
@@ -288,6 +298,19 @@ func checkRolesAndGrants(t *testing.T, ctx context.Context, pool *pgxpool.Pool) 
 			}
 		}
 
+		if module == database.Ledger {
+			for _, column := range []string{"response_status", "response_body", "completed_at"} {
+				if !hasColumnPrivilege(t, ctx, pool, role, "ledger.idempotency_keys", column, "UPDATE") {
+					t.Errorf("%s lacks UPDATE on ledger.idempotency_keys.%s", role, column)
+				}
+			}
+			for _, column := range []string{"scope", "idempotency_key", "request_hash", "created_at"} {
+				if hasColumnPrivilege(t, ctx, pool, role, "ledger.idempotency_keys", column, "UPDATE") {
+					t.Errorf("%s has UPDATE on immutable column ledger.idempotency_keys.%s", role, column)
+				}
+			}
+		}
+
 		var canConnect, canTemp, canCreate bool
 		err = pool.QueryRow(ctx, `
 			SELECT
@@ -365,7 +388,7 @@ func checkModuleTransactions(t *testing.T, ctx context.Context, dsn, dbName stri
 		t.Fatalf("query connection settings before transaction: %v", err)
 	}
 
-	err = database.WithModuleTx(ctx, singlePool, database.Pool, func(tx pgx.Tx) error {
+	err = database.WithModuleTx(ctx, singlePool, database.Pool, func(tx *database.ModuleTx) error {
 		var user, schema, path string
 		if err := tx.QueryRow(ctx, `
 			SELECT current_user, current_schema(), current_setting('search_path')`).Scan(&user, &schema, &path); err != nil {
@@ -397,13 +420,13 @@ func checkModuleTransactions(t *testing.T, ctx context.Context, dsn, dbName stri
 			beforeUser, beforePath, afterUser, afterPath)
 	}
 
-	err = database.WithModuleTx(ctx, singlePool, database.Pool, func(tx pgx.Tx) error {
+	err = database.WithModuleTx(ctx, singlePool, database.Pool, func(tx *database.ModuleTx) error {
 		_, err := tx.Exec(ctx, `SELECT count(*) FROM ledger.accounts`)
 		return err
 	})
 	requirePgCode(t, err, "42501")
 
-	err = database.WithModuleTx(ctx, singlePool, database.Pool, func(tx pgx.Tx) error {
+	err = database.WithModuleTx(ctx, singlePool, database.Pool, func(tx *database.ModuleTx) error {
 		_, err := tx.Exec(ctx, `SELECT count(*) FROM public.goose_db_version`)
 		return err
 	})
@@ -412,12 +435,473 @@ func checkModuleTransactions(t *testing.T, ctx context.Context, dsn, dbName stri
 	for _, module := range database.Modules {
 		other := database.Modules[(slices.Index(database.Modules, module)+1)%len(database.Modules)]
 		query := fmt.Sprintf("SELECT count(*) FROM %s.%s", other.Schema(), expectedTables[other][0])
-		err := database.WithModuleTx(ctx, singlePool, module, func(tx pgx.Tx) error {
+		err := database.WithModuleTx(ctx, singlePool, module, func(tx *database.ModuleTx) error {
 			_, err := tx.Exec(ctx, query)
 			return err
 		})
 		requirePgCode(t, err, "42501")
 	}
+}
+
+func checkCoordinatorTransactions(t *testing.T, ctx context.Context, pool, adminPool *pgxpool.Pool, dsn, dbName string) {
+	t.Helper()
+
+	coordinatorPool, appRole := openCoordinatorPool(t, ctx, adminPool, dsn, dbName)
+
+	var beforeUser, beforePath string
+	var beforePoolUsage bool
+	if err := coordinatorPool.QueryRow(ctx, `
+		SELECT current_user, current_setting('search_path'), has_schema_privilege('pool', 'USAGE')`).Scan(
+		&beforeUser, &beforePath, &beforePoolUsage,
+	); err != nil {
+		t.Fatalf("query coordinator settings before transaction: %v", err)
+	}
+	if beforeUser != appRole {
+		t.Fatalf("coordinator current_user = %q, want %q", beforeUser, appRole)
+	}
+	if beforePoolUsage {
+		t.Error("coordinator login has direct USAGE on the pool schema before SET ROLE")
+	}
+
+	const (
+		scope        = "test.coordinator"
+		key          = "coordinated-1"
+		requestHash  = "coordinator-request-hash"
+		responseBody = `{"status":"created"}`
+	)
+	var poolID string
+
+	err := database.WithTx(ctx, coordinatorPool, func(tx *database.Tx) error {
+		ledgerTx, err := tx.Scoped(database.Ledger)
+		if err != nil {
+			return err
+		}
+		poolTx, err := tx.Scoped(database.Pool)
+		if err != nil {
+			return err
+		}
+		runtimeTx, err := tx.Scoped(database.Runtime)
+		if err != nil {
+			return err
+		}
+
+		checkScope := func(handle *database.ModuleTx, wantUser, wantSchema string) error {
+			var user, schema string
+			if err := handle.QueryRow(ctx, `SELECT current_user, current_schema()`).Scan(&user, &schema); err != nil {
+				return err
+			}
+			if user != wantUser || schema != wantSchema {
+				return fmt.Errorf("active scope = %s/%s, want %s/%s", user, schema, wantUser, wantSchema)
+			}
+			return nil
+		}
+
+		if err := checkScope(ledgerTx, database.Ledger.Role(), database.Ledger.Schema()); err != nil {
+			return err
+		}
+
+		claim, err := ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, []byte(requestHash))
+		if err != nil {
+			return err
+		}
+		if !claim.Claimed || claim.Replay != nil {
+			return fmt.Errorf("first claim = %+v, want fresh claim", claim)
+		}
+
+		var cashID, revenueID, transactionID string
+		if err := ledgerTx.QueryRow(ctx, `
+			SELECT id::text FROM accounts WHERE code = 'pool_cash'`).Scan(&cashID); err != nil {
+			return err
+		}
+		if err := ledgerTx.QueryRow(ctx, `
+			SELECT id::text FROM accounts WHERE code = 'org_fee_revenue'`).Scan(&revenueID); err != nil {
+			return err
+		}
+		if err := ledgerTx.QueryRow(ctx, `
+			INSERT INTO transactions (
+				idempotency_scope, idempotency_key, description, currency, amount_scale, reason_code
+			)
+			VALUES ($1, $2, 'coordinated test transaction', 'TRY', 2, 'TEST_COORDINATOR')
+			RETURNING id::text`, scope, key).Scan(&transactionID); err != nil {
+			return err
+		}
+		if _, err := ledgerTx.Exec(ctx, `
+			INSERT INTO entries (
+				transaction_id, account_id, entry_no, debit, credit, currency, amount_scale
+			)
+			VALUES
+				($1::uuid, $2::uuid, 1, 2500, 0, 'TRY', 2),
+				($1::uuid, $3::uuid, 2, 0, 2500, 'TRY', 2)`, transactionID, cashID, revenueID); err != nil {
+			return err
+		}
+
+		if err := checkScope(poolTx, database.Pool.Role(), database.Pool.Schema()); err != nil {
+			return err
+		}
+		if err := poolTx.QueryRow(ctx, `
+			INSERT INTO pools (code, name, currency, amount_scale, delivery_strategy, status, policy_version)
+			VALUES ('coord-pool-1', 'Coordinator pool', 'TRY', 2, 'SEQUENTIAL', 'ACTIVE', 'v1')
+			RETURNING id::text`).Scan(&poolID); err != nil {
+			return err
+		}
+
+		if err := checkScope(runtimeTx, database.Runtime.Role(), database.Runtime.Schema()); err != nil {
+			return err
+		}
+		if _, err := runtimeTx.Exec(ctx, `
+			INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, dedupe_key)
+			VALUES ('pool', $1::uuid, 'PoolCreated', 'coord-outbox-1')`, poolID); err != nil {
+			return err
+		}
+
+		if err := checkScope(ledgerTx, database.Ledger.Role(), database.Ledger.Schema()); err != nil {
+			return err
+		}
+		if err := ledger.CompleteIdempotency(ctx, ledgerTx, scope, key, 201, []byte(responseBody)); err != nil {
+			return err
+		}
+
+		if err := checkScope(poolTx, database.Pool.Role(), database.Pool.Schema()); err != nil {
+			return err
+		}
+		var count int
+		if err := poolTx.QueryRow(ctx, `SELECT count(*) FROM pools WHERE code = 'coord-pool-1'`).Scan(&count); err != nil {
+			return err
+		}
+		if count != 1 {
+			return fmt.Errorf("pool count inside transaction = %d, want 1", count)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("run coordinator transaction: %v", err)
+	}
+
+	checkCount := func(query string, args ...any) int {
+		t.Helper()
+		var count int
+		if err := pool.QueryRow(ctx, query, args...).Scan(&count); err != nil {
+			t.Fatalf("query count: %v", err)
+		}
+		return count
+	}
+	if got := checkCount(`
+		SELECT count(*) FROM ledger.idempotency_keys
+		WHERE scope = $1 AND idempotency_key = $2
+		  AND completed_at IS NOT NULL AND response_status = 201`, scope, key); got != 1 {
+		t.Errorf("completed idempotency rows = %d, want 1", got)
+	}
+	if got := checkCount(`
+		SELECT count(*) FROM ledger.transactions
+		WHERE idempotency_scope = $1 AND idempotency_key = $2`, scope, key); got != 1 {
+		t.Errorf("ledger transactions = %d, want 1", got)
+	}
+	if got := checkCount(`
+		SELECT count(*) FROM pool.pools WHERE code = 'coord-pool-1'`); got != 1 {
+		t.Errorf("pool rows = %d, want 1", got)
+	}
+	if got := checkCount(`
+		SELECT count(*) FROM runtime.outbox_events WHERE dedupe_key = 'coord-outbox-1'`); got != 1 {
+		t.Errorf("outbox rows = %d, want 1", got)
+	}
+
+	var replay *ledger.IdempotencyReplay
+	err = database.WithTx(ctx, coordinatorPool, func(tx *database.Tx) error {
+		ledgerTx, err := tx.Scoped(database.Ledger)
+		if err != nil {
+			return err
+		}
+		claim, err := ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, []byte(requestHash))
+		if err != nil {
+			return err
+		}
+		if claim.Claimed {
+			return fmt.Errorf("replay was treated as a fresh claim")
+		}
+		replay = claim.Replay
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("replay coordinator transaction: %v", err)
+	}
+	if replay == nil || replay.Status != 201 {
+		t.Fatalf("replay = %+v, want status 201", replay)
+	}
+	var replayBody map[string]any
+	if err := json.Unmarshal(replay.Body, &replayBody); err != nil {
+		t.Fatalf("decode replay body: %v", err)
+	}
+	if replayBody["status"] != "created" {
+		t.Errorf("replay body status = %v, want created", replayBody["status"])
+	}
+
+	err = database.WithTx(ctx, coordinatorPool, func(tx *database.Tx) error {
+		ledgerTx, err := tx.Scoped(database.Ledger)
+		if err != nil {
+			return err
+		}
+		_, err = ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, []byte("different-request-hash"))
+		return err
+	})
+	if !errors.Is(err, ledger.ErrIdempotencyConflict) {
+		t.Fatalf("conflicting claim error = %v, want ErrIdempotencyConflict", err)
+	}
+
+	rollbackErr := errors.New("rollback coordinator test")
+	err = database.WithTx(ctx, coordinatorPool, func(tx *database.Tx) error {
+		ledgerTx, err := tx.Scoped(database.Ledger)
+		if err != nil {
+			return err
+		}
+		poolTx, err := tx.Scoped(database.Pool)
+		if err != nil {
+			return err
+		}
+		runtimeTx, err := tx.Scoped(database.Runtime)
+		if err != nil {
+			return err
+		}
+
+		claim, err := ledger.ClaimIdempotency(ctx, ledgerTx, "test.coordinator.rollback", "rollback-1", []byte("rollback-hash"))
+		if err != nil {
+			return err
+		}
+		if !claim.Claimed {
+			return fmt.Errorf("rollback claim was not fresh")
+		}
+		var rollbackPoolID string
+		if err := poolTx.QueryRow(ctx, `
+			INSERT INTO pools (code, name, currency, amount_scale, delivery_strategy, status, policy_version)
+			VALUES ('coord-rollback-pool', 'Rollback pool', 'TRY', 2, 'SEQUENTIAL', 'ACTIVE', 'v1')
+			RETURNING id::text`).Scan(&rollbackPoolID); err != nil {
+			return err
+		}
+		if _, err := runtimeTx.Exec(ctx, `
+			INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, dedupe_key)
+			VALUES ('pool', $1::uuid, 'PoolCreated', 'coord-rollback-outbox')`, rollbackPoolID); err != nil {
+			return err
+		}
+		return rollbackErr
+	})
+	if !errors.Is(err, rollbackErr) {
+		t.Fatalf("rollback transaction error = %v, want rollback sentinel", err)
+	}
+	if got := checkCount(`
+		SELECT count(*) FROM ledger.idempotency_keys
+		WHERE scope = 'test.coordinator.rollback' AND idempotency_key = 'rollback-1'`); got != 0 {
+		t.Errorf("rolled-back idempotency rows = %d, want 0", got)
+	}
+	if got := checkCount(`
+		SELECT count(*) FROM pool.pools WHERE code = 'coord-rollback-pool'`); got != 0 {
+		t.Errorf("rolled-back pool rows = %d, want 0", got)
+	}
+	if got := checkCount(`
+		SELECT count(*) FROM runtime.outbox_events WHERE dedupe_key = 'coord-rollback-outbox'`); got != 0 {
+		t.Errorf("rolled-back outbox rows = %d, want 0", got)
+	}
+
+	var afterUser, afterPath string
+	var afterPoolUsage bool
+	if err := coordinatorPool.QueryRow(ctx, `
+		SELECT current_user, current_setting('search_path'), has_schema_privilege('pool', 'USAGE')`).Scan(
+		&afterUser, &afterPath, &afterPoolUsage,
+	); err != nil {
+		t.Fatalf("query coordinator settings after transaction: %v", err)
+	}
+	if afterUser != beforeUser || afterPath != beforePath || afterPoolUsage != beforePoolUsage {
+		t.Errorf("coordinator settings leaked: before %q/%q/%v, after %q/%q/%v",
+			beforeUser, beforePath, beforePoolUsage, afterUser, afterPath, afterPoolUsage)
+	}
+}
+
+func openCoordinatorPool(t *testing.T, ctx context.Context, adminPool *pgxpool.Pool, dsn, dbName string) (*pgxpool.Pool, string) {
+	t.Helper()
+
+	var seed [16]byte
+	if _, err := rand.Read(seed[:]); err != nil {
+		t.Fatalf("generate coordinator credentials: %v", err)
+	}
+	roleName := "tranche_app_test_" + hex.EncodeToString(seed[:8])
+	password := hex.EncodeToString(seed[8:])
+	quotedRole := pgx.Identifier{roleName}.Sanitize()
+	quotedDB := pgx.Identifier{dbName}.Sanitize()
+
+	if _, err := adminPool.Exec(ctx,
+		"CREATE ROLE "+quotedRole+" LOGIN NOINHERIT PASSWORD '"+password+"'"); err != nil {
+		t.Fatalf("create coordinator login role: %v", err)
+	}
+
+	var coordinatorPool *pgxpool.Pool
+	t.Cleanup(func() {
+		if coordinatorPool != nil {
+			coordinatorPool.Close()
+		}
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := adminPool.Exec(cleanupCtx, "REVOKE ALL ON DATABASE "+quotedDB+" FROM "+quotedRole); err != nil {
+			t.Errorf("revoke coordinator database privilege: %v", err)
+		}
+		if _, err := adminPool.Exec(cleanupCtx,
+			"REVOKE tranche_ledger, tranche_pool, tranche_liquidity, tranche_collateral, tranche_policy, tranche_runtime FROM "+quotedRole); err != nil {
+			t.Errorf("revoke coordinator module roles: %v", err)
+		}
+		if _, err := adminPool.Exec(cleanupCtx, "DROP ROLE IF EXISTS "+quotedRole); err != nil {
+			t.Errorf("drop coordinator login role: %v", err)
+		}
+	})
+
+	for _, statement := range []string{
+		"GRANT CONNECT ON DATABASE " + quotedDB + " TO " + quotedRole,
+		"GRANT tranche_ledger, tranche_pool, tranche_liquidity, tranche_collateral, tranche_policy, tranche_runtime TO " + quotedRole + " WITH INHERIT FALSE, SET TRUE",
+	} {
+		if _, err := adminPool.Exec(ctx, statement); err != nil {
+			t.Fatalf("grant coordinator privileges: %v", err)
+		}
+	}
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatalf("parse coordinator pool config: %v", err)
+	}
+	cfg.ConnConfig.Database = dbName
+	cfg.ConnConfig.User = roleName
+	cfg.ConnConfig.Password = password
+	cfg.MaxConns = 1
+	coordinatorPool, err = pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatalf("create coordinator pool: %v", err)
+	}
+	if err := coordinatorPool.Ping(ctx); err != nil {
+		t.Fatalf("ping coordinator pool: %v", err)
+	}
+	return coordinatorPool, roleName
+}
+
+func checkLedgerIdempotency(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+
+	const scope = "test.idempotency"
+	const key = "key-1"
+	hash := []byte("request-hash-1")
+	body := []byte(`{"ok":true}`)
+
+	err := database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+		claim, err := ledger.ClaimIdempotency(ctx, tx, scope, key, hash)
+		if err != nil {
+			return err
+		}
+		if !claim.Claimed || claim.Replay != nil {
+			return fmt.Errorf("claim = %+v, want fresh claim", claim)
+		}
+		return ledger.CompleteIdempotency(ctx, tx, scope, key, 200, body)
+	})
+	if err != nil {
+		t.Fatalf("claim and complete idempotency key: %v", err)
+	}
+
+	var replay *ledger.IdempotencyReplay
+	err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+		claim, err := ledger.ClaimIdempotency(ctx, tx, scope, key, hash)
+		if err != nil {
+			return err
+		}
+		if claim.Claimed {
+			return fmt.Errorf("replay was treated as a fresh claim")
+		}
+		replay = claim.Replay
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("replay idempotency key: %v", err)
+	}
+	if replay == nil || replay.Status != 200 {
+		t.Fatalf("replay = %+v, want status 200", replay)
+	}
+	var replayBody map[string]any
+	if err := json.Unmarshal(replay.Body, &replayBody); err != nil {
+		t.Fatalf("decode replay body: %v", err)
+	}
+	if replayBody["ok"] != true {
+		t.Errorf("replay body ok = %v, want true", replayBody["ok"])
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+		_, err := ledger.ClaimIdempotency(ctx, tx, scope, key, []byte("different-hash"))
+		return err
+	})
+	if !errors.Is(err, ledger.ErrIdempotencyConflict) {
+		t.Fatalf("conflict error = %v, want ErrIdempotencyConflict", err)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+		return ledger.CompleteIdempotency(ctx, tx, scope, key, 200, body)
+	})
+	if !errors.Is(err, ledger.ErrIdempotencyNotClaimed) {
+		t.Fatalf("second complete error = %v, want ErrIdempotencyNotClaimed", err)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE idempotency_keys SET request_hash = $1
+			WHERE scope = $2 AND idempotency_key = $3`, []byte("changed"), scope, key)
+		return err
+	})
+	requirePgCode(t, err, "42501")
+
+	_, err = pool.Exec(ctx, `
+		UPDATE ledger.idempotency_keys SET response_status = 500
+		WHERE scope = $1 AND idempotency_key = $2`, scope, key)
+	requirePgCode(t, err, "55000")
+
+	const rollbackKey = "rollback-key"
+	rollbackErr := errors.New("rollback idempotency claim")
+	err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+		claim, err := ledger.ClaimIdempotency(ctx, tx, scope, rollbackKey, []byte("rollback-hash"))
+		if err != nil {
+			return err
+		}
+		if !claim.Claimed {
+			return fmt.Errorf("rollback claim was not fresh")
+		}
+		return rollbackErr
+	})
+	if !errors.Is(err, rollbackErr) {
+		t.Fatalf("rollback claim error = %v, want rollback sentinel", err)
+	}
+	var count int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM ledger.idempotency_keys
+		WHERE scope = $1 AND idempotency_key = $2`, scope, rollbackKey).Scan(&count); err != nil {
+		t.Fatalf("query rolled-back claim: %v", err)
+	}
+	if count != 0 {
+		t.Errorf("rolled-back idempotency rows = %d, want 0", count)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+		claim, err := ledger.ClaimIdempotency(ctx, tx, scope, rollbackKey, []byte("rollback-hash"))
+		if err != nil {
+			return err
+		}
+		if !claim.Claimed {
+			return fmt.Errorf("retry claim was not fresh")
+		}
+		return ledger.CompleteIdempotency(ctx, tx, scope, rollbackKey, 204, nil)
+	})
+	if err != nil {
+		t.Fatalf("retry rolled-back idempotency key: %v", err)
+	}
+}
+
+func hasColumnPrivilege(t *testing.T, ctx context.Context, pool *pgxpool.Pool, role, table, column, privilege string) bool {
+	t.Helper()
+	var ok bool
+	err := pool.QueryRow(ctx, `
+		SELECT has_column_privilege($1, $2, $3, $4)`, role, table, column, privilege).Scan(&ok)
+	if err != nil {
+		t.Fatalf("query column privilege %s on %s.%s for %s: %v", privilege, table, column, role, err)
+	}
+	return ok
 }
 
 func checkLedgerInvariants(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
@@ -426,7 +910,7 @@ func checkLedgerInvariants(t *testing.T, ctx context.Context, pool *pgxpool.Pool
 	const balancedKey = "test-balanced-transaction"
 	var balancedTxID, balancedEntryID string
 
-	err := database.WithModuleTx(ctx, pool, database.Ledger, func(tx pgx.Tx) error {
+	err := database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO idempotency_keys (scope, idempotency_key, request_hash)
 			VALUES ('test.ledger', $1, $2)`, balancedKey, []byte("balanced-hash")); err != nil {
@@ -473,7 +957,7 @@ func checkLedgerInvariants(t *testing.T, ctx context.Context, pool *pgxpool.Pool
 	}
 
 	const unbalancedKey = "test-unbalanced-transaction"
-	err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx pgx.Tx) error {
+	err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO idempotency_keys (scope, idempotency_key, request_hash)
 			VALUES ('test.ledger', $1, $2)`, unbalancedKey, []byte("unbalanced-hash")); err != nil {
@@ -524,7 +1008,7 @@ func checkLedgerInvariants(t *testing.T, ctx context.Context, pool *pgxpool.Pool
 func checkRuntimeWrites(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
 
-	err := database.WithModuleTx(ctx, pool, database.Runtime, func(tx pgx.Tx) error {
+	err := database.WithModuleTx(ctx, pool, database.Runtime, func(tx *database.ModuleTx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, dedupe_key)
 			VALUES ('quota', $1::uuid, 'QuotaActivated', 'quota-1-activated')`,
