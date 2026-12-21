@@ -29,8 +29,8 @@ func TestLedgerCore(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if len(accounts) != 9 {
-				return fmt.Errorf("accounts len = %d, want 9", len(accounts))
+			if len(accounts) != 10 {
+				return fmt.Errorf("accounts len = %d, want 10", len(accounts))
 			}
 			codes := make([]string, 0, len(accounts))
 			for _, account := range accounts {
@@ -39,7 +39,7 @@ func TestLedgerCore(t *testing.T) {
 			want := []string{
 				"bridge_clearing", "bridge_fee_expense", "bridge_payable",
 				"escrow_collateral", "exit_settlement", "org_fee_receivable",
-				"org_fee_revenue", "pool_cash", "reserve_buffer",
+				"org_fee_revenue", "participant_savings", "pool_cash", "reserve_buffer",
 			}
 			if strings.Join(codes, ",") != strings.Join(want, ",") {
 				return fmt.Errorf("account codes = %v, want %v", codes, want)

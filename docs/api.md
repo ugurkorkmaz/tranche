@@ -122,8 +122,9 @@ handling, and error mapping apply equally to gRPC and REST requests.
   and transaction reversal.
 - Pool: create/get/activate/close pool, create/get quota, quota state
   transitions, schedule listing, lottery draw/run/get, allocation create/get,
-  quota revision, early exit request/get, exit installment settlement, and
-  quota transfer create/get with the real collateral gate.
+  quota revision, quota installment payment recording with ledger posting,
+  early exit request/get, exit installment settlement, and quota transfer
+  create/get with the real collateral gate.
 - Policy: signing keys (register/list), policies, versions, signed activation,
   and evaluation.
 - Runtime: virtual clock (read/advance), branches (create/list), sim run

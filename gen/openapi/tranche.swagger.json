@@ -1776,6 +1776,47 @@
         ]
       }
     },
+    "/v1/quotas/{quota_id}/payments": {
+      "post": {
+        "summary": "Records one full installment payment for a quota schedule.",
+        "description": "The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or\nRESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.\nThe server marks the schedule PAID, adds its amount to the quota\npaid_amount without exceeding the quota target, and moves a DELINQUENT\nquota back to ACTIVE. In the same database transaction it records an\nimmutable payment row and posts a balanced ledger transaction that debits\npool_cash and credits participant_savings with the quota currency and\nscale. The payment reason code is QUOTA_PAYMENT. When paid_at is empty, the\nserver uses the current time. When policy_version is empty, the server\ncopies the quota policy_version. Repeating the same idempotency key and\nrequest returns the stored payment, quota, and schedule. Reusing the key\nwith different inputs returns ALREADY_EXISTS with reason code\nIDEMPOTENCY_CONFLICT. Requires the operator role.",
+        "operationId": "PoolService_RecordQuotaPayment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1RecordQuotaPaymentResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "quota_id",
+            "description": "Identifier of the quota whose installment is paid.",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PoolServiceRecordQuotaPaymentBody"
+            }
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      }
+    },
     "/v1/quotas/{quota_id}/revisions": {
       "post": {
         "summary": "Revises future terms of a quota and preserves the old terms in history.",
@@ -2642,6 +2683,38 @@
         "target_period",
         "delivery_strategy",
         "policy_version"
+      ]
+    },
+    "PoolServiceRecordQuotaPaymentBody": {
+      "type": "object",
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "description": "Client-supplied idempotency key for this mutation. It must be non-empty."
+        },
+        "period_no": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Period number of the installment schedule to settle. It must be positive."
+        },
+        "paid_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional payment time. When unset, the server uses the current time."
+        },
+        "policy_version": {
+          "type": "string",
+          "description": "Optional policy version label for the payment and ledger transaction. When\nempty, the server copies the quota policy_version."
+        },
+        "reference": {
+          "type": "string",
+          "description": "Optional external payment reference, such as a bank receipt number."
+        }
+      },
+      "description": "Request to record one full installment payment for a quota schedule.\n\nperiod_no must identify a PLANNED or DUE schedule row on the quota. The\npayment amount is taken from that schedule. Reusing idempotency_key with the\nsame request returns the stored payment. Reusing it with different inputs\nreturns ALREADY_EXISTS with reason code IDEMPOTENCY_CONFLICT.",
+      "required": [
+        "idempotency_key",
+        "period_no"
       ]
     },
     "PoolServiceRequestExitBody": {
@@ -5551,6 +5624,59 @@
       },
       "description": "One early-exit plan with its settlement state and installments."
     },
+    "v1QuotaPayment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique payment identifier."
+        },
+        "quota_id": {
+          "type": "string",
+          "description": "Identifier of the quota that was paid."
+        },
+        "schedule_id": {
+          "type": "string",
+          "description": "Identifier of the schedule row that was settled."
+        },
+        "period_no": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Period number of the paid installment."
+        },
+        "amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Installment amount that was paid, equal to the schedule amount."
+        },
+        "paid_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Business time when the payment was recorded."
+        },
+        "policy_version": {
+          "type": "string",
+          "description": "Policy version label attached to the payment and ledger transaction."
+        },
+        "reason_code": {
+          "$ref": "#/definitions/v1ReasonCode",
+          "description": "Reason code for the payment. It is QUOTA_PAYMENT."
+        },
+        "reference": {
+          "type": "string",
+          "description": "Optional external payment reference supplied by the caller."
+        },
+        "ledger_transaction_id": {
+          "type": "string",
+          "description": "Identifier of the ledger transaction that recorded the payment."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time when the payment row was stored."
+        }
+      },
+      "description": "One recorded quota installment payment.\n\nA payment is immutable and is linked to the quota schedule it settled and to\nthe ledger transaction that recorded the cash and savings liability."
+    },
     "v1QuotaRevision": {
       "type": "object",
       "properties": {
@@ -5709,10 +5835,11 @@
         "REASON_CODE_OUTBOX_EVENT",
         "REASON_CODE_SEQUENTIAL_DELIVERY",
         "REASON_CODE_SPLIT_DELIVERY",
-        "REASON_CODE_ACCELERATED_DELIVERY"
+        "REASON_CODE_ACCELERATED_DELIVERY",
+        "REASON_CODE_QUOTA_PAYMENT"
       ],
       "default": "REASON_CODE_UNSPECIFIED",
-      "description": "Stable reason codes shared by API decisions, records, and stored events.\n\nA reason code explains why a record or decision exists. The enum name keeps\nthe REASON_CODE_ prefix on the wire. Database columns store the same code\nwithout the prefix. For example, REASON_CODE_EARLY_EXIT is stored as\nEARLY_EXIT.\n\n - REASON_CODE_UNSPECIFIED: Default zero value. It means no reason code was supplied or the stored\ncode is not part of this enum. Commands that require a reason code reject\nthis value.\n - REASON_CODE_REQUEST_VALIDATION_FAILED: Request validation or a command guard failed. The API returns this code\nwith INVALID_ARGUMENT errors.\n - REASON_CODE_IDEMPOTENCY_REPLAY: A mutation reused an idempotency key with the same request and returned\nthe stored result instead of doing new work.\n - REASON_CODE_IDEMPOTENCY_CONFLICT: A mutation reused an idempotency key with a different request body.\n - REASON_CODE_POLICY_APPROVED: A policy expression returned true, so the guarded decision was approved.\n - REASON_CODE_POLICY_REJECTED: A policy expression returned false, or a command was rejected by policy.\n - REASON_CODE_FUNDED_BY_RESERVE: An allocation was funded from internal pool cash or the reserve buffer.\n - REASON_CODE_FUNDED_BY_HYBRID_BRIDGE: An allocation or bridge draw used bridge liquidity together with internal\nliquidity.\n - REASON_CODE_SLIPPED_RESCHEDULED: A delivery allocation was deferred to a later period by a controlled slip.\n - REASON_CODE_ON_HOLD: A delivery allocation was kept on hold because liquidity was not enough.\n - REASON_CODE_LOTTERY_DRAW: A lottery draw selected this quota or allocation.\n - REASON_CODE_EARLY_EXIT: The record belongs to an early-exit request or settlement.\n - REASON_CODE_TRANSFER: The record belongs to a quota transfer to a new participant.\n - REASON_CODE_TRANSFER_FEE: A ledger entry records a quota transfer fee.\n - REASON_CODE_REVISION: The record belongs to an immutable quota revision.\n - REASON_CODE_DEFAULT_ESCALATION: A collateral default action moved the case toward escalation.\n - REASON_CODE_COLLATERAL_DEFAULT: A collateral default was opened for a quota.\n - REASON_CODE_ENFORCEMENT: A collateral default entered the enforcement stage.\n - REASON_CODE_LIQUIDATED: Collateral was liquidated after enforcement.\n - REASON_CODE_SETTLEMENT_PENDING: Settlement is pending and has not completed yet.\n - REASON_CODE_SETTLED: A settlement or default case reached its closed, settled state.\n - REASON_CODE_BRIDGE_REPAYMENT: A bridge repayment or bridge fee payment was recorded.\n - REASON_CODE_ROUNDING_DRIFT: A rounding difference was recorded. Ledger conservation itself uses zero\ntolerance and does not accept this as a waiver.\n - REASON_CODE_RECONCILIATION_DRIFT: A reconciliation check found a debit or credit difference.\n - REASON_CODE_OUTBOX_EVENT: The record belongs to a transactional outbox event.\n - REASON_CODE_SEQUENTIAL_DELIVERY: An allocation plan follows the sequential delivery order.\n - REASON_CODE_SPLIT_DELIVERY: An allocation plan is one slice of a split delivery.\n - REASON_CODE_ACCELERATED_DELIVERY: An allocation plan was approved under accelerated delivery rules."
+      "description": "Stable reason codes shared by API decisions, records, and stored events.\n\nA reason code explains why a record or decision exists. The enum name keeps\nthe REASON_CODE_ prefix on the wire. Database columns store the same code\nwithout the prefix. For example, REASON_CODE_EARLY_EXIT is stored as\nEARLY_EXIT.\n\n - REASON_CODE_UNSPECIFIED: Default zero value. It means no reason code was supplied or the stored\ncode is not part of this enum. Commands that require a reason code reject\nthis value.\n - REASON_CODE_REQUEST_VALIDATION_FAILED: Request validation or a command guard failed. The API returns this code\nwith INVALID_ARGUMENT errors.\n - REASON_CODE_IDEMPOTENCY_REPLAY: A mutation reused an idempotency key with the same request and returned\nthe stored result instead of doing new work.\n - REASON_CODE_IDEMPOTENCY_CONFLICT: A mutation reused an idempotency key with a different request body.\n - REASON_CODE_POLICY_APPROVED: A policy expression returned true, so the guarded decision was approved.\n - REASON_CODE_POLICY_REJECTED: A policy expression returned false, or a command was rejected by policy.\n - REASON_CODE_FUNDED_BY_RESERVE: An allocation was funded from internal pool cash or the reserve buffer.\n - REASON_CODE_FUNDED_BY_HYBRID_BRIDGE: An allocation or bridge draw used bridge liquidity together with internal\nliquidity.\n - REASON_CODE_SLIPPED_RESCHEDULED: A delivery allocation was deferred to a later period by a controlled slip.\n - REASON_CODE_ON_HOLD: A delivery allocation was kept on hold because liquidity was not enough.\n - REASON_CODE_LOTTERY_DRAW: A lottery draw selected this quota or allocation.\n - REASON_CODE_EARLY_EXIT: The record belongs to an early-exit request or settlement.\n - REASON_CODE_TRANSFER: The record belongs to a quota transfer to a new participant.\n - REASON_CODE_TRANSFER_FEE: A ledger entry records a quota transfer fee.\n - REASON_CODE_REVISION: The record belongs to an immutable quota revision.\n - REASON_CODE_DEFAULT_ESCALATION: A collateral default action moved the case toward escalation.\n - REASON_CODE_COLLATERAL_DEFAULT: A collateral default was opened for a quota.\n - REASON_CODE_ENFORCEMENT: A collateral default entered the enforcement stage.\n - REASON_CODE_LIQUIDATED: Collateral was liquidated after enforcement.\n - REASON_CODE_SETTLEMENT_PENDING: Settlement is pending and has not completed yet.\n - REASON_CODE_SETTLED: A settlement or default case reached its closed, settled state.\n - REASON_CODE_BRIDGE_REPAYMENT: A bridge repayment or bridge fee payment was recorded.\n - REASON_CODE_ROUNDING_DRIFT: A rounding difference was recorded. Ledger conservation itself uses zero\ntolerance and does not accept this as a waiver.\n - REASON_CODE_RECONCILIATION_DRIFT: A reconciliation check found a debit or credit difference.\n - REASON_CODE_OUTBOX_EVENT: The record belongs to a transactional outbox event.\n - REASON_CODE_SEQUENTIAL_DELIVERY: An allocation plan follows the sequential delivery order.\n - REASON_CODE_SPLIT_DELIVERY: An allocation plan is one slice of a split delivery.\n - REASON_CODE_ACCELERATED_DELIVERY: An allocation plan was approved under accelerated delivery rules.\n - REASON_CODE_QUOTA_PAYMENT: A quota installment payment was recorded and posted to the ledger."
     },
     "v1RecordDefaultActionResponse": {
       "type": "object",
@@ -5723,6 +5850,24 @@
         }
       },
       "description": "Response with the recorded default action."
+    },
+    "v1RecordQuotaPaymentResponse": {
+      "type": "object",
+      "properties": {
+        "payment": {
+          "$ref": "#/definitions/v1QuotaPayment",
+          "description": "Immutable payment record linked to the schedule and ledger transaction."
+        },
+        "quota": {
+          "$ref": "#/definitions/v1Quota",
+          "description": "Quota after paid_amount and state were updated."
+        },
+        "schedule": {
+          "$ref": "#/definitions/v1Schedule",
+          "description": "Schedule row after it was marked PAID."
+        }
+      },
+      "description": "Response returned after recording or replaying a quota payment."
     },
     "v1RecordSlipResponse": {
       "type": "object",

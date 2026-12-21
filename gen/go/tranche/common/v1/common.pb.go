@@ -110,6 +110,8 @@ const (
 	ReasonCode_REASON_CODE_SPLIT_DELIVERY ReasonCode = 26
 	// An allocation plan was approved under accelerated delivery rules.
 	ReasonCode_REASON_CODE_ACCELERATED_DELIVERY ReasonCode = 27
+	// A quota installment payment was recorded and posted to the ledger.
+	ReasonCode_REASON_CODE_QUOTA_PAYMENT ReasonCode = 28
 )
 
 // Enum value maps for ReasonCode.
@@ -143,6 +145,7 @@ var (
 		25: "REASON_CODE_SEQUENTIAL_DELIVERY",
 		26: "REASON_CODE_SPLIT_DELIVERY",
 		27: "REASON_CODE_ACCELERATED_DELIVERY",
+		28: "REASON_CODE_QUOTA_PAYMENT",
 	}
 	ReasonCode_value = map[string]int32{
 		"REASON_CODE_UNSPECIFIED":               0,
@@ -173,6 +176,7 @@ var (
 		"REASON_CODE_SEQUENTIAL_DELIVERY":       25,
 		"REASON_CODE_SPLIT_DELIVERY":            26,
 		"REASON_CODE_ACCELERATED_DELIVERY":      27,
+		"REASON_CODE_QUOTA_PAYMENT":             28,
 	}
 )
 
@@ -622,7 +626,7 @@ const file_tranche_common_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x02 \x01(\tR\tpageToken\"6\n" +
 	"\fPageResponse\x12&\n" +
-	"\x0fnext_page_token\x18\x01 \x01(\tR\rnextPageToken*\xa5\a\n" +
+	"\x0fnext_page_token\x18\x01 \x01(\tR\rnextPageToken*\xc4\a\n" +
 	"\n" +
 	"ReasonCode\x12\x1b\n" +
 	"\x17REASON_CODE_UNSPECIFIED\x10\x00\x12)\n" +
@@ -653,7 +657,8 @@ const file_tranche_common_v1_common_proto_rawDesc = "" +
 	"\x18REASON_CODE_OUTBOX_EVENT\x10\x18\x12#\n" +
 	"\x1fREASON_CODE_SEQUENTIAL_DELIVERY\x10\x19\x12\x1e\n" +
 	"\x1aREASON_CODE_SPLIT_DELIVERY\x10\x1a\x12$\n" +
-	" REASON_CODE_ACCELERATED_DELIVERY\x10\x1bBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1;commonv1b\x06proto3"
+	" REASON_CODE_ACCELERATED_DELIVERY\x10\x1b\x12\x1d\n" +
+	"\x19REASON_CODE_QUOTA_PAYMENT\x10\x1cBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1;commonv1b\x06proto3"
 
 var (
 	file_tranche_common_v1_common_proto_rawDescOnce sync.Once

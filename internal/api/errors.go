@@ -59,6 +59,7 @@ var notFoundErrors = []error{
 	ledger.ErrAccountNotFound,
 	pool.ErrPoolNotFound,
 	pool.ErrQuotaNotFound,
+	pool.ErrScheduleNotFound,
 	pool.ErrDrawNotFound,
 	pool.ErrAllocationNotFound,
 	pool.ErrExitNotFound,
@@ -95,6 +96,7 @@ var alreadyExistsErrors = []error{
 
 var failedPreconditionErrors = []error{
 	pool.ErrInvalidTransition,
+	pool.ErrInvalidPayment,
 	pool.ErrPoolNotActive,
 	pool.ErrExitInProgress,
 	pool.ErrTransferInProgress,

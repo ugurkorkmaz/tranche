@@ -36,6 +36,7 @@ const (
 	PoolService_ReviseQuota_FullMethodName           = "/tranche.pool.v1.PoolService/ReviseQuota"
 	PoolService_RequestExit_FullMethodName           = "/tranche.pool.v1.PoolService/RequestExit"
 	PoolService_SettleExitInstallment_FullMethodName = "/tranche.pool.v1.PoolService/SettleExitInstallment"
+	PoolService_RecordQuotaPayment_FullMethodName    = "/tranche.pool.v1.PoolService/RecordQuotaPayment"
 	PoolService_TransferQuota_FullMethodName         = "/tranche.pool.v1.PoolService/TransferQuota"
 	PoolService_ActivatePool_FullMethodName          = "/tranche.pool.v1.PoolService/ActivatePool"
 	PoolService_ClosePool_FullMethodName             = "/tranche.pool.v1.PoolService/ClosePool"
@@ -144,6 +145,22 @@ type PoolServiceClient interface {
 	// unpaid installment moves the exit and quota to SETTLED and
 	// EARLY_EXIT_SETTLED.
 	SettleExitInstallment(ctx context.Context, in *SettleExitInstallmentRequest, opts ...grpc.CallOption) (*SettleExitInstallmentResponse, error)
+	// Records one full installment payment for a quota schedule.
+	//
+	// The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or
+	// RESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.
+	// The server marks the schedule PAID, adds its amount to the quota
+	// paid_amount without exceeding the quota target, and moves a DELINQUENT
+	// quota back to ACTIVE. In the same database transaction it records an
+	// immutable payment row and posts a balanced ledger transaction that debits
+	// pool_cash and credits participant_savings with the quota currency and
+	// scale. The payment reason code is QUOTA_PAYMENT. When paid_at is empty, the
+	// server uses the current time. When policy_version is empty, the server
+	// copies the quota policy_version. Repeating the same idempotency key and
+	// request returns the stored payment, quota, and schedule. Reusing the key
+	// with different inputs returns ALREADY_EXISTS with reason code
+	// IDEMPOTENCY_CONFLICT. Requires the operator role.
+	RecordQuotaPayment(ctx context.Context, in *RecordQuotaPaymentRequest, opts ...grpc.CallOption) (*RecordQuotaPaymentResponse, error)
 	// Transfers a quota to a new participant.
 	//
 	// to_participant_id must be a UUID and differ from the current participant.
@@ -293,6 +310,16 @@ func (c *poolServiceClient) SettleExitInstallment(ctx context.Context, in *Settl
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SettleExitInstallmentResponse)
 	err := c.cc.Invoke(ctx, PoolService_SettleExitInstallment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) RecordQuotaPayment(ctx context.Context, in *RecordQuotaPaymentRequest, opts ...grpc.CallOption) (*RecordQuotaPaymentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RecordQuotaPaymentResponse)
+	err := c.cc.Invoke(ctx, PoolService_RecordQuotaPayment_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -486,6 +513,22 @@ type PoolServiceServer interface {
 	// unpaid installment moves the exit and quota to SETTLED and
 	// EARLY_EXIT_SETTLED.
 	SettleExitInstallment(context.Context, *SettleExitInstallmentRequest) (*SettleExitInstallmentResponse, error)
+	// Records one full installment payment for a quota schedule.
+	//
+	// The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or
+	// RESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.
+	// The server marks the schedule PAID, adds its amount to the quota
+	// paid_amount without exceeding the quota target, and moves a DELINQUENT
+	// quota back to ACTIVE. In the same database transaction it records an
+	// immutable payment row and posts a balanced ledger transaction that debits
+	// pool_cash and credits participant_savings with the quota currency and
+	// scale. The payment reason code is QUOTA_PAYMENT. When paid_at is empty, the
+	// server uses the current time. When policy_version is empty, the server
+	// copies the quota policy_version. Repeating the same idempotency key and
+	// request returns the stored payment, quota, and schedule. Reusing the key
+	// with different inputs returns ALREADY_EXISTS with reason code
+	// IDEMPOTENCY_CONFLICT. Requires the operator role.
+	RecordQuotaPayment(context.Context, *RecordQuotaPaymentRequest) (*RecordQuotaPaymentResponse, error)
 	// Transfers a quota to a new participant.
 	//
 	// to_participant_id must be a UUID and differ from the current participant.
@@ -577,6 +620,9 @@ func (UnimplementedPoolServiceServer) RequestExit(context.Context, *RequestExitR
 }
 func (UnimplementedPoolServiceServer) SettleExitInstallment(context.Context, *SettleExitInstallmentRequest) (*SettleExitInstallmentResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SettleExitInstallment not implemented")
+}
+func (UnimplementedPoolServiceServer) RecordQuotaPayment(context.Context, *RecordQuotaPaymentRequest) (*RecordQuotaPaymentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RecordQuotaPayment not implemented")
 }
 func (UnimplementedPoolServiceServer) TransferQuota(context.Context, *TransferQuotaRequest) (*TransferQuotaResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TransferQuota not implemented")
@@ -788,6 +834,24 @@ func _PoolService_SettleExitInstallment_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PoolService_RecordQuotaPayment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RecordQuotaPaymentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).RecordQuotaPayment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_RecordQuotaPayment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).RecordQuotaPayment(ctx, req.(*RecordQuotaPaymentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PoolService_TransferQuota_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(TransferQuotaRequest)
 	if err := dec(in); err != nil {
@@ -992,6 +1056,10 @@ var PoolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SettleExitInstallment",
 			Handler:    _PoolService_SettleExitInstallment_Handler,
+		},
+		{
+			MethodName: "RecordQuotaPayment",
+			Handler:    _PoolService_RecordQuotaPayment_Handler,
 		},
 		{
 			MethodName: "TransferQuota",
