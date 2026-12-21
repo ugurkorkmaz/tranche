@@ -77,6 +77,57 @@ service PoolService {
       body: "*"
     };
   }
+
+  rpc ActivatePool(ActivatePoolRequest) returns (ActivatePoolResponse) {
+    option (google.api.http) = {
+      post: "/v1/pools/{pool_id}/activate"
+      body: "*"
+    };
+  }
+
+  rpc ClosePool(ClosePoolRequest) returns (ClosePoolResponse) {
+    option (google.api.http) = {
+      post: "/v1/pools/{pool_id}/close"
+      body: "*"
+    };
+  }
+
+  rpc TransitionQuotaState(TransitionQuotaStateRequest) returns (TransitionQuotaStateResponse) {
+    option (google.api.http) = {
+      post: "/v1/quotas/{quota_id}/state"
+      body: "*"
+    };
+  }
+
+  rpc ListSchedules(ListSchedulesRequest) returns (ListSchedulesResponse) {
+    option (google.api.http) = {
+      get: "/v1/quotas/{quota_id}/schedules"
+    };
+  }
+
+  rpc GetDraw(GetDrawRequest) returns (GetDrawResponse) {
+    option (google.api.http) = {
+      get: "/v1/draws/{draw_id}"
+    };
+  }
+
+  rpc GetAllocation(GetAllocationRequest) returns (GetAllocationResponse) {
+    option (google.api.http) = {
+      get: "/v1/allocations/{allocation_id}"
+    };
+  }
+
+  rpc GetExit(GetExitRequest) returns (GetExitResponse) {
+    option (google.api.http) = {
+      get: "/v1/exits/{exit_id}"
+    };
+  }
+
+  rpc GetTransfer(GetTransferRequest) returns (GetTransferResponse) {
+    option (google.api.http) = {
+      get: "/v1/transfers/{transfer_id}"
+    };
+  }
 }
 
 enum DeliveryStrategy {
@@ -445,4 +496,82 @@ message TransferQuotaRequest {
 message TransferQuotaResponse {
   QuotaTransfer transfer = 1;
   Quota quota = 2;
+}
+
+message Schedule {
+  string id = 1;
+  string quota_id = 2;
+  int32 period_no = 3;
+  string due_on = 4;
+  tranche.common.v1.Money amount = 5;
+  string status = 6;
+  google.protobuf.Timestamp paid_at = 7;
+}
+
+message ActivatePoolRequest {
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ActivatePoolResponse {
+  Pool pool = 1;
+}
+
+message ClosePoolRequest {
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ClosePoolResponse {
+  Pool pool = 1;
+}
+
+message TransitionQuotaStateRequest {
+  string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  QuotaState target_state = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message TransitionQuotaStateResponse {
+  Quota quota = 1;
+}
+
+message ListSchedulesRequest {
+  string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ListSchedulesResponse {
+  repeated Schedule schedules = 1;
+}
+
+message GetDrawRequest {
+  string draw_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetDrawResponse {
+  LotteryDraw draw = 1;
+}
+
+message GetAllocationRequest {
+  string allocation_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetAllocationResponse {
+  PoolAllocation allocation = 1;
+}
+
+message GetExitRequest {
+  string exit_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetExitResponse {
+  QuotaExit exit = 1;
+}
+
+message GetTransferRequest {
+  string transfer_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetTransferResponse {
+  QuotaTransfer transfer = 1;
 }

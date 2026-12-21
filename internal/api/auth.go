@@ -324,9 +324,10 @@ func bearerTokenFromContext(ctx context.Context) (string, error) {
 }
 
 var methodPermissions = map[string]Role{
-	"/tranche.ledger.v1.LedgerService/PostTransaction": RoleOperator,
-	"/tranche.ledger.v1.LedgerService/GetTransaction":  RoleOperator,
-	"/tranche.ledger.v1.LedgerService/ListAccounts":    RoleOperator,
+	"/tranche.ledger.v1.LedgerService/PostTransaction":    RoleOperator,
+	"/tranche.ledger.v1.LedgerService/GetTransaction":     RoleOperator,
+	"/tranche.ledger.v1.LedgerService/ListAccounts":       RoleOperator,
+	"/tranche.ledger.v1.LedgerService/ReverseTransaction": RoleOperator,
 
 	"/tranche.pool.v1.PoolService/CreatePool":            RoleOperator,
 	"/tranche.pool.v1.PoolService/GetPool":               RoleMember,
@@ -339,18 +340,34 @@ var methodPermissions = map[string]Role{
 	"/tranche.pool.v1.PoolService/SettleExitInstallment": RoleOperator,
 	"/tranche.pool.v1.PoolService/TransferQuota":         RoleMember,
 
+	"/tranche.pool.v1.PoolService/ActivatePool":         RoleOperator,
+	"/tranche.pool.v1.PoolService/ClosePool":            RoleOperator,
+	"/tranche.pool.v1.PoolService/TransitionQuotaState": RoleOperator,
+	"/tranche.pool.v1.PoolService/ListSchedules":        RoleMember,
+	"/tranche.pool.v1.PoolService/GetDraw":              RoleMember,
+	"/tranche.pool.v1.PoolService/GetAllocation":        RoleMember,
+	"/tranche.pool.v1.PoolService/GetExit":              RoleMember,
+	"/tranche.pool.v1.PoolService/GetTransfer":          RoleMember,
+
 	"/tranche.liquidity.v1.LiquidityService/GetLiquidityPosition": RoleMember,
 	"/tranche.liquidity.v1.LiquidityService/ConfigureReserve":     RoleOperator,
 	"/tranche.liquidity.v1.LiquidityService/CreateBridgeFacility": RoleOperator,
 	"/tranche.liquidity.v1.LiquidityService/OpenBridgeTranche":    RoleOperator,
 	"/tranche.liquidity.v1.LiquidityService/RepayBridgeTranche":   RoleOperator,
 	"/tranche.liquidity.v1.LiquidityService/RecordSlip":           RoleOperator,
+	"/tranche.liquidity.v1.LiquidityService/DrawBridgeTranche":    RoleOperator,
+	"/tranche.liquidity.v1.LiquidityService/ClosePeriod":          RoleOperator,
 
 	"/tranche.collateral.v1.CollateralService/CreateCollateral":    RoleOperator,
 	"/tranche.collateral.v1.CollateralService/GetCollateral":       RoleMember,
 	"/tranche.collateral.v1.CollateralService/RecordValuation":     RoleOperator,
 	"/tranche.collateral.v1.CollateralService/OpenDefault":         RoleOperator,
 	"/tranche.collateral.v1.CollateralService/RecordDefaultAction": RoleOperator,
+	"/tranche.collateral.v1.CollateralService/CreateLien":          RoleOperator,
+	"/tranche.collateral.v1.CollateralService/ListLiens":           RoleMember,
+	"/tranche.collateral.v1.CollateralService/ReleaseLien":         RoleOperator,
+	"/tranche.collateral.v1.CollateralService/ReleaseCollateral":   RoleOperator,
+	"/tranche.collateral.v1.CollateralService/GetDefault":          RoleMember,
 
 	"/tranche.policy.v1.PolicyService/RegisterSigningKey":    RoleAdmin,
 	"/tranche.policy.v1.PolicyService/ListSigningKeys":       RoleOperator,
@@ -364,6 +381,12 @@ var methodPermissions = map[string]Role{
 	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/CreateBranch":        RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ListBranches":        RoleMember,
+	"/tranche.runtime.v1.RuntimeService/CreateSimRun":        RoleOperator,
+	"/tranche.runtime.v1.RuntimeService/StartSimRun":         RoleOperator,
+	"/tranche.runtime.v1.RuntimeService/FinishSimRun":        RoleOperator,
+	"/tranche.runtime.v1.RuntimeService/GetSimRun":           RoleMember,
+	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":      RoleOperator,
+	"/tranche.runtime.v1.RuntimeService/ReplayOutboxEvent":   RoleOperator,
 }
 
 var demoMethods = map[string]bool{

@@ -292,3 +292,113 @@ func optionalMoneyAmount(money *commonv1.Money) int64 {
 	}
 	return money.Amount
 }
+
+func (h *PoolHandler) ActivatePool(ctx context.Context, req *poolv1.ActivatePoolRequest) (*poolv1.ActivatePoolResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.ActivatePool(ctx, tx, pool.PoolActionInput{
+		IdempotencyKey: req.IdempotencyKey,
+		PoolID:         req.PoolId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.ActivatePoolResponse{Pool: toProtoPool(item)}, nil
+}
+
+func (h *PoolHandler) ClosePool(ctx context.Context, req *poolv1.ClosePoolRequest) (*poolv1.ClosePoolResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.ClosePool(ctx, tx, pool.PoolActionInput{
+		IdempotencyKey: req.IdempotencyKey,
+		PoolID:         req.PoolId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.ClosePoolResponse{Pool: toProtoPool(item)}, nil
+}
+
+func (h *PoolHandler) TransitionQuotaState(ctx context.Context, req *poolv1.TransitionQuotaStateRequest) (*poolv1.TransitionQuotaStateResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.TransitionQuotaState(ctx, tx, pool.QuotaTransitionInput{
+		IdempotencyKey: req.IdempotencyKey,
+		QuotaID:        req.QuotaId,
+		TargetState:    quotaStateFromProto(req.TargetState),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.TransitionQuotaStateResponse{Quota: toProtoQuota(item)}, nil
+}
+
+func (h *PoolHandler) ListSchedules(ctx context.Context, req *poolv1.ListSchedulesRequest) (*poolv1.ListSchedulesResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := pool.ListSchedules(ctx, tx, req.QuotaId)
+	if err != nil {
+		return nil, err
+	}
+	response := &poolv1.ListSchedulesResponse{Schedules: make([]*poolv1.Schedule, 0, len(items))}
+	for _, item := range items {
+		response.Schedules = append(response.Schedules, toProtoSchedule(item))
+	}
+	return response, nil
+}
+
+func (h *PoolHandler) GetDraw(ctx context.Context, req *poolv1.GetDrawRequest) (*poolv1.GetDrawResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.GetDraw(ctx, tx, req.DrawId)
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.GetDrawResponse{Draw: toProtoDraw(item)}, nil
+}
+
+func (h *PoolHandler) GetAllocation(ctx context.Context, req *poolv1.GetAllocationRequest) (*poolv1.GetAllocationResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.GetAllocation(ctx, tx, req.AllocationId)
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.GetAllocationResponse{Allocation: toProtoAllocation(item)}, nil
+}
+
+func (h *PoolHandler) GetExit(ctx context.Context, req *poolv1.GetExitRequest) (*poolv1.GetExitResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.GetExit(ctx, tx, req.ExitId)
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.GetExitResponse{Exit: toProtoExit(item)}, nil
+}
+
+func (h *PoolHandler) GetTransfer(ctx context.Context, req *poolv1.GetTransferRequest) (*poolv1.GetTransferResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.GetTransfer(ctx, tx, req.TransferId)
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.GetTransferResponse{Transfer: toProtoTransfer(item)}, nil
+}

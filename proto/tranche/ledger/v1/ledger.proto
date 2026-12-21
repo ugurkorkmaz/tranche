@@ -28,6 +28,13 @@ service LedgerService {
       get: "/v1/ledger/accounts"
     };
   }
+
+  rpc ReverseTransaction(ReverseTransactionRequest) returns (ReverseTransactionResponse) {
+    option (google.api.http) = {
+      post: "/v1/ledger/transactions/{transaction_id}/reversals"
+      body: "*"
+    };
+  }
 }
 
 enum AccountType {
@@ -111,4 +118,18 @@ message ListAccountsRequest {
 message ListAccountsResponse {
   repeated Account accounts = 1;
   tranche.common.v1.PageResponse page = 2;
+}
+
+message ReverseTransactionRequest {
+  string transaction_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  string reference = 3;
+  string description = 4;
+  string policy_version = 5;
+  tranche.common.v1.ReasonCode reason_code = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+}
+
+message ReverseTransactionResponse {
+  LedgerTransaction transaction = 1;
 }

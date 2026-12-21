@@ -81,22 +81,25 @@ gRPC and the Gateway. Gateway routes call the gRPC server through an in-process
 client connection, so auth, RBAC, demo gating, idempotency guard, transaction
 handling, and error mapping apply equally to gRPC and REST requests.
 
-- Ledger: post/replay/conflict transactions, get transaction, list accounts.
-- Pool: create/get pool, create/get quota, lottery draw, allocation plan
-  (including `reason_code`), quota revision, early exit, exit installment
-  settlement, and quota transfer with the real collateral gate.
+- Ledger: post/replay/conflict transactions, get transaction, list accounts,
+  and transaction reversal.
+- Pool: create/get/activate/close pool, create/get quota, quota state
+  transitions, schedule listing, lottery draw/run/get, allocation create/get,
+  quota revision, early exit request/get, exit installment settlement, and
+  quota transfer create/get with the real collateral gate.
 - Policy: signing keys (register/list), policies, versions, signed activation,
   and evaluation.
-- Runtime: virtual clock (read/advance), branches (create/list).
+- Runtime: virtual clock (read/advance), branches (create/list), sim run
+  lifecycle (create/start/finish/get), and outbox get/replay.
 - Liquidity: liquidity position, reserve configuration, bridge facilities,
-  tranche open/repay, and slip recording.
-- Collateral: collateral create/get, valuations, default opening, and audited
-  default actions.
+  tranche open/draw/repay, slip recording, and period-close waterfall with
+  conservation report.
+- Collateral: collateral create/get/release, valuations, lien create/list/
+  release, default opening/read, and audited default actions.
 
-Some internal commands are not yet exposed as proto RPCs (pool activate/close,
-quota state transitions, liquidity `ClosePeriod`, collateral release and lien
-management, runtime outbox/worker/sim-run controls). They are planned for a
-follow-up API expansion, alongside the Flutter client.
+Background worker operations (outbox claim/complete/fail, lease administration),
+ledger reconciliation/snapshots, and payment adapters remain internal Go APIs
+and are not exposed as public RPCs.
 
 ## Layout
 

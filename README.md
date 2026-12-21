@@ -22,8 +22,9 @@ transactional outbox, lease-based worker retries/replay, basic sim run
 lifecycle, the gRPC/REST server foundation with health, idempotency guard,
 transaction interceptor, error mapping, JWT auth, RBAC roles, and demo-mode
 gating, and gRPC/Gateway handlers for all six proto services: ledger, pool,
-liquidity, collateral, policy, and runtime. Remaining internal-only command
-RPCs and the Flutter client are next.
+liquidity, collateral, policy, and runtime, with the public API expanded for
+end-to-end pool, waterfall, collateral, sim run, outbox replay, and ledger
+reversal flows. The Flutter client is next.
 
 ## Development
 

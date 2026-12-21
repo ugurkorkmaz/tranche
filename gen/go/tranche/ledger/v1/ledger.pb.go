@@ -795,6 +795,142 @@ func (x *ListAccountsResponse) GetPage() *v1.PageResponse {
 	return nil
 }
 
+type ReverseTransactionRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TransactionId  string                 `protobuf:"bytes,1,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	Reference      string                 `protobuf:"bytes,3,opt,name=reference,proto3" json:"reference,omitempty"`
+	Description    string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	PolicyVersion  string                 `protobuf:"bytes,5,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	ReasonCode     v1.ReasonCode          `protobuf:"varint,6,opt,name=reason_code,json=reasonCode,proto3,enum=tranche.common.v1.ReasonCode" json:"reason_code,omitempty"`
+	OccurredAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ReverseTransactionRequest) Reset() {
+	*x = ReverseTransactionRequest{}
+	mi := &file_tranche_ledger_v1_ledger_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReverseTransactionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReverseTransactionRequest) ProtoMessage() {}
+
+func (x *ReverseTransactionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_ledger_v1_ledger_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReverseTransactionRequest.ProtoReflect.Descriptor instead.
+func (*ReverseTransactionRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_ledger_v1_ledger_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ReverseTransactionRequest) GetTransactionId() string {
+	if x != nil {
+		return x.TransactionId
+	}
+	return ""
+}
+
+func (x *ReverseTransactionRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *ReverseTransactionRequest) GetReference() string {
+	if x != nil {
+		return x.Reference
+	}
+	return ""
+}
+
+func (x *ReverseTransactionRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *ReverseTransactionRequest) GetPolicyVersion() string {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return ""
+}
+
+func (x *ReverseTransactionRequest) GetReasonCode() v1.ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return v1.ReasonCode(0)
+}
+
+func (x *ReverseTransactionRequest) GetOccurredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OccurredAt
+	}
+	return nil
+}
+
+type ReverseTransactionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Transaction   *LedgerTransaction     `protobuf:"bytes,1,opt,name=transaction,proto3" json:"transaction,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReverseTransactionResponse) Reset() {
+	*x = ReverseTransactionResponse{}
+	mi := &file_tranche_ledger_v1_ledger_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReverseTransactionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReverseTransactionResponse) ProtoMessage() {}
+
+func (x *ReverseTransactionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_ledger_v1_ledger_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReverseTransactionResponse.ProtoReflect.Descriptor instead.
+func (*ReverseTransactionResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_ledger_v1_ledger_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ReverseTransactionResponse) GetTransaction() *LedgerTransaction {
+	if x != nil {
+		return x.Transaction
+	}
+	return nil
+}
+
 var File_tranche_ledger_v1_ledger_proto protoreflect.FileDescriptor
 
 const file_tranche_ledger_v1_ledger_proto_rawDesc = "" +
@@ -853,7 +989,19 @@ const file_tranche_ledger_v1_ledger_proto_rawDesc = "" +
 	"\x04page\x18\x01 \x01(\v2\x1e.tranche.common.v1.PageRequestR\x04page\"\x83\x01\n" +
 	"\x14ListAccountsResponse\x126\n" +
 	"\baccounts\x18\x01 \x03(\v2\x1a.tranche.ledger.v1.AccountR\baccounts\x123\n" +
-	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page*\xac\x01\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page\"\xdb\x02\n" +
+	"\x19ReverseTransactionRequest\x12+\n" +
+	"\x0etransaction_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\rtransactionId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12\x1c\n" +
+	"\treference\x18\x03 \x01(\tR\treference\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12%\n" +
+	"\x0epolicy_version\x18\x05 \x01(\tR\rpolicyVersion\x12>\n" +
+	"\vreason_code\x18\x06 \x01(\x0e2\x1d.tranche.common.v1.ReasonCodeR\n" +
+	"reasonCode\x12;\n" +
+	"\voccurred_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"occurredAt\"d\n" +
+	"\x1aReverseTransactionResponse\x12F\n" +
+	"\vtransaction\x18\x01 \x01(\v2$.tranche.ledger.v1.LedgerTransactionR\vtransaction*\xac\x01\n" +
 	"\vAccountType\x12\x1c\n" +
 	"\x18ACCOUNT_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ACCOUNT_TYPE_ASSET\x10\x01\x12\x1a\n" +
@@ -864,11 +1012,12 @@ const file_tranche_ledger_v1_ledger_proto_rawDesc = "" +
 	"\rNormalBalance\x12\x1e\n" +
 	"\x1aNORMAL_BALANCE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14NORMAL_BALANCE_DEBIT\x10\x01\x12\x19\n" +
-	"\x15NORMAL_BALANCE_CREDIT\x10\x022\xb6\x03\n" +
+	"\x15NORMAL_BALANCE_CREDIT\x10\x022\xe9\x04\n" +
 	"\rLedgerService\x12\x8c\x01\n" +
 	"\x0fPostTransaction\x12).tranche.ledger.v1.PostTransactionRequest\x1a*.tranche.ledger.v1.PostTransactionResponse\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/v1/ledger/transactions\x12\x97\x01\n" +
 	"\x0eGetTransaction\x12(.tranche.ledger.v1.GetTransactionRequest\x1a).tranche.ledger.v1.GetTransactionResponse\"0\x82\xd3\xe4\x93\x02*\x12(/v1/ledger/transactions/{transaction_id}\x12|\n" +
-	"\fListAccounts\x12&.tranche.ledger.v1.ListAccountsRequest\x1a'.tranche.ledger.v1.ListAccountsResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/ledger/accountsBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1;ledgerv1b\x06proto3"
+	"\fListAccounts\x12&.tranche.ledger.v1.ListAccountsRequest\x1a'.tranche.ledger.v1.ListAccountsResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/ledger/accounts\x12\xb0\x01\n" +
+	"\x12ReverseTransaction\x12,.tranche.ledger.v1.ReverseTransactionRequest\x1a-.tranche.ledger.v1.ReverseTransactionResponse\"=\x82\xd3\xe4\x93\x027:\x01*\"2/v1/ledger/transactions/{transaction_id}/reversalsBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1;ledgerv1b\x06proto3"
 
 var (
 	file_tranche_ledger_v1_ledger_proto_rawDescOnce sync.Once
@@ -883,54 +1032,61 @@ func file_tranche_ledger_v1_ledger_proto_rawDescGZIP() []byte {
 }
 
 var file_tranche_ledger_v1_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_tranche_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_tranche_ledger_v1_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_tranche_ledger_v1_ledger_proto_goTypes = []any{
-	(AccountType)(0),                // 0: tranche.ledger.v1.AccountType
-	(NormalBalance)(0),              // 1: tranche.ledger.v1.NormalBalance
-	(*Account)(nil),                 // 2: tranche.ledger.v1.Account
-	(*PostingInput)(nil),            // 3: tranche.ledger.v1.PostingInput
-	(*LedgerEntry)(nil),             // 4: tranche.ledger.v1.LedgerEntry
-	(*LedgerTransaction)(nil),       // 5: tranche.ledger.v1.LedgerTransaction
-	(*PostTransactionRequest)(nil),  // 6: tranche.ledger.v1.PostTransactionRequest
-	(*PostTransactionResponse)(nil), // 7: tranche.ledger.v1.PostTransactionResponse
-	(*GetTransactionRequest)(nil),   // 8: tranche.ledger.v1.GetTransactionRequest
-	(*GetTransactionResponse)(nil),  // 9: tranche.ledger.v1.GetTransactionResponse
-	(*ListAccountsRequest)(nil),     // 10: tranche.ledger.v1.ListAccountsRequest
-	(*ListAccountsResponse)(nil),    // 11: tranche.ledger.v1.ListAccountsResponse
-	(*timestamppb.Timestamp)(nil),   // 12: google.protobuf.Timestamp
-	(*v1.CurrencySpec)(nil),         // 13: tranche.common.v1.CurrencySpec
-	(v1.ReasonCode)(0),              // 14: tranche.common.v1.ReasonCode
-	(*v1.PageRequest)(nil),          // 15: tranche.common.v1.PageRequest
-	(*v1.PageResponse)(nil),         // 16: tranche.common.v1.PageResponse
+	(AccountType)(0),                   // 0: tranche.ledger.v1.AccountType
+	(NormalBalance)(0),                 // 1: tranche.ledger.v1.NormalBalance
+	(*Account)(nil),                    // 2: tranche.ledger.v1.Account
+	(*PostingInput)(nil),               // 3: tranche.ledger.v1.PostingInput
+	(*LedgerEntry)(nil),                // 4: tranche.ledger.v1.LedgerEntry
+	(*LedgerTransaction)(nil),          // 5: tranche.ledger.v1.LedgerTransaction
+	(*PostTransactionRequest)(nil),     // 6: tranche.ledger.v1.PostTransactionRequest
+	(*PostTransactionResponse)(nil),    // 7: tranche.ledger.v1.PostTransactionResponse
+	(*GetTransactionRequest)(nil),      // 8: tranche.ledger.v1.GetTransactionRequest
+	(*GetTransactionResponse)(nil),     // 9: tranche.ledger.v1.GetTransactionResponse
+	(*ListAccountsRequest)(nil),        // 10: tranche.ledger.v1.ListAccountsRequest
+	(*ListAccountsResponse)(nil),       // 11: tranche.ledger.v1.ListAccountsResponse
+	(*ReverseTransactionRequest)(nil),  // 12: tranche.ledger.v1.ReverseTransactionRequest
+	(*ReverseTransactionResponse)(nil), // 13: tranche.ledger.v1.ReverseTransactionResponse
+	(*timestamppb.Timestamp)(nil),      // 14: google.protobuf.Timestamp
+	(*v1.CurrencySpec)(nil),            // 15: tranche.common.v1.CurrencySpec
+	(v1.ReasonCode)(0),                 // 16: tranche.common.v1.ReasonCode
+	(*v1.PageRequest)(nil),             // 17: tranche.common.v1.PageRequest
+	(*v1.PageResponse)(nil),            // 18: tranche.common.v1.PageResponse
 }
 var file_tranche_ledger_v1_ledger_proto_depIdxs = []int32{
 	0,  // 0: tranche.ledger.v1.Account.account_type:type_name -> tranche.ledger.v1.AccountType
 	1,  // 1: tranche.ledger.v1.Account.normal_balance:type_name -> tranche.ledger.v1.NormalBalance
-	12, // 2: tranche.ledger.v1.Account.created_at:type_name -> google.protobuf.Timestamp
-	13, // 3: tranche.ledger.v1.LedgerTransaction.currency:type_name -> tranche.common.v1.CurrencySpec
-	14, // 4: tranche.ledger.v1.LedgerTransaction.reason_code:type_name -> tranche.common.v1.ReasonCode
-	12, // 5: tranche.ledger.v1.LedgerTransaction.occurred_at:type_name -> google.protobuf.Timestamp
-	12, // 6: tranche.ledger.v1.LedgerTransaction.created_at:type_name -> google.protobuf.Timestamp
+	14, // 2: tranche.ledger.v1.Account.created_at:type_name -> google.protobuf.Timestamp
+	15, // 3: tranche.ledger.v1.LedgerTransaction.currency:type_name -> tranche.common.v1.CurrencySpec
+	16, // 4: tranche.ledger.v1.LedgerTransaction.reason_code:type_name -> tranche.common.v1.ReasonCode
+	14, // 5: tranche.ledger.v1.LedgerTransaction.occurred_at:type_name -> google.protobuf.Timestamp
+	14, // 6: tranche.ledger.v1.LedgerTransaction.created_at:type_name -> google.protobuf.Timestamp
 	4,  // 7: tranche.ledger.v1.LedgerTransaction.entries:type_name -> tranche.ledger.v1.LedgerEntry
-	13, // 8: tranche.ledger.v1.PostTransactionRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	15, // 8: tranche.ledger.v1.PostTransactionRequest.currency:type_name -> tranche.common.v1.CurrencySpec
 	3,  // 9: tranche.ledger.v1.PostTransactionRequest.postings:type_name -> tranche.ledger.v1.PostingInput
-	14, // 10: tranche.ledger.v1.PostTransactionRequest.reason_code:type_name -> tranche.common.v1.ReasonCode
+	16, // 10: tranche.ledger.v1.PostTransactionRequest.reason_code:type_name -> tranche.common.v1.ReasonCode
 	5,  // 11: tranche.ledger.v1.PostTransactionResponse.transaction:type_name -> tranche.ledger.v1.LedgerTransaction
 	5,  // 12: tranche.ledger.v1.GetTransactionResponse.transaction:type_name -> tranche.ledger.v1.LedgerTransaction
-	15, // 13: tranche.ledger.v1.ListAccountsRequest.page:type_name -> tranche.common.v1.PageRequest
+	17, // 13: tranche.ledger.v1.ListAccountsRequest.page:type_name -> tranche.common.v1.PageRequest
 	2,  // 14: tranche.ledger.v1.ListAccountsResponse.accounts:type_name -> tranche.ledger.v1.Account
-	16, // 15: tranche.ledger.v1.ListAccountsResponse.page:type_name -> tranche.common.v1.PageResponse
-	6,  // 16: tranche.ledger.v1.LedgerService.PostTransaction:input_type -> tranche.ledger.v1.PostTransactionRequest
-	8,  // 17: tranche.ledger.v1.LedgerService.GetTransaction:input_type -> tranche.ledger.v1.GetTransactionRequest
-	10, // 18: tranche.ledger.v1.LedgerService.ListAccounts:input_type -> tranche.ledger.v1.ListAccountsRequest
-	7,  // 19: tranche.ledger.v1.LedgerService.PostTransaction:output_type -> tranche.ledger.v1.PostTransactionResponse
-	9,  // 20: tranche.ledger.v1.LedgerService.GetTransaction:output_type -> tranche.ledger.v1.GetTransactionResponse
-	11, // 21: tranche.ledger.v1.LedgerService.ListAccounts:output_type -> tranche.ledger.v1.ListAccountsResponse
-	19, // [19:22] is the sub-list for method output_type
-	16, // [16:19] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	18, // 15: tranche.ledger.v1.ListAccountsResponse.page:type_name -> tranche.common.v1.PageResponse
+	16, // 16: tranche.ledger.v1.ReverseTransactionRequest.reason_code:type_name -> tranche.common.v1.ReasonCode
+	14, // 17: tranche.ledger.v1.ReverseTransactionRequest.occurred_at:type_name -> google.protobuf.Timestamp
+	5,  // 18: tranche.ledger.v1.ReverseTransactionResponse.transaction:type_name -> tranche.ledger.v1.LedgerTransaction
+	6,  // 19: tranche.ledger.v1.LedgerService.PostTransaction:input_type -> tranche.ledger.v1.PostTransactionRequest
+	8,  // 20: tranche.ledger.v1.LedgerService.GetTransaction:input_type -> tranche.ledger.v1.GetTransactionRequest
+	10, // 21: tranche.ledger.v1.LedgerService.ListAccounts:input_type -> tranche.ledger.v1.ListAccountsRequest
+	12, // 22: tranche.ledger.v1.LedgerService.ReverseTransaction:input_type -> tranche.ledger.v1.ReverseTransactionRequest
+	7,  // 23: tranche.ledger.v1.LedgerService.PostTransaction:output_type -> tranche.ledger.v1.PostTransactionResponse
+	9,  // 24: tranche.ledger.v1.LedgerService.GetTransaction:output_type -> tranche.ledger.v1.GetTransactionResponse
+	11, // 25: tranche.ledger.v1.LedgerService.ListAccounts:output_type -> tranche.ledger.v1.ListAccountsResponse
+	13, // 26: tranche.ledger.v1.LedgerService.ReverseTransaction:output_type -> tranche.ledger.v1.ReverseTransactionResponse
+	23, // [23:27] is the sub-list for method output_type
+	19, // [19:23] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_tranche_ledger_v1_ledger_proto_init() }
@@ -944,7 +1100,7 @@ func file_tranche_ledger_v1_ledger_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tranche_ledger_v1_ledger_proto_rawDesc), len(file_tranche_ledger_v1_ledger_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -157,3 +157,90 @@ func (h *LiquidityHandler) RecordSlip(ctx context.Context, req *liquidityv1.Reco
 	}
 	return &liquidityv1.RecordSlipResponse{SlipEvent: toProtoSlipEvent(event)}, nil
 }
+
+func (h *LiquidityHandler) DrawBridgeTranche(ctx context.Context, req *liquidityv1.DrawBridgeTrancheRequest) (*liquidityv1.DrawBridgeTrancheResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tranche, err := liquidity.DrawBridgeTranche(ctx, tx, liquidity.DrawBridgeTrancheInput{
+		IdempotencyKey: req.IdempotencyKey,
+		TrancheID:      req.TrancheId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &liquidityv1.DrawBridgeTrancheResponse{Tranche: toProtoBridgeTranche(tranche)}, nil
+}
+
+func (h *LiquidityHandler) ClosePeriod(ctx context.Context, req *liquidityv1.ClosePeriodRequest) (*liquidityv1.ClosePeriodResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	currency, scale, err := requireCurrency("currency", req.Currency)
+	if err != nil {
+		return nil, err
+	}
+	result, err := liquidity.ClosePeriod(ctx, tx, liquidity.ClosePeriodInput{
+		IdempotencyKey:   req.IdempotencyKey,
+		PoolID:           req.PoolId,
+		Period:           req.Period,
+		Currency:         currency,
+		Scale:            scale,
+		PolicyVersion:    req.PolicyVersion,
+		OpeningCash:      req.OpeningCash,
+		CashIn:           req.CashIn,
+		ExitsPaid:        req.ExitsPaid,
+		SlipDeltaPeriods: req.SlipDeltaPeriods,
+		MaxSlipCount:     req.MaxSlipCount,
+		FacilityID:       req.FacilityId,
+		MaxBridgeFeeBps:  req.MaxBridgeFeeBps,
+		BridgeDueOn:      req.BridgeDueOn,
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := &liquidityv1.ClosePeriodResponse{
+		PoolId:          result.PoolID,
+		Period:          result.Period,
+		Currency:        protoCurrency(result.Currency, result.Scale),
+		PolicyVersion:   result.PolicyVersion,
+		ReserveUsed:     result.ReserveUsed,
+		ReserveRefilled: result.ReserveRefilled,
+		BridgeDrawn:     result.BridgeDrawn,
+		BridgeRepaid:    result.BridgeRepaid,
+		BridgeFeesPaid:  result.BridgeFeesPaid,
+		Payouts:         result.Payouts,
+		ClosingCash:     result.ClosingCash,
+		Conservation: &liquidityv1.ConservationReport{
+			PoolId: result.Conservation.PoolID, Period: result.Conservation.Period,
+			Currency:    protoCurrency(result.Conservation.Currency, result.Conservation.Scale),
+			OpeningCash: result.Conservation.OpeningCash, CashIn: result.Conservation.CashIn,
+			ReserveUsed: result.Conservation.ReserveUsed, BridgeDrawn: result.Conservation.BridgeDrawn,
+			ExitsPaid: result.Conservation.ExitsPaid, Payouts: result.Conservation.Payouts,
+			BridgeRepaid: result.Conservation.BridgeRepaid, BridgeFeesPaid: result.Conservation.BridgeFeesPaid,
+			ReserveRefilled: result.Conservation.ReserveRefilled, ClosingCash: result.Conservation.ClosingCash,
+			Difference: result.Conservation.Difference, Balanced: result.Conservation.Balanced,
+		},
+	}
+	for _, item := range result.Funded {
+		response.FundedAllocationIds = append(response.FundedAllocationIds, item.ID)
+	}
+	for _, item := range result.Rebalanced {
+		response.RebalancedAllocationIds = append(response.RebalancedAllocationIds, item.ID)
+	}
+	for _, item := range result.Slipped {
+		response.SlippedAllocationIds = append(response.SlippedAllocationIds, item.ID)
+	}
+	for _, item := range result.Held {
+		response.HeldAllocationIds = append(response.HeldAllocationIds, item.ID)
+	}
+	for _, item := range result.SlipEvents {
+		response.SlipEventIds = append(response.SlipEventIds, item.ID)
+	}
+	for _, item := range result.BridgeTranches {
+		response.BridgeTrancheIds = append(response.BridgeTrancheIds, item.ID)
+	}
+	return response, nil
+}

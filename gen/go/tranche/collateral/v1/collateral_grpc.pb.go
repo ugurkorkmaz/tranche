@@ -24,6 +24,11 @@ const (
 	CollateralService_RecordValuation_FullMethodName     = "/tranche.collateral.v1.CollateralService/RecordValuation"
 	CollateralService_OpenDefault_FullMethodName         = "/tranche.collateral.v1.CollateralService/OpenDefault"
 	CollateralService_RecordDefaultAction_FullMethodName = "/tranche.collateral.v1.CollateralService/RecordDefaultAction"
+	CollateralService_CreateLien_FullMethodName          = "/tranche.collateral.v1.CollateralService/CreateLien"
+	CollateralService_ListLiens_FullMethodName           = "/tranche.collateral.v1.CollateralService/ListLiens"
+	CollateralService_ReleaseLien_FullMethodName         = "/tranche.collateral.v1.CollateralService/ReleaseLien"
+	CollateralService_ReleaseCollateral_FullMethodName   = "/tranche.collateral.v1.CollateralService/ReleaseCollateral"
+	CollateralService_GetDefault_FullMethodName          = "/tranche.collateral.v1.CollateralService/GetDefault"
 )
 
 // CollateralServiceClient is the client API for CollateralService service.
@@ -35,6 +40,11 @@ type CollateralServiceClient interface {
 	RecordValuation(ctx context.Context, in *RecordValuationRequest, opts ...grpc.CallOption) (*RecordValuationResponse, error)
 	OpenDefault(ctx context.Context, in *OpenDefaultRequest, opts ...grpc.CallOption) (*OpenDefaultResponse, error)
 	RecordDefaultAction(ctx context.Context, in *RecordDefaultActionRequest, opts ...grpc.CallOption) (*RecordDefaultActionResponse, error)
+	CreateLien(ctx context.Context, in *CreateLienRequest, opts ...grpc.CallOption) (*CreateLienResponse, error)
+	ListLiens(ctx context.Context, in *ListLiensRequest, opts ...grpc.CallOption) (*ListLiensResponse, error)
+	ReleaseLien(ctx context.Context, in *ReleaseLienRequest, opts ...grpc.CallOption) (*ReleaseLienResponse, error)
+	ReleaseCollateral(ctx context.Context, in *ReleaseCollateralRequest, opts ...grpc.CallOption) (*ReleaseCollateralResponse, error)
+	GetDefault(ctx context.Context, in *GetDefaultRequest, opts ...grpc.CallOption) (*GetDefaultResponse, error)
 }
 
 type collateralServiceClient struct {
@@ -95,6 +105,56 @@ func (c *collateralServiceClient) RecordDefaultAction(ctx context.Context, in *R
 	return out, nil
 }
 
+func (c *collateralServiceClient) CreateLien(ctx context.Context, in *CreateLienRequest, opts ...grpc.CallOption) (*CreateLienResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateLienResponse)
+	err := c.cc.Invoke(ctx, CollateralService_CreateLien_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *collateralServiceClient) ListLiens(ctx context.Context, in *ListLiensRequest, opts ...grpc.CallOption) (*ListLiensResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListLiensResponse)
+	err := c.cc.Invoke(ctx, CollateralService_ListLiens_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *collateralServiceClient) ReleaseLien(ctx context.Context, in *ReleaseLienRequest, opts ...grpc.CallOption) (*ReleaseLienResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReleaseLienResponse)
+	err := c.cc.Invoke(ctx, CollateralService_ReleaseLien_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *collateralServiceClient) ReleaseCollateral(ctx context.Context, in *ReleaseCollateralRequest, opts ...grpc.CallOption) (*ReleaseCollateralResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReleaseCollateralResponse)
+	err := c.cc.Invoke(ctx, CollateralService_ReleaseCollateral_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *collateralServiceClient) GetDefault(ctx context.Context, in *GetDefaultRequest, opts ...grpc.CallOption) (*GetDefaultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDefaultResponse)
+	err := c.cc.Invoke(ctx, CollateralService_GetDefault_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CollateralServiceServer is the server API for CollateralService service.
 // All implementations must embed UnimplementedCollateralServiceServer
 // for forward compatibility.
@@ -104,6 +164,11 @@ type CollateralServiceServer interface {
 	RecordValuation(context.Context, *RecordValuationRequest) (*RecordValuationResponse, error)
 	OpenDefault(context.Context, *OpenDefaultRequest) (*OpenDefaultResponse, error)
 	RecordDefaultAction(context.Context, *RecordDefaultActionRequest) (*RecordDefaultActionResponse, error)
+	CreateLien(context.Context, *CreateLienRequest) (*CreateLienResponse, error)
+	ListLiens(context.Context, *ListLiensRequest) (*ListLiensResponse, error)
+	ReleaseLien(context.Context, *ReleaseLienRequest) (*ReleaseLienResponse, error)
+	ReleaseCollateral(context.Context, *ReleaseCollateralRequest) (*ReleaseCollateralResponse, error)
+	GetDefault(context.Context, *GetDefaultRequest) (*GetDefaultResponse, error)
 	mustEmbedUnimplementedCollateralServiceServer()
 }
 
@@ -128,6 +193,21 @@ func (UnimplementedCollateralServiceServer) OpenDefault(context.Context, *OpenDe
 }
 func (UnimplementedCollateralServiceServer) RecordDefaultAction(context.Context, *RecordDefaultActionRequest) (*RecordDefaultActionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordDefaultAction not implemented")
+}
+func (UnimplementedCollateralServiceServer) CreateLien(context.Context, *CreateLienRequest) (*CreateLienResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateLien not implemented")
+}
+func (UnimplementedCollateralServiceServer) ListLiens(context.Context, *ListLiensRequest) (*ListLiensResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListLiens not implemented")
+}
+func (UnimplementedCollateralServiceServer) ReleaseLien(context.Context, *ReleaseLienRequest) (*ReleaseLienResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReleaseLien not implemented")
+}
+func (UnimplementedCollateralServiceServer) ReleaseCollateral(context.Context, *ReleaseCollateralRequest) (*ReleaseCollateralResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReleaseCollateral not implemented")
+}
+func (UnimplementedCollateralServiceServer) GetDefault(context.Context, *GetDefaultRequest) (*GetDefaultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDefault not implemented")
 }
 func (UnimplementedCollateralServiceServer) mustEmbedUnimplementedCollateralServiceServer() {}
 func (UnimplementedCollateralServiceServer) testEmbeddedByValue()                           {}
@@ -240,6 +320,96 @@ func _CollateralService_RecordDefaultAction_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CollateralService_CreateLien_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateLienRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CollateralServiceServer).CreateLien(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CollateralService_CreateLien_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CollateralServiceServer).CreateLien(ctx, req.(*CreateLienRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CollateralService_ListLiens_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListLiensRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CollateralServiceServer).ListLiens(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CollateralService_ListLiens_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CollateralServiceServer).ListLiens(ctx, req.(*ListLiensRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CollateralService_ReleaseLien_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReleaseLienRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CollateralServiceServer).ReleaseLien(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CollateralService_ReleaseLien_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CollateralServiceServer).ReleaseLien(ctx, req.(*ReleaseLienRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CollateralService_ReleaseCollateral_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReleaseCollateralRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CollateralServiceServer).ReleaseCollateral(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CollateralService_ReleaseCollateral_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CollateralServiceServer).ReleaseCollateral(ctx, req.(*ReleaseCollateralRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _CollateralService_GetDefault_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDefaultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CollateralServiceServer).GetDefault(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CollateralService_GetDefault_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CollateralServiceServer).GetDefault(ctx, req.(*GetDefaultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CollateralService_ServiceDesc is the grpc.ServiceDesc for CollateralService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -266,6 +436,26 @@ var CollateralService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordDefaultAction",
 			Handler:    _CollateralService_RecordDefaultAction_Handler,
+		},
+		{
+			MethodName: "CreateLien",
+			Handler:    _CollateralService_CreateLien_Handler,
+		},
+		{
+			MethodName: "ListLiens",
+			Handler:    _CollateralService_ListLiens_Handler,
+		},
+		{
+			MethodName: "ReleaseLien",
+			Handler:    _CollateralService_ReleaseLien_Handler,
+		},
+		{
+			MethodName: "ReleaseCollateral",
+			Handler:    _CollateralService_ReleaseCollateral_Handler,
+		},
+		{
+			MethodName: "GetDefault",
+			Handler:    _CollateralService_GetDefault_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

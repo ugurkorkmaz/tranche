@@ -29,6 +29,14 @@ const (
 	PoolService_RequestExit_FullMethodName           = "/tranche.pool.v1.PoolService/RequestExit"
 	PoolService_SettleExitInstallment_FullMethodName = "/tranche.pool.v1.PoolService/SettleExitInstallment"
 	PoolService_TransferQuota_FullMethodName         = "/tranche.pool.v1.PoolService/TransferQuota"
+	PoolService_ActivatePool_FullMethodName          = "/tranche.pool.v1.PoolService/ActivatePool"
+	PoolService_ClosePool_FullMethodName             = "/tranche.pool.v1.PoolService/ClosePool"
+	PoolService_TransitionQuotaState_FullMethodName  = "/tranche.pool.v1.PoolService/TransitionQuotaState"
+	PoolService_ListSchedules_FullMethodName         = "/tranche.pool.v1.PoolService/ListSchedules"
+	PoolService_GetDraw_FullMethodName               = "/tranche.pool.v1.PoolService/GetDraw"
+	PoolService_GetAllocation_FullMethodName         = "/tranche.pool.v1.PoolService/GetAllocation"
+	PoolService_GetExit_FullMethodName               = "/tranche.pool.v1.PoolService/GetExit"
+	PoolService_GetTransfer_FullMethodName           = "/tranche.pool.v1.PoolService/GetTransfer"
 )
 
 // PoolServiceClient is the client API for PoolService service.
@@ -45,6 +53,14 @@ type PoolServiceClient interface {
 	RequestExit(ctx context.Context, in *RequestExitRequest, opts ...grpc.CallOption) (*RequestExitResponse, error)
 	SettleExitInstallment(ctx context.Context, in *SettleExitInstallmentRequest, opts ...grpc.CallOption) (*SettleExitInstallmentResponse, error)
 	TransferQuota(ctx context.Context, in *TransferQuotaRequest, opts ...grpc.CallOption) (*TransferQuotaResponse, error)
+	ActivatePool(ctx context.Context, in *ActivatePoolRequest, opts ...grpc.CallOption) (*ActivatePoolResponse, error)
+	ClosePool(ctx context.Context, in *ClosePoolRequest, opts ...grpc.CallOption) (*ClosePoolResponse, error)
+	TransitionQuotaState(ctx context.Context, in *TransitionQuotaStateRequest, opts ...grpc.CallOption) (*TransitionQuotaStateResponse, error)
+	ListSchedules(ctx context.Context, in *ListSchedulesRequest, opts ...grpc.CallOption) (*ListSchedulesResponse, error)
+	GetDraw(ctx context.Context, in *GetDrawRequest, opts ...grpc.CallOption) (*GetDrawResponse, error)
+	GetAllocation(ctx context.Context, in *GetAllocationRequest, opts ...grpc.CallOption) (*GetAllocationResponse, error)
+	GetExit(ctx context.Context, in *GetExitRequest, opts ...grpc.CallOption) (*GetExitResponse, error)
+	GetTransfer(ctx context.Context, in *GetTransferRequest, opts ...grpc.CallOption) (*GetTransferResponse, error)
 }
 
 type poolServiceClient struct {
@@ -155,6 +171,86 @@ func (c *poolServiceClient) TransferQuota(ctx context.Context, in *TransferQuota
 	return out, nil
 }
 
+func (c *poolServiceClient) ActivatePool(ctx context.Context, in *ActivatePoolRequest, opts ...grpc.CallOption) (*ActivatePoolResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ActivatePoolResponse)
+	err := c.cc.Invoke(ctx, PoolService_ActivatePool_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) ClosePool(ctx context.Context, in *ClosePoolRequest, opts ...grpc.CallOption) (*ClosePoolResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClosePoolResponse)
+	err := c.cc.Invoke(ctx, PoolService_ClosePool_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) TransitionQuotaState(ctx context.Context, in *TransitionQuotaStateRequest, opts ...grpc.CallOption) (*TransitionQuotaStateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TransitionQuotaStateResponse)
+	err := c.cc.Invoke(ctx, PoolService_TransitionQuotaState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) ListSchedules(ctx context.Context, in *ListSchedulesRequest, opts ...grpc.CallOption) (*ListSchedulesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSchedulesResponse)
+	err := c.cc.Invoke(ctx, PoolService_ListSchedules_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) GetDraw(ctx context.Context, in *GetDrawRequest, opts ...grpc.CallOption) (*GetDrawResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDrawResponse)
+	err := c.cc.Invoke(ctx, PoolService_GetDraw_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) GetAllocation(ctx context.Context, in *GetAllocationRequest, opts ...grpc.CallOption) (*GetAllocationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetAllocationResponse)
+	err := c.cc.Invoke(ctx, PoolService_GetAllocation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) GetExit(ctx context.Context, in *GetExitRequest, opts ...grpc.CallOption) (*GetExitResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetExitResponse)
+	err := c.cc.Invoke(ctx, PoolService_GetExit_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) GetTransfer(ctx context.Context, in *GetTransferRequest, opts ...grpc.CallOption) (*GetTransferResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTransferResponse)
+	err := c.cc.Invoke(ctx, PoolService_GetTransfer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PoolServiceServer is the server API for PoolService service.
 // All implementations must embed UnimplementedPoolServiceServer
 // for forward compatibility.
@@ -169,6 +265,14 @@ type PoolServiceServer interface {
 	RequestExit(context.Context, *RequestExitRequest) (*RequestExitResponse, error)
 	SettleExitInstallment(context.Context, *SettleExitInstallmentRequest) (*SettleExitInstallmentResponse, error)
 	TransferQuota(context.Context, *TransferQuotaRequest) (*TransferQuotaResponse, error)
+	ActivatePool(context.Context, *ActivatePoolRequest) (*ActivatePoolResponse, error)
+	ClosePool(context.Context, *ClosePoolRequest) (*ClosePoolResponse, error)
+	TransitionQuotaState(context.Context, *TransitionQuotaStateRequest) (*TransitionQuotaStateResponse, error)
+	ListSchedules(context.Context, *ListSchedulesRequest) (*ListSchedulesResponse, error)
+	GetDraw(context.Context, *GetDrawRequest) (*GetDrawResponse, error)
+	GetAllocation(context.Context, *GetAllocationRequest) (*GetAllocationResponse, error)
+	GetExit(context.Context, *GetExitRequest) (*GetExitResponse, error)
+	GetTransfer(context.Context, *GetTransferRequest) (*GetTransferResponse, error)
 	mustEmbedUnimplementedPoolServiceServer()
 }
 
@@ -208,6 +312,30 @@ func (UnimplementedPoolServiceServer) SettleExitInstallment(context.Context, *Se
 }
 func (UnimplementedPoolServiceServer) TransferQuota(context.Context, *TransferQuotaRequest) (*TransferQuotaResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TransferQuota not implemented")
+}
+func (UnimplementedPoolServiceServer) ActivatePool(context.Context, *ActivatePoolRequest) (*ActivatePoolResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ActivatePool not implemented")
+}
+func (UnimplementedPoolServiceServer) ClosePool(context.Context, *ClosePoolRequest) (*ClosePoolResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClosePool not implemented")
+}
+func (UnimplementedPoolServiceServer) TransitionQuotaState(context.Context, *TransitionQuotaStateRequest) (*TransitionQuotaStateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TransitionQuotaState not implemented")
+}
+func (UnimplementedPoolServiceServer) ListSchedules(context.Context, *ListSchedulesRequest) (*ListSchedulesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSchedules not implemented")
+}
+func (UnimplementedPoolServiceServer) GetDraw(context.Context, *GetDrawRequest) (*GetDrawResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDraw not implemented")
+}
+func (UnimplementedPoolServiceServer) GetAllocation(context.Context, *GetAllocationRequest) (*GetAllocationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAllocation not implemented")
+}
+func (UnimplementedPoolServiceServer) GetExit(context.Context, *GetExitRequest) (*GetExitResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetExit not implemented")
+}
+func (UnimplementedPoolServiceServer) GetTransfer(context.Context, *GetTransferRequest) (*GetTransferResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetTransfer not implemented")
 }
 func (UnimplementedPoolServiceServer) mustEmbedUnimplementedPoolServiceServer() {}
 func (UnimplementedPoolServiceServer) testEmbeddedByValue()                     {}
@@ -410,6 +538,150 @@ func _PoolService_TransferQuota_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PoolService_ActivatePool_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ActivatePoolRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ActivatePool(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ActivatePool_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ActivatePool(ctx, req.(*ActivatePoolRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_ClosePool_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClosePoolRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ClosePool(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ClosePool_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ClosePool(ctx, req.(*ClosePoolRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_TransitionQuotaState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TransitionQuotaStateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).TransitionQuotaState(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_TransitionQuotaState_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).TransitionQuotaState(ctx, req.(*TransitionQuotaStateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_ListSchedules_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSchedulesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ListSchedules(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ListSchedules_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ListSchedules(ctx, req.(*ListSchedulesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_GetDraw_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDrawRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).GetDraw(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_GetDraw_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).GetDraw(ctx, req.(*GetDrawRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_GetAllocation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAllocationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).GetAllocation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_GetAllocation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).GetAllocation(ctx, req.(*GetAllocationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_GetExit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetExitRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).GetExit(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_GetExit_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).GetExit(ctx, req.(*GetExitRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_GetTransfer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTransferRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).GetTransfer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_GetTransfer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).GetTransfer(ctx, req.(*GetTransferRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PoolService_ServiceDesc is the grpc.ServiceDesc for PoolService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -456,6 +728,38 @@ var PoolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TransferQuota",
 			Handler:    _PoolService_TransferQuota_Handler,
+		},
+		{
+			MethodName: "ActivatePool",
+			Handler:    _PoolService_ActivatePool_Handler,
+		},
+		{
+			MethodName: "ClosePool",
+			Handler:    _PoolService_ClosePool_Handler,
+		},
+		{
+			MethodName: "TransitionQuotaState",
+			Handler:    _PoolService_TransitionQuotaState_Handler,
+		},
+		{
+			MethodName: "ListSchedules",
+			Handler:    _PoolService_ListSchedules_Handler,
+		},
+		{
+			MethodName: "GetDraw",
+			Handler:    _PoolService_GetDraw_Handler,
+		},
+		{
+			MethodName: "GetAllocation",
+			Handler:    _PoolService_GetAllocation_Handler,
+		},
+		{
+			MethodName: "GetExit",
+			Handler:    _PoolService_GetExit_Handler,
+		},
+		{
+			MethodName: "GetTransfer",
+			Handler:    _PoolService_GetTransfer_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

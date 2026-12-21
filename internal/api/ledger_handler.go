@@ -115,3 +115,27 @@ func (h *LedgerHandler) ListAccounts(ctx context.Context, _ *ledgerv1.ListAccoun
 	}
 	return response, nil
 }
+
+func (h *LedgerHandler) ReverseTransaction(ctx context.Context, req *ledgerv1.ReverseTransactionRequest) (*ledgerv1.ReverseTransactionResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ledgerTx, err := tx.Scoped(database.Ledger)
+	if err != nil {
+		return nil, err
+	}
+	result, err := ledger.ReverseTransaction(ctx, ledgerTx, ledger.ReverseTransactionInput{
+		IdempotencyKey: req.IdempotencyKey,
+		TransactionID:  req.TransactionId,
+		Reference:      req.Reference,
+		Description:    req.Description,
+		PolicyVersion:  req.PolicyVersion,
+		ReasonCode:     reasonCodeFromProto(req.ReasonCode),
+		OccurredAt:     timeFromProto(req.OccurredAt),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &ledgerv1.ReverseTransactionResponse{Transaction: toProtoLedgerTransaction(result.Transaction)}, nil
+}

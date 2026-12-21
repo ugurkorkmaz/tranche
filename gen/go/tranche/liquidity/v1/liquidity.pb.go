@@ -1305,6 +1305,578 @@ func (x *RecordSlipResponse) GetSlipEvent() *SlipEvent {
 	return nil
 }
 
+type ConservationReport struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	PoolId          string                 `protobuf:"bytes,1,opt,name=pool_id,json=poolId,proto3" json:"pool_id,omitempty"`
+	Period          int32                  `protobuf:"varint,2,opt,name=period,proto3" json:"period,omitempty"`
+	Currency        *v1.CurrencySpec       `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	OpeningCash     int64                  `protobuf:"varint,4,opt,name=opening_cash,json=openingCash,proto3" json:"opening_cash,omitempty"`
+	CashIn          int64                  `protobuf:"varint,5,opt,name=cash_in,json=cashIn,proto3" json:"cash_in,omitempty"`
+	ReserveUsed     int64                  `protobuf:"varint,6,opt,name=reserve_used,json=reserveUsed,proto3" json:"reserve_used,omitempty"`
+	BridgeDrawn     int64                  `protobuf:"varint,7,opt,name=bridge_drawn,json=bridgeDrawn,proto3" json:"bridge_drawn,omitempty"`
+	ExitsPaid       int64                  `protobuf:"varint,8,opt,name=exits_paid,json=exitsPaid,proto3" json:"exits_paid,omitempty"`
+	Payouts         int64                  `protobuf:"varint,9,opt,name=payouts,proto3" json:"payouts,omitempty"`
+	BridgeRepaid    int64                  `protobuf:"varint,10,opt,name=bridge_repaid,json=bridgeRepaid,proto3" json:"bridge_repaid,omitempty"`
+	BridgeFeesPaid  int64                  `protobuf:"varint,11,opt,name=bridge_fees_paid,json=bridgeFeesPaid,proto3" json:"bridge_fees_paid,omitempty"`
+	ReserveRefilled int64                  `protobuf:"varint,12,opt,name=reserve_refilled,json=reserveRefilled,proto3" json:"reserve_refilled,omitempty"`
+	ClosingCash     int64                  `protobuf:"varint,13,opt,name=closing_cash,json=closingCash,proto3" json:"closing_cash,omitempty"`
+	Difference      int64                  `protobuf:"varint,14,opt,name=difference,proto3" json:"difference,omitempty"`
+	Balanced        bool                   `protobuf:"varint,15,opt,name=balanced,proto3" json:"balanced,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ConservationReport) Reset() {
+	*x = ConservationReport{}
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConservationReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConservationReport) ProtoMessage() {}
+
+func (x *ConservationReport) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConservationReport.ProtoReflect.Descriptor instead.
+func (*ConservationReport) Descriptor() ([]byte, []int) {
+	return file_tranche_liquidity_v1_liquidity_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ConservationReport) GetPoolId() string {
+	if x != nil {
+		return x.PoolId
+	}
+	return ""
+}
+
+func (x *ConservationReport) GetPeriod() int32 {
+	if x != nil {
+		return x.Period
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetCurrency() *v1.CurrencySpec {
+	if x != nil {
+		return x.Currency
+	}
+	return nil
+}
+
+func (x *ConservationReport) GetOpeningCash() int64 {
+	if x != nil {
+		return x.OpeningCash
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetCashIn() int64 {
+	if x != nil {
+		return x.CashIn
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetReserveUsed() int64 {
+	if x != nil {
+		return x.ReserveUsed
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetBridgeDrawn() int64 {
+	if x != nil {
+		return x.BridgeDrawn
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetExitsPaid() int64 {
+	if x != nil {
+		return x.ExitsPaid
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetPayouts() int64 {
+	if x != nil {
+		return x.Payouts
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetBridgeRepaid() int64 {
+	if x != nil {
+		return x.BridgeRepaid
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetBridgeFeesPaid() int64 {
+	if x != nil {
+		return x.BridgeFeesPaid
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetReserveRefilled() int64 {
+	if x != nil {
+		return x.ReserveRefilled
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetClosingCash() int64 {
+	if x != nil {
+		return x.ClosingCash
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetDifference() int64 {
+	if x != nil {
+		return x.Difference
+	}
+	return 0
+}
+
+func (x *ConservationReport) GetBalanced() bool {
+	if x != nil {
+		return x.Balanced
+	}
+	return false
+}
+
+type DrawBridgeTrancheRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	TrancheId      string                 `protobuf:"bytes,1,opt,name=tranche_id,json=trancheId,proto3" json:"tranche_id,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DrawBridgeTrancheRequest) Reset() {
+	*x = DrawBridgeTrancheRequest{}
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DrawBridgeTrancheRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DrawBridgeTrancheRequest) ProtoMessage() {}
+
+func (x *DrawBridgeTrancheRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DrawBridgeTrancheRequest.ProtoReflect.Descriptor instead.
+func (*DrawBridgeTrancheRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_liquidity_v1_liquidity_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *DrawBridgeTrancheRequest) GetTrancheId() string {
+	if x != nil {
+		return x.TrancheId
+	}
+	return ""
+}
+
+func (x *DrawBridgeTrancheRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+type DrawBridgeTrancheResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tranche       *BridgeTranche         `protobuf:"bytes,1,opt,name=tranche,proto3" json:"tranche,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DrawBridgeTrancheResponse) Reset() {
+	*x = DrawBridgeTrancheResponse{}
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DrawBridgeTrancheResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DrawBridgeTrancheResponse) ProtoMessage() {}
+
+func (x *DrawBridgeTrancheResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DrawBridgeTrancheResponse.ProtoReflect.Descriptor instead.
+func (*DrawBridgeTrancheResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_liquidity_v1_liquidity_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *DrawBridgeTrancheResponse) GetTranche() *BridgeTranche {
+	if x != nil {
+		return x.Tranche
+	}
+	return nil
+}
+
+type ClosePeriodRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	PoolId           string                 `protobuf:"bytes,1,opt,name=pool_id,json=poolId,proto3" json:"pool_id,omitempty"`
+	IdempotencyKey   string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	Period           int32                  `protobuf:"varint,3,opt,name=period,proto3" json:"period,omitempty"`
+	Currency         *v1.CurrencySpec       `protobuf:"bytes,4,opt,name=currency,proto3" json:"currency,omitempty"`
+	PolicyVersion    string                 `protobuf:"bytes,5,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	OpeningCash      int64                  `protobuf:"varint,6,opt,name=opening_cash,json=openingCash,proto3" json:"opening_cash,omitempty"`
+	CashIn           int64                  `protobuf:"varint,7,opt,name=cash_in,json=cashIn,proto3" json:"cash_in,omitempty"`
+	ExitsPaid        int64                  `protobuf:"varint,8,opt,name=exits_paid,json=exitsPaid,proto3" json:"exits_paid,omitempty"`
+	SlipDeltaPeriods int32                  `protobuf:"varint,9,opt,name=slip_delta_periods,json=slipDeltaPeriods,proto3" json:"slip_delta_periods,omitempty"`
+	MaxSlipCount     int32                  `protobuf:"varint,10,opt,name=max_slip_count,json=maxSlipCount,proto3" json:"max_slip_count,omitempty"`
+	FacilityId       string                 `protobuf:"bytes,11,opt,name=facility_id,json=facilityId,proto3" json:"facility_id,omitempty"`
+	MaxBridgeFeeBps  int32                  `protobuf:"varint,12,opt,name=max_bridge_fee_bps,json=maxBridgeFeeBps,proto3" json:"max_bridge_fee_bps,omitempty"`
+	BridgeDueOn      string                 `protobuf:"bytes,13,opt,name=bridge_due_on,json=bridgeDueOn,proto3" json:"bridge_due_on,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ClosePeriodRequest) Reset() {
+	*x = ClosePeriodRequest{}
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClosePeriodRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClosePeriodRequest) ProtoMessage() {}
+
+func (x *ClosePeriodRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClosePeriodRequest.ProtoReflect.Descriptor instead.
+func (*ClosePeriodRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_liquidity_v1_liquidity_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ClosePeriodRequest) GetPoolId() string {
+	if x != nil {
+		return x.PoolId
+	}
+	return ""
+}
+
+func (x *ClosePeriodRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *ClosePeriodRequest) GetPeriod() int32 {
+	if x != nil {
+		return x.Period
+	}
+	return 0
+}
+
+func (x *ClosePeriodRequest) GetCurrency() *v1.CurrencySpec {
+	if x != nil {
+		return x.Currency
+	}
+	return nil
+}
+
+func (x *ClosePeriodRequest) GetPolicyVersion() string {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return ""
+}
+
+func (x *ClosePeriodRequest) GetOpeningCash() int64 {
+	if x != nil {
+		return x.OpeningCash
+	}
+	return 0
+}
+
+func (x *ClosePeriodRequest) GetCashIn() int64 {
+	if x != nil {
+		return x.CashIn
+	}
+	return 0
+}
+
+func (x *ClosePeriodRequest) GetExitsPaid() int64 {
+	if x != nil {
+		return x.ExitsPaid
+	}
+	return 0
+}
+
+func (x *ClosePeriodRequest) GetSlipDeltaPeriods() int32 {
+	if x != nil {
+		return x.SlipDeltaPeriods
+	}
+	return 0
+}
+
+func (x *ClosePeriodRequest) GetMaxSlipCount() int32 {
+	if x != nil {
+		return x.MaxSlipCount
+	}
+	return 0
+}
+
+func (x *ClosePeriodRequest) GetFacilityId() string {
+	if x != nil {
+		return x.FacilityId
+	}
+	return ""
+}
+
+func (x *ClosePeriodRequest) GetMaxBridgeFeeBps() int32 {
+	if x != nil {
+		return x.MaxBridgeFeeBps
+	}
+	return 0
+}
+
+func (x *ClosePeriodRequest) GetBridgeDueOn() string {
+	if x != nil {
+		return x.BridgeDueOn
+	}
+	return ""
+}
+
+type ClosePeriodResponse struct {
+	state                   protoimpl.MessageState `protogen:"open.v1"`
+	PoolId                  string                 `protobuf:"bytes,1,opt,name=pool_id,json=poolId,proto3" json:"pool_id,omitempty"`
+	Period                  int32                  `protobuf:"varint,2,opt,name=period,proto3" json:"period,omitempty"`
+	Currency                *v1.CurrencySpec       `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	PolicyVersion           string                 `protobuf:"bytes,4,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	ReserveUsed             int64                  `protobuf:"varint,5,opt,name=reserve_used,json=reserveUsed,proto3" json:"reserve_used,omitempty"`
+	ReserveRefilled         int64                  `protobuf:"varint,6,opt,name=reserve_refilled,json=reserveRefilled,proto3" json:"reserve_refilled,omitempty"`
+	BridgeDrawn             int64                  `protobuf:"varint,7,opt,name=bridge_drawn,json=bridgeDrawn,proto3" json:"bridge_drawn,omitempty"`
+	BridgeRepaid            int64                  `protobuf:"varint,8,opt,name=bridge_repaid,json=bridgeRepaid,proto3" json:"bridge_repaid,omitempty"`
+	BridgeFeesPaid          int64                  `protobuf:"varint,9,opt,name=bridge_fees_paid,json=bridgeFeesPaid,proto3" json:"bridge_fees_paid,omitempty"`
+	Payouts                 int64                  `protobuf:"varint,10,opt,name=payouts,proto3" json:"payouts,omitempty"`
+	ClosingCash             int64                  `protobuf:"varint,11,opt,name=closing_cash,json=closingCash,proto3" json:"closing_cash,omitempty"`
+	FundedAllocationIds     []string               `protobuf:"bytes,12,rep,name=funded_allocation_ids,json=fundedAllocationIds,proto3" json:"funded_allocation_ids,omitempty"`
+	RebalancedAllocationIds []string               `protobuf:"bytes,13,rep,name=rebalanced_allocation_ids,json=rebalancedAllocationIds,proto3" json:"rebalanced_allocation_ids,omitempty"`
+	SlippedAllocationIds    []string               `protobuf:"bytes,14,rep,name=slipped_allocation_ids,json=slippedAllocationIds,proto3" json:"slipped_allocation_ids,omitempty"`
+	HeldAllocationIds       []string               `protobuf:"bytes,15,rep,name=held_allocation_ids,json=heldAllocationIds,proto3" json:"held_allocation_ids,omitempty"`
+	SlipEventIds            []string               `protobuf:"bytes,16,rep,name=slip_event_ids,json=slipEventIds,proto3" json:"slip_event_ids,omitempty"`
+	BridgeTrancheIds        []string               `protobuf:"bytes,17,rep,name=bridge_tranche_ids,json=bridgeTrancheIds,proto3" json:"bridge_tranche_ids,omitempty"`
+	Conservation            *ConservationReport    `protobuf:"bytes,18,opt,name=conservation,proto3" json:"conservation,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *ClosePeriodResponse) Reset() {
+	*x = ClosePeriodResponse{}
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClosePeriodResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClosePeriodResponse) ProtoMessage() {}
+
+func (x *ClosePeriodResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_liquidity_v1_liquidity_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClosePeriodResponse.ProtoReflect.Descriptor instead.
+func (*ClosePeriodResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_liquidity_v1_liquidity_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ClosePeriodResponse) GetPoolId() string {
+	if x != nil {
+		return x.PoolId
+	}
+	return ""
+}
+
+func (x *ClosePeriodResponse) GetPeriod() int32 {
+	if x != nil {
+		return x.Period
+	}
+	return 0
+}
+
+func (x *ClosePeriodResponse) GetCurrency() *v1.CurrencySpec {
+	if x != nil {
+		return x.Currency
+	}
+	return nil
+}
+
+func (x *ClosePeriodResponse) GetPolicyVersion() string {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return ""
+}
+
+func (x *ClosePeriodResponse) GetReserveUsed() int64 {
+	if x != nil {
+		return x.ReserveUsed
+	}
+	return 0
+}
+
+func (x *ClosePeriodResponse) GetReserveRefilled() int64 {
+	if x != nil {
+		return x.ReserveRefilled
+	}
+	return 0
+}
+
+func (x *ClosePeriodResponse) GetBridgeDrawn() int64 {
+	if x != nil {
+		return x.BridgeDrawn
+	}
+	return 0
+}
+
+func (x *ClosePeriodResponse) GetBridgeRepaid() int64 {
+	if x != nil {
+		return x.BridgeRepaid
+	}
+	return 0
+}
+
+func (x *ClosePeriodResponse) GetBridgeFeesPaid() int64 {
+	if x != nil {
+		return x.BridgeFeesPaid
+	}
+	return 0
+}
+
+func (x *ClosePeriodResponse) GetPayouts() int64 {
+	if x != nil {
+		return x.Payouts
+	}
+	return 0
+}
+
+func (x *ClosePeriodResponse) GetClosingCash() int64 {
+	if x != nil {
+		return x.ClosingCash
+	}
+	return 0
+}
+
+func (x *ClosePeriodResponse) GetFundedAllocationIds() []string {
+	if x != nil {
+		return x.FundedAllocationIds
+	}
+	return nil
+}
+
+func (x *ClosePeriodResponse) GetRebalancedAllocationIds() []string {
+	if x != nil {
+		return x.RebalancedAllocationIds
+	}
+	return nil
+}
+
+func (x *ClosePeriodResponse) GetSlippedAllocationIds() []string {
+	if x != nil {
+		return x.SlippedAllocationIds
+	}
+	return nil
+}
+
+func (x *ClosePeriodResponse) GetHeldAllocationIds() []string {
+	if x != nil {
+		return x.HeldAllocationIds
+	}
+	return nil
+}
+
+func (x *ClosePeriodResponse) GetSlipEventIds() []string {
+	if x != nil {
+		return x.SlipEventIds
+	}
+	return nil
+}
+
+func (x *ClosePeriodResponse) GetBridgeTrancheIds() []string {
+	if x != nil {
+		return x.BridgeTrancheIds
+	}
+	return nil
+}
+
+func (x *ClosePeriodResponse) GetConservation() *ConservationReport {
+	if x != nil {
+		return x.Conservation
+	}
+	return nil
+}
+
 var File_tranche_liquidity_v1_liquidity_proto protoreflect.FileDescriptor
 
 const file_tranche_liquidity_v1_liquidity_proto_rawDesc = "" +
@@ -1418,7 +1990,70 @@ const file_tranche_liquidity_v1_liquidity_proto_rawDesc = "" +
 	"\x0epolicy_version\x18\b \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\"T\n" +
 	"\x12RecordSlipResponse\x12>\n" +
 	"\n" +
-	"slip_event\x18\x01 \x01(\v2\x1f.tranche.liquidity.v1.SlipEventR\tslipEvent*\xaa\x01\n" +
+	"slip_event\x18\x01 \x01(\v2\x1f.tranche.liquidity.v1.SlipEventR\tslipEvent\"\x96\x04\n" +
+	"\x12ConservationReport\x12\x17\n" +
+	"\apool_id\x18\x01 \x01(\tR\x06poolId\x12\x16\n" +
+	"\x06period\x18\x02 \x01(\x05R\x06period\x12;\n" +
+	"\bcurrency\x18\x03 \x01(\v2\x1f.tranche.common.v1.CurrencySpecR\bcurrency\x12!\n" +
+	"\fopening_cash\x18\x04 \x01(\x03R\vopeningCash\x12\x17\n" +
+	"\acash_in\x18\x05 \x01(\x03R\x06cashIn\x12!\n" +
+	"\freserve_used\x18\x06 \x01(\x03R\vreserveUsed\x12!\n" +
+	"\fbridge_drawn\x18\a \x01(\x03R\vbridgeDrawn\x12\x1d\n" +
+	"\n" +
+	"exits_paid\x18\b \x01(\x03R\texitsPaid\x12\x18\n" +
+	"\apayouts\x18\t \x01(\x03R\apayouts\x12#\n" +
+	"\rbridge_repaid\x18\n" +
+	" \x01(\x03R\fbridgeRepaid\x12(\n" +
+	"\x10bridge_fees_paid\x18\v \x01(\x03R\x0ebridgeFeesPaid\x12)\n" +
+	"\x10reserve_refilled\x18\f \x01(\x03R\x0freserveRefilled\x12!\n" +
+	"\fclosing_cash\x18\r \x01(\x03R\vclosingCash\x12\x1e\n" +
+	"\n" +
+	"difference\x18\x0e \x01(\x03R\n" +
+	"difference\x12\x1a\n" +
+	"\bbalanced\x18\x0f \x01(\bR\bbalanced\"n\n" +
+	"\x18DrawBridgeTrancheRequest\x12#\n" +
+	"\n" +
+	"tranche_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\ttrancheId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\"Z\n" +
+	"\x19DrawBridgeTrancheResponse\x12=\n" +
+	"\atranche\x18\x01 \x01(\v2#.tranche.liquidity.v1.BridgeTrancheR\atranche\"\x91\x04\n" +
+	"\x12ClosePeriodRequest\x12\x1d\n" +
+	"\apool_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06poolId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12\x1c\n" +
+	"\x06period\x18\x03 \x01(\x05B\x04\xe2A\x01\x02R\x06period\x12A\n" +
+	"\bcurrency\x18\x04 \x01(\v2\x1f.tranche.common.v1.CurrencySpecB\x04\xe2A\x01\x02R\bcurrency\x12+\n" +
+	"\x0epolicy_version\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\x12!\n" +
+	"\fopening_cash\x18\x06 \x01(\x03R\vopeningCash\x12\x17\n" +
+	"\acash_in\x18\a \x01(\x03R\x06cashIn\x12\x1d\n" +
+	"\n" +
+	"exits_paid\x18\b \x01(\x03R\texitsPaid\x12,\n" +
+	"\x12slip_delta_periods\x18\t \x01(\x05R\x10slipDeltaPeriods\x12$\n" +
+	"\x0emax_slip_count\x18\n" +
+	" \x01(\x05R\fmaxSlipCount\x12\x1f\n" +
+	"\vfacility_id\x18\v \x01(\tR\n" +
+	"facilityId\x12+\n" +
+	"\x12max_bridge_fee_bps\x18\f \x01(\x05R\x0fmaxBridgeFeeBps\x12\"\n" +
+	"\rbridge_due_on\x18\r \x01(\tR\vbridgeDueOn\"\x9f\x06\n" +
+	"\x13ClosePeriodResponse\x12\x17\n" +
+	"\apool_id\x18\x01 \x01(\tR\x06poolId\x12\x16\n" +
+	"\x06period\x18\x02 \x01(\x05R\x06period\x12;\n" +
+	"\bcurrency\x18\x03 \x01(\v2\x1f.tranche.common.v1.CurrencySpecR\bcurrency\x12%\n" +
+	"\x0epolicy_version\x18\x04 \x01(\tR\rpolicyVersion\x12!\n" +
+	"\freserve_used\x18\x05 \x01(\x03R\vreserveUsed\x12)\n" +
+	"\x10reserve_refilled\x18\x06 \x01(\x03R\x0freserveRefilled\x12!\n" +
+	"\fbridge_drawn\x18\a \x01(\x03R\vbridgeDrawn\x12#\n" +
+	"\rbridge_repaid\x18\b \x01(\x03R\fbridgeRepaid\x12(\n" +
+	"\x10bridge_fees_paid\x18\t \x01(\x03R\x0ebridgeFeesPaid\x12\x18\n" +
+	"\apayouts\x18\n" +
+	" \x01(\x03R\apayouts\x12!\n" +
+	"\fclosing_cash\x18\v \x01(\x03R\vclosingCash\x122\n" +
+	"\x15funded_allocation_ids\x18\f \x03(\tR\x13fundedAllocationIds\x12:\n" +
+	"\x19rebalanced_allocation_ids\x18\r \x03(\tR\x17rebalancedAllocationIds\x124\n" +
+	"\x16slipped_allocation_ids\x18\x0e \x03(\tR\x14slippedAllocationIds\x12.\n" +
+	"\x13held_allocation_ids\x18\x0f \x03(\tR\x11heldAllocationIds\x12$\n" +
+	"\x0eslip_event_ids\x18\x10 \x03(\tR\fslipEventIds\x12,\n" +
+	"\x12bridge_tranche_ids\x18\x11 \x03(\tR\x10bridgeTrancheIds\x12L\n" +
+	"\fconservation\x18\x12 \x01(\v2(.tranche.liquidity.v1.ConservationReportR\fconservation*\xaa\x01\n" +
 	"\x14BridgeFacilityStatus\x12&\n" +
 	"\"BRIDGE_FACILITY_STATUS_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dBRIDGE_FACILITY_STATUS_ACTIVE\x10\x01\x12$\n" +
@@ -1431,7 +2066,8 @@ const file_tranche_liquidity_v1_liquidity_proto_rawDesc = "" +
 	"%BRIDGE_TRANCHE_STATE_PARTIALLY_REPAID\x10\x03\x12\x1f\n" +
 	"\x1bBRIDGE_TRANCHE_STATE_REPAID\x10\x04\x12(\n" +
 	"$BRIDGE_TRANCHE_STATE_CAPPED_REJECTED\x10\x05\x12*\n" +
-	"&BRIDGE_TRANCHE_STATE_OVERDUE_ESCALATED\x10\x062\xd4\a\n" +
+	"&BRIDGE_TRANCHE_STATE_OVERDUE_ESCALATED\x10\x062\x90\n" +
+	"\n" +
 	"\x10LiquidityService\x12\xa4\x01\n" +
 	"\x14GetLiquidityPosition\x121.tranche.liquidity.v1.GetLiquidityPositionRequest\x1a2.tranche.liquidity.v1.GetLiquidityPositionResponse\"%\x82\xd3\xe4\x93\x02\x1f\x12\x1d/v1/pools/{pool_id}/liquidity\x12\x99\x01\n" +
 	"\x10ConfigureReserve\x12-.tranche.liquidity.v1.ConfigureReserveRequest\x1a..tranche.liquidity.v1.ConfigureReserveResponse\"&\x82\xd3\xe4\x93\x02 :\x01*\"\x1b/v1/pools/{pool_id}/reserve\x12\x9f\x01\n" +
@@ -1439,7 +2075,9 @@ const file_tranche_liquidity_v1_liquidity_proto_rawDesc = "" +
 	"\x11OpenBridgeTranche\x12..tranche.liquidity.v1.OpenBridgeTrancheRequest\x1a/.tranche.liquidity.v1.OpenBridgeTrancheResponse\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/v1/bridge-tranches\x12\xaf\x01\n" +
 	"\x12RepayBridgeTranche\x12/.tranche.liquidity.v1.RepayBridgeTrancheRequest\x1a0.tranche.liquidity.v1.RepayBridgeTrancheResponse\"6\x82\xd3\xe4\x93\x020:\x01*\"+/v1/bridge-tranches/{tranche_id}/repayments\x12\x91\x01\n" +
 	"\n" +
-	"RecordSlip\x12'.tranche.liquidity.v1.RecordSlipRequest\x1a(.tranche.liquidity.v1.RecordSlipResponse\"0\x82\xd3\xe4\x93\x02*:\x01*\"%/v1/allocations/{allocation_id}/slipsBHZFgithub.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1;liquidityv1b\x06proto3"
+	"RecordSlip\x12'.tranche.liquidity.v1.RecordSlipRequest\x1a(.tranche.liquidity.v1.RecordSlipResponse\"0\x82\xd3\xe4\x93\x02*:\x01*\"%/v1/allocations/{allocation_id}/slips\x12\xa6\x01\n" +
+	"\x11DrawBridgeTranche\x12..tranche.liquidity.v1.DrawBridgeTrancheRequest\x1a/.tranche.liquidity.v1.DrawBridgeTrancheResponse\"0\x82\xd3\xe4\x93\x02*:\x01*\"%/v1/bridge-tranches/{tranche_id}/draw\x12\x90\x01\n" +
+	"\vClosePeriod\x12(.tranche.liquidity.v1.ClosePeriodRequest\x1a).tranche.liquidity.v1.ClosePeriodResponse\",\x82\xd3\xe4\x93\x02&:\x01*\"!/v1/pools/{pool_id}/period-closesBHZFgithub.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1;liquidityv1b\x06proto3"
 
 var (
 	file_tranche_liquidity_v1_liquidity_proto_rawDescOnce sync.Once
@@ -1454,7 +2092,7 @@ func file_tranche_liquidity_v1_liquidity_proto_rawDescGZIP() []byte {
 }
 
 var file_tranche_liquidity_v1_liquidity_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_tranche_liquidity_v1_liquidity_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_tranche_liquidity_v1_liquidity_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_tranche_liquidity_v1_liquidity_proto_goTypes = []any{
 	(BridgeFacilityStatus)(0),            // 0: tranche.liquidity.v1.BridgeFacilityStatus
 	(BridgeTrancheState)(0),              // 1: tranche.liquidity.v1.BridgeTrancheState
@@ -1474,59 +2112,73 @@ var file_tranche_liquidity_v1_liquidity_proto_goTypes = []any{
 	(*RepayBridgeTrancheResponse)(nil),   // 15: tranche.liquidity.v1.RepayBridgeTrancheResponse
 	(*RecordSlipRequest)(nil),            // 16: tranche.liquidity.v1.RecordSlipRequest
 	(*RecordSlipResponse)(nil),           // 17: tranche.liquidity.v1.RecordSlipResponse
-	(*v1.CurrencySpec)(nil),              // 18: tranche.common.v1.CurrencySpec
-	(*v1.Money)(nil),                     // 19: tranche.common.v1.Money
-	(*timestamppb.Timestamp)(nil),        // 20: google.protobuf.Timestamp
-	(v1.ReasonCode)(0),                   // 21: tranche.common.v1.ReasonCode
+	(*ConservationReport)(nil),           // 18: tranche.liquidity.v1.ConservationReport
+	(*DrawBridgeTrancheRequest)(nil),     // 19: tranche.liquidity.v1.DrawBridgeTrancheRequest
+	(*DrawBridgeTrancheResponse)(nil),    // 20: tranche.liquidity.v1.DrawBridgeTrancheResponse
+	(*ClosePeriodRequest)(nil),           // 21: tranche.liquidity.v1.ClosePeriodRequest
+	(*ClosePeriodResponse)(nil),          // 22: tranche.liquidity.v1.ClosePeriodResponse
+	(*v1.CurrencySpec)(nil),              // 23: tranche.common.v1.CurrencySpec
+	(*v1.Money)(nil),                     // 24: tranche.common.v1.Money
+	(*timestamppb.Timestamp)(nil),        // 25: google.protobuf.Timestamp
+	(v1.ReasonCode)(0),                   // 26: tranche.common.v1.ReasonCode
 }
 var file_tranche_liquidity_v1_liquidity_proto_depIdxs = []int32{
-	18, // 0: tranche.liquidity.v1.Reserve.currency:type_name -> tranche.common.v1.CurrencySpec
-	19, // 1: tranche.liquidity.v1.Reserve.target_amount:type_name -> tranche.common.v1.Money
-	19, // 2: tranche.liquidity.v1.Reserve.available_amount:type_name -> tranche.common.v1.Money
-	20, // 3: tranche.liquidity.v1.Reserve.created_at:type_name -> google.protobuf.Timestamp
-	20, // 4: tranche.liquidity.v1.Reserve.updated_at:type_name -> google.protobuf.Timestamp
-	19, // 5: tranche.liquidity.v1.BridgeFacility.cap_amount:type_name -> tranche.common.v1.Money
+	23, // 0: tranche.liquidity.v1.Reserve.currency:type_name -> tranche.common.v1.CurrencySpec
+	24, // 1: tranche.liquidity.v1.Reserve.target_amount:type_name -> tranche.common.v1.Money
+	24, // 2: tranche.liquidity.v1.Reserve.available_amount:type_name -> tranche.common.v1.Money
+	25, // 3: tranche.liquidity.v1.Reserve.created_at:type_name -> google.protobuf.Timestamp
+	25, // 4: tranche.liquidity.v1.Reserve.updated_at:type_name -> google.protobuf.Timestamp
+	24, // 5: tranche.liquidity.v1.BridgeFacility.cap_amount:type_name -> tranche.common.v1.Money
 	0,  // 6: tranche.liquidity.v1.BridgeFacility.status:type_name -> tranche.liquidity.v1.BridgeFacilityStatus
-	20, // 7: tranche.liquidity.v1.BridgeFacility.created_at:type_name -> google.protobuf.Timestamp
-	20, // 8: tranche.liquidity.v1.BridgeFacility.updated_at:type_name -> google.protobuf.Timestamp
-	19, // 9: tranche.liquidity.v1.BridgeTranche.principal_amount:type_name -> tranche.common.v1.Money
-	19, // 10: tranche.liquidity.v1.BridgeTranche.outstanding_amount:type_name -> tranche.common.v1.Money
+	25, // 7: tranche.liquidity.v1.BridgeFacility.created_at:type_name -> google.protobuf.Timestamp
+	25, // 8: tranche.liquidity.v1.BridgeFacility.updated_at:type_name -> google.protobuf.Timestamp
+	24, // 9: tranche.liquidity.v1.BridgeTranche.principal_amount:type_name -> tranche.common.v1.Money
+	24, // 10: tranche.liquidity.v1.BridgeTranche.outstanding_amount:type_name -> tranche.common.v1.Money
 	1,  // 11: tranche.liquidity.v1.BridgeTranche.state:type_name -> tranche.liquidity.v1.BridgeTrancheState
-	21, // 12: tranche.liquidity.v1.BridgeTranche.reason_code:type_name -> tranche.common.v1.ReasonCode
-	20, // 13: tranche.liquidity.v1.BridgeTranche.created_at:type_name -> google.protobuf.Timestamp
-	20, // 14: tranche.liquidity.v1.BridgeTranche.updated_at:type_name -> google.protobuf.Timestamp
-	19, // 15: tranche.liquidity.v1.SlipEvent.slipped_amount:type_name -> tranche.common.v1.Money
-	21, // 16: tranche.liquidity.v1.SlipEvent.reason_code:type_name -> tranche.common.v1.ReasonCode
-	20, // 17: tranche.liquidity.v1.SlipEvent.created_at:type_name -> google.protobuf.Timestamp
+	26, // 12: tranche.liquidity.v1.BridgeTranche.reason_code:type_name -> tranche.common.v1.ReasonCode
+	25, // 13: tranche.liquidity.v1.BridgeTranche.created_at:type_name -> google.protobuf.Timestamp
+	25, // 14: tranche.liquidity.v1.BridgeTranche.updated_at:type_name -> google.protobuf.Timestamp
+	24, // 15: tranche.liquidity.v1.SlipEvent.slipped_amount:type_name -> tranche.common.v1.Money
+	26, // 16: tranche.liquidity.v1.SlipEvent.reason_code:type_name -> tranche.common.v1.ReasonCode
+	25, // 17: tranche.liquidity.v1.SlipEvent.created_at:type_name -> google.protobuf.Timestamp
 	2,  // 18: tranche.liquidity.v1.GetLiquidityPositionResponse.reserve:type_name -> tranche.liquidity.v1.Reserve
 	4,  // 19: tranche.liquidity.v1.GetLiquidityPositionResponse.bridge_tranches:type_name -> tranche.liquidity.v1.BridgeTranche
-	19, // 20: tranche.liquidity.v1.ConfigureReserveRequest.target_amount:type_name -> tranche.common.v1.Money
+	24, // 20: tranche.liquidity.v1.ConfigureReserveRequest.target_amount:type_name -> tranche.common.v1.Money
 	2,  // 21: tranche.liquidity.v1.ConfigureReserveResponse.reserve:type_name -> tranche.liquidity.v1.Reserve
-	19, // 22: tranche.liquidity.v1.CreateBridgeFacilityRequest.cap_amount:type_name -> tranche.common.v1.Money
+	24, // 22: tranche.liquidity.v1.CreateBridgeFacilityRequest.cap_amount:type_name -> tranche.common.v1.Money
 	3,  // 23: tranche.liquidity.v1.CreateBridgeFacilityResponse.facility:type_name -> tranche.liquidity.v1.BridgeFacility
-	19, // 24: tranche.liquidity.v1.OpenBridgeTrancheRequest.principal_amount:type_name -> tranche.common.v1.Money
+	24, // 24: tranche.liquidity.v1.OpenBridgeTrancheRequest.principal_amount:type_name -> tranche.common.v1.Money
 	4,  // 25: tranche.liquidity.v1.OpenBridgeTrancheResponse.tranche:type_name -> tranche.liquidity.v1.BridgeTranche
-	19, // 26: tranche.liquidity.v1.RepayBridgeTrancheRequest.amount:type_name -> tranche.common.v1.Money
+	24, // 26: tranche.liquidity.v1.RepayBridgeTrancheRequest.amount:type_name -> tranche.common.v1.Money
 	4,  // 27: tranche.liquidity.v1.RepayBridgeTrancheResponse.tranche:type_name -> tranche.liquidity.v1.BridgeTranche
-	19, // 28: tranche.liquidity.v1.RecordSlipRequest.slipped_amount:type_name -> tranche.common.v1.Money
+	24, // 28: tranche.liquidity.v1.RecordSlipRequest.slipped_amount:type_name -> tranche.common.v1.Money
 	5,  // 29: tranche.liquidity.v1.RecordSlipResponse.slip_event:type_name -> tranche.liquidity.v1.SlipEvent
-	6,  // 30: tranche.liquidity.v1.LiquidityService.GetLiquidityPosition:input_type -> tranche.liquidity.v1.GetLiquidityPositionRequest
-	8,  // 31: tranche.liquidity.v1.LiquidityService.ConfigureReserve:input_type -> tranche.liquidity.v1.ConfigureReserveRequest
-	10, // 32: tranche.liquidity.v1.LiquidityService.CreateBridgeFacility:input_type -> tranche.liquidity.v1.CreateBridgeFacilityRequest
-	12, // 33: tranche.liquidity.v1.LiquidityService.OpenBridgeTranche:input_type -> tranche.liquidity.v1.OpenBridgeTrancheRequest
-	14, // 34: tranche.liquidity.v1.LiquidityService.RepayBridgeTranche:input_type -> tranche.liquidity.v1.RepayBridgeTrancheRequest
-	16, // 35: tranche.liquidity.v1.LiquidityService.RecordSlip:input_type -> tranche.liquidity.v1.RecordSlipRequest
-	7,  // 36: tranche.liquidity.v1.LiquidityService.GetLiquidityPosition:output_type -> tranche.liquidity.v1.GetLiquidityPositionResponse
-	9,  // 37: tranche.liquidity.v1.LiquidityService.ConfigureReserve:output_type -> tranche.liquidity.v1.ConfigureReserveResponse
-	11, // 38: tranche.liquidity.v1.LiquidityService.CreateBridgeFacility:output_type -> tranche.liquidity.v1.CreateBridgeFacilityResponse
-	13, // 39: tranche.liquidity.v1.LiquidityService.OpenBridgeTranche:output_type -> tranche.liquidity.v1.OpenBridgeTrancheResponse
-	15, // 40: tranche.liquidity.v1.LiquidityService.RepayBridgeTranche:output_type -> tranche.liquidity.v1.RepayBridgeTrancheResponse
-	17, // 41: tranche.liquidity.v1.LiquidityService.RecordSlip:output_type -> tranche.liquidity.v1.RecordSlipResponse
-	36, // [36:42] is the sub-list for method output_type
-	30, // [30:36] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	23, // 30: tranche.liquidity.v1.ConservationReport.currency:type_name -> tranche.common.v1.CurrencySpec
+	4,  // 31: tranche.liquidity.v1.DrawBridgeTrancheResponse.tranche:type_name -> tranche.liquidity.v1.BridgeTranche
+	23, // 32: tranche.liquidity.v1.ClosePeriodRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	23, // 33: tranche.liquidity.v1.ClosePeriodResponse.currency:type_name -> tranche.common.v1.CurrencySpec
+	18, // 34: tranche.liquidity.v1.ClosePeriodResponse.conservation:type_name -> tranche.liquidity.v1.ConservationReport
+	6,  // 35: tranche.liquidity.v1.LiquidityService.GetLiquidityPosition:input_type -> tranche.liquidity.v1.GetLiquidityPositionRequest
+	8,  // 36: tranche.liquidity.v1.LiquidityService.ConfigureReserve:input_type -> tranche.liquidity.v1.ConfigureReserveRequest
+	10, // 37: tranche.liquidity.v1.LiquidityService.CreateBridgeFacility:input_type -> tranche.liquidity.v1.CreateBridgeFacilityRequest
+	12, // 38: tranche.liquidity.v1.LiquidityService.OpenBridgeTranche:input_type -> tranche.liquidity.v1.OpenBridgeTrancheRequest
+	14, // 39: tranche.liquidity.v1.LiquidityService.RepayBridgeTranche:input_type -> tranche.liquidity.v1.RepayBridgeTrancheRequest
+	16, // 40: tranche.liquidity.v1.LiquidityService.RecordSlip:input_type -> tranche.liquidity.v1.RecordSlipRequest
+	19, // 41: tranche.liquidity.v1.LiquidityService.DrawBridgeTranche:input_type -> tranche.liquidity.v1.DrawBridgeTrancheRequest
+	21, // 42: tranche.liquidity.v1.LiquidityService.ClosePeriod:input_type -> tranche.liquidity.v1.ClosePeriodRequest
+	7,  // 43: tranche.liquidity.v1.LiquidityService.GetLiquidityPosition:output_type -> tranche.liquidity.v1.GetLiquidityPositionResponse
+	9,  // 44: tranche.liquidity.v1.LiquidityService.ConfigureReserve:output_type -> tranche.liquidity.v1.ConfigureReserveResponse
+	11, // 45: tranche.liquidity.v1.LiquidityService.CreateBridgeFacility:output_type -> tranche.liquidity.v1.CreateBridgeFacilityResponse
+	13, // 46: tranche.liquidity.v1.LiquidityService.OpenBridgeTranche:output_type -> tranche.liquidity.v1.OpenBridgeTrancheResponse
+	15, // 47: tranche.liquidity.v1.LiquidityService.RepayBridgeTranche:output_type -> tranche.liquidity.v1.RepayBridgeTrancheResponse
+	17, // 48: tranche.liquidity.v1.LiquidityService.RecordSlip:output_type -> tranche.liquidity.v1.RecordSlipResponse
+	20, // 49: tranche.liquidity.v1.LiquidityService.DrawBridgeTranche:output_type -> tranche.liquidity.v1.DrawBridgeTrancheResponse
+	22, // 50: tranche.liquidity.v1.LiquidityService.ClosePeriod:output_type -> tranche.liquidity.v1.ClosePeriodResponse
+	43, // [43:51] is the sub-list for method output_type
+	35, // [35:43] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_tranche_liquidity_v1_liquidity_proto_init() }
@@ -1540,7 +2192,7 @@ func file_tranche_liquidity_v1_liquidity_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tranche_liquidity_v1_liquidity_proto_rawDesc), len(file_tranche_liquidity_v1_liquidity_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   16,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

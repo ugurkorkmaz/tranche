@@ -23,6 +23,12 @@ const (
 	RuntimeService_AdvanceVirtualClock_FullMethodName = "/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock"
 	RuntimeService_CreateBranch_FullMethodName        = "/tranche.runtime.v1.RuntimeService/CreateBranch"
 	RuntimeService_ListBranches_FullMethodName        = "/tranche.runtime.v1.RuntimeService/ListBranches"
+	RuntimeService_CreateSimRun_FullMethodName        = "/tranche.runtime.v1.RuntimeService/CreateSimRun"
+	RuntimeService_StartSimRun_FullMethodName         = "/tranche.runtime.v1.RuntimeService/StartSimRun"
+	RuntimeService_FinishSimRun_FullMethodName        = "/tranche.runtime.v1.RuntimeService/FinishSimRun"
+	RuntimeService_GetSimRun_FullMethodName           = "/tranche.runtime.v1.RuntimeService/GetSimRun"
+	RuntimeService_GetOutboxEvent_FullMethodName      = "/tranche.runtime.v1.RuntimeService/GetOutboxEvent"
+	RuntimeService_ReplayOutboxEvent_FullMethodName   = "/tranche.runtime.v1.RuntimeService/ReplayOutboxEvent"
 )
 
 // RuntimeServiceClient is the client API for RuntimeService service.
@@ -33,6 +39,12 @@ type RuntimeServiceClient interface {
 	AdvanceVirtualClock(ctx context.Context, in *AdvanceVirtualClockRequest, opts ...grpc.CallOption) (*AdvanceVirtualClockResponse, error)
 	CreateBranch(ctx context.Context, in *CreateBranchRequest, opts ...grpc.CallOption) (*CreateBranchResponse, error)
 	ListBranches(ctx context.Context, in *ListBranchesRequest, opts ...grpc.CallOption) (*ListBranchesResponse, error)
+	CreateSimRun(ctx context.Context, in *CreateSimRunRequest, opts ...grpc.CallOption) (*CreateSimRunResponse, error)
+	StartSimRun(ctx context.Context, in *StartSimRunRequest, opts ...grpc.CallOption) (*StartSimRunResponse, error)
+	FinishSimRun(ctx context.Context, in *FinishSimRunRequest, opts ...grpc.CallOption) (*FinishSimRunResponse, error)
+	GetSimRun(ctx context.Context, in *GetSimRunRequest, opts ...grpc.CallOption) (*GetSimRunResponse, error)
+	GetOutboxEvent(ctx context.Context, in *GetOutboxEventRequest, opts ...grpc.CallOption) (*GetOutboxEventResponse, error)
+	ReplayOutboxEvent(ctx context.Context, in *ReplayOutboxEventRequest, opts ...grpc.CallOption) (*ReplayOutboxEventResponse, error)
 }
 
 type runtimeServiceClient struct {
@@ -83,6 +95,66 @@ func (c *runtimeServiceClient) ListBranches(ctx context.Context, in *ListBranche
 	return out, nil
 }
 
+func (c *runtimeServiceClient) CreateSimRun(ctx context.Context, in *CreateSimRunRequest, opts ...grpc.CallOption) (*CreateSimRunResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateSimRunResponse)
+	err := c.cc.Invoke(ctx, RuntimeService_CreateSimRun_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeServiceClient) StartSimRun(ctx context.Context, in *StartSimRunRequest, opts ...grpc.CallOption) (*StartSimRunResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartSimRunResponse)
+	err := c.cc.Invoke(ctx, RuntimeService_StartSimRun_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeServiceClient) FinishSimRun(ctx context.Context, in *FinishSimRunRequest, opts ...grpc.CallOption) (*FinishSimRunResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(FinishSimRunResponse)
+	err := c.cc.Invoke(ctx, RuntimeService_FinishSimRun_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeServiceClient) GetSimRun(ctx context.Context, in *GetSimRunRequest, opts ...grpc.CallOption) (*GetSimRunResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetSimRunResponse)
+	err := c.cc.Invoke(ctx, RuntimeService_GetSimRun_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeServiceClient) GetOutboxEvent(ctx context.Context, in *GetOutboxEventRequest, opts ...grpc.CallOption) (*GetOutboxEventResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetOutboxEventResponse)
+	err := c.cc.Invoke(ctx, RuntimeService_GetOutboxEvent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeServiceClient) ReplayOutboxEvent(ctx context.Context, in *ReplayOutboxEventRequest, opts ...grpc.CallOption) (*ReplayOutboxEventResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReplayOutboxEventResponse)
+	err := c.cc.Invoke(ctx, RuntimeService_ReplayOutboxEvent_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeServiceServer is the server API for RuntimeService service.
 // All implementations must embed UnimplementedRuntimeServiceServer
 // for forward compatibility.
@@ -91,6 +163,12 @@ type RuntimeServiceServer interface {
 	AdvanceVirtualClock(context.Context, *AdvanceVirtualClockRequest) (*AdvanceVirtualClockResponse, error)
 	CreateBranch(context.Context, *CreateBranchRequest) (*CreateBranchResponse, error)
 	ListBranches(context.Context, *ListBranchesRequest) (*ListBranchesResponse, error)
+	CreateSimRun(context.Context, *CreateSimRunRequest) (*CreateSimRunResponse, error)
+	StartSimRun(context.Context, *StartSimRunRequest) (*StartSimRunResponse, error)
+	FinishSimRun(context.Context, *FinishSimRunRequest) (*FinishSimRunResponse, error)
+	GetSimRun(context.Context, *GetSimRunRequest) (*GetSimRunResponse, error)
+	GetOutboxEvent(context.Context, *GetOutboxEventRequest) (*GetOutboxEventResponse, error)
+	ReplayOutboxEvent(context.Context, *ReplayOutboxEventRequest) (*ReplayOutboxEventResponse, error)
 	mustEmbedUnimplementedRuntimeServiceServer()
 }
 
@@ -112,6 +190,24 @@ func (UnimplementedRuntimeServiceServer) CreateBranch(context.Context, *CreateBr
 }
 func (UnimplementedRuntimeServiceServer) ListBranches(context.Context, *ListBranchesRequest) (*ListBranchesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListBranches not implemented")
+}
+func (UnimplementedRuntimeServiceServer) CreateSimRun(context.Context, *CreateSimRunRequest) (*CreateSimRunResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateSimRun not implemented")
+}
+func (UnimplementedRuntimeServiceServer) StartSimRun(context.Context, *StartSimRunRequest) (*StartSimRunResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartSimRun not implemented")
+}
+func (UnimplementedRuntimeServiceServer) FinishSimRun(context.Context, *FinishSimRunRequest) (*FinishSimRunResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method FinishSimRun not implemented")
+}
+func (UnimplementedRuntimeServiceServer) GetSimRun(context.Context, *GetSimRunRequest) (*GetSimRunResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSimRun not implemented")
+}
+func (UnimplementedRuntimeServiceServer) GetOutboxEvent(context.Context, *GetOutboxEventRequest) (*GetOutboxEventResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOutboxEvent not implemented")
+}
+func (UnimplementedRuntimeServiceServer) ReplayOutboxEvent(context.Context, *ReplayOutboxEventRequest) (*ReplayOutboxEventResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReplayOutboxEvent not implemented")
 }
 func (UnimplementedRuntimeServiceServer) mustEmbedUnimplementedRuntimeServiceServer() {}
 func (UnimplementedRuntimeServiceServer) testEmbeddedByValue()                        {}
@@ -206,6 +302,114 @@ func _RuntimeService_ListBranches_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RuntimeService_CreateSimRun_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateSimRunRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServiceServer).CreateSimRun(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeService_CreateSimRun_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServiceServer).CreateSimRun(ctx, req.(*CreateSimRunRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeService_StartSimRun_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartSimRunRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServiceServer).StartSimRun(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeService_StartSimRun_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServiceServer).StartSimRun(ctx, req.(*StartSimRunRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeService_FinishSimRun_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(FinishSimRunRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServiceServer).FinishSimRun(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeService_FinishSimRun_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServiceServer).FinishSimRun(ctx, req.(*FinishSimRunRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeService_GetSimRun_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSimRunRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServiceServer).GetSimRun(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeService_GetSimRun_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServiceServer).GetSimRun(ctx, req.(*GetSimRunRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeService_GetOutboxEvent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOutboxEventRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServiceServer).GetOutboxEvent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeService_GetOutboxEvent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServiceServer).GetOutboxEvent(ctx, req.(*GetOutboxEventRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeService_ReplayOutboxEvent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReplayOutboxEventRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServiceServer).ReplayOutboxEvent(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeService_ReplayOutboxEvent_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServiceServer).ReplayOutboxEvent(ctx, req.(*ReplayOutboxEventRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RuntimeService_ServiceDesc is the grpc.ServiceDesc for RuntimeService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -228,6 +432,30 @@ var RuntimeService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListBranches",
 			Handler:    _RuntimeService_ListBranches_Handler,
+		},
+		{
+			MethodName: "CreateSimRun",
+			Handler:    _RuntimeService_CreateSimRun_Handler,
+		},
+		{
+			MethodName: "StartSimRun",
+			Handler:    _RuntimeService_StartSimRun_Handler,
+		},
+		{
+			MethodName: "FinishSimRun",
+			Handler:    _RuntimeService_FinishSimRun_Handler,
+		},
+		{
+			MethodName: "GetSimRun",
+			Handler:    _RuntimeService_GetSimRun_Handler,
+		},
+		{
+			MethodName: "GetOutboxEvent",
+			Handler:    _RuntimeService_GetOutboxEvent_Handler,
+		},
+		{
+			MethodName: "ReplayOutboxEvent",
+			Handler:    _RuntimeService_ReplayOutboxEvent_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
