@@ -285,9 +285,12 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
       children: <Widget>[
         InlineBanner(
           icon: Icons.info_outline_rounded,
-          message:
-              'Denetim günlüğü ve politika değerlendirme izleri salt okunur listelerden gelir. '
-              'Hesap planı, muhasebe işlemi, olay kuyruğu ve Teminat sekmesindeki temerrüt adım geçmişi diğer denetim yüzeyleridir.',
+          message: context.s(
+            'Denetim günlüğü ve politika değerlendirme izleri salt okunur listelerden gelir. '
+                'Hesap planı, muhasebe işlemi, olay kuyruğu ve Teminat sekmesindeki temerrüt adım geçmişi diğer denetim yüzeyleridir.',
+            'Audit log and policy evaluation traces come from read-only lists. '
+                'Chart of accounts, ledger transactions, outbox events, and default step history in the Collateral tab are the other audit surfaces.',
+          ),
         ),
         const SizedBox(height: 16),
         _buildAuditLogsCard(),
@@ -409,7 +412,10 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
             )
           else if (logs != null) ...<Widget>[
             Text(
-              'Kayıtlar (${logs.length})',
+              context.s(
+                'Kayıtlar (${logs.length})',
+                'Records (${logs.length})',
+              ),
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 8),
@@ -603,12 +609,17 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
             EmptyState(
               icon: Icons.psychology_alt_outlined,
               title: context.s('Değerlendirme izi yok', 'No evaluation traces'),
-              message:
-                  'Bu filtrelere uyan politika değerlendirme izi bulunamadı.',
+              message: context.s(
+                'Bu filtrelere uyan politika değerlendirme izi bulunamadı.',
+                'No policy evaluation trace matches these filters.',
+              ),
             )
           else if (traces != null) ...<Widget>[
             Text(
-              'İzler (${traces.length})',
+              context.s(
+                'İzler (${traces.length})',
+                'Traces (${traces.length})',
+              ),
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 8),
@@ -886,7 +897,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   transaction.reference.isEmpty ? '—' : transaction.reference,
                 ),
                 InfoEntry(
-                  'İşlem zamanı',
+                  context.s('İşlem zamanı', 'Transaction time'),
                   formatTimestamp(transaction.occurredAt),
                 ),
                 InfoEntry(
@@ -894,7 +905,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   formatTimestamp(transaction.createdAt),
                 ),
                 InfoEntry(
-                  'İşlem kimliği',
+                  context.s('İşlem kimliği', 'Transaction id'),
                   CodeBadge(
                     value: transaction.id,
                     copyable: true,
@@ -1041,47 +1052,35 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
             InfoGrid(
               entries: <InfoEntry>[
                 InfoEntry(
-                  'İlgili kayıt',
+                  context.s('İlgili kayıt', 'Related record'),
                   '${event.aggregateType} · ${event.aggregateId}',
                 ),
                 InfoEntry(
-                  context.s(
-                    context.s('Tekilleştirme anahtarı', 'Idempotency key'),
-                    'Idempotency key',
-                  ),
+                  context.s('Tekilleştirme anahtarı', 'Idempotency key'),
                   event.dedupeKey,
                 ),
                 InfoEntry(
-                  context.s(
-                    context.s('Deneme sayısı', 'Attempt count'),
-                    'Attempt count',
-                  ),
+                  context.s('Deneme sayısı', 'Attempt count'),
                   '${event.attempts}',
                 ),
                 InfoEntry(
-                  'Uygunluk zamanı',
+                  context.s('Uygunluk zamanı', 'Available at'),
                   formatTimestamp(event.availableAt),
                 ),
                 InfoEntry(
-                  'Sahiplenen',
+                  context.s('Sahiplenen', 'Claimed by'),
                   event.claimedBy.isEmpty ? '—' : event.claimedBy,
                 ),
                 InfoEntry(
-                  'Sahiplik bitişi',
+                  context.s('Sahiplik bitişi', 'Claim expires'),
                   formatTimestamp(event.claimedUntil),
                 ),
                 InfoEntry(
-                  context.s(
-                    context.s('Son deneme', 'Last attempt'),
-                    'Last attempt',
-                  ),
+                  context.s('Son deneme', 'Last attempt'),
                   formatTimestamp(event.lastAttemptAt),
                 ),
                 InfoEntry(
-                  context.s(
-                    context.s('Yayınlanma', 'Published at'),
-                    'Published at',
-                  ),
+                  context.s('Yayınlanma', 'Published at'),
                   formatTimestamp(event.publishedAt),
                 ),
                 InfoEntry(
@@ -1089,7 +1088,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   event.lastError.isEmpty ? '—' : event.lastError,
                 ),
                 InfoEntry(
-                  'Olay kimliği',
+                  context.s('Olay kimliği', 'Event id'),
                   CodeBadge(
                     value: event.eventId,
                     copyable: true,
@@ -1098,10 +1097,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   ),
                 ),
                 InfoEntry(
-                  context.s(
-                    context.s('Kayıt zamanı', 'Created at'),
-                    'Created at',
-                  ),
+                  context.s('Kayıt zamanı', 'Created at'),
                   formatTimestamp(event.createdAt),
                 ),
               ],
@@ -1111,7 +1107,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Olay içeriği (JSON)',
+                    context.s('Olay içeriği (JSON)', 'Event payload (JSON)'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
