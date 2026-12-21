@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_exception.dart';
 import '../../core/formatting.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/money.dart';
 import '../../state/app_controller.dart';
@@ -620,26 +621,35 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
         ? _collQuotaId.text.trim()
         : null;
     return SectionCard(
-      title: 'Teminat',
-      subtitle: 'Bir kota için teminat kaydedin, değerleme ekleyin, rehin oluşturun ve aktif rehin kalmadığında teminatı serbest bırakın.',
+      title: context.s('Teminat', 'Collateral'),
+      subtitle: context.s(
+        'Bir kota için teminat kaydedin, değerleme ekleyin, rehin oluşturun ve aktif rehin kalmadığında teminatı serbest bırakın.',
+        'Register collateral for a plan, add a valuation, create a lien, and release the collateral when no active lien remains.',
+      ),
       trailing: OutlinedButton.icon(
         onPressed: controller.listsBusy ? null : controller.refreshLists,
         icon: controller.listsBusy
             ? const InlineSpinner(size: 14)
             : const Icon(Icons.refresh_rounded, size: 16),
-        label: const Text('Listeyi yenile'),
+        label: Text(context.s('Listeyi yenile', 'Refresh list')),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           if (controller.collaterals.isEmpty)
-            const InlineBanner(
+            InlineBanner(
               icon: Icons.info_outline_rounded,
-              message: 'Henüz kayıtlı teminat yok. Aşağıdaki formla ilk teminatı oluşturun.',
+              message: context.s(
+                'Henüz kayıtlı teminat yok. Aşağıdaki formla ilk teminatı oluşturun.',
+                'No saved collateral yet. Create the first collateral with the form below.',
+              ),
             )
           else
             SelectField<String>(
-              label: 'Kayıtlı teminatlar (${controller.collaterals.length})',
+              label: context.s(
+                'Kayıtlı teminatlar (${controller.collaterals.length})',
+                'Saved collateral (${controller.collaterals.length})',
+              ),
               value: selectedCollateralId,
               enabled: !_collLoadBusy,
               options: <SelectOption<String>>[
@@ -661,9 +671,12 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
           const Divider(),
           const SizedBox(height: 14),
           if (controller.quotas.isEmpty)
-            const InlineBanner(
+            InlineBanner(
               icon: Icons.info_outline_rounded,
-              message: 'Teminat oluşturmak için önce bir kota gerekir.',
+              message: context.s(
+                'Teminat oluşturmak için önce bir kota gerekir.',
+                'A plan is required before creating collateral.',
+              ),
             )
           else
             SelectField<String>(
@@ -693,9 +706,12 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 TextField(
                   controller: _collParticipantId,
                   enabled: !_collBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Katılımcı kimliği',
-                    helperText: 'Kota seçilince otomatik dolar',
+                  decoration: InputDecoration(
+                    labelText: context.s('Katılımcı kimliği', 'Member id'),
+                    helperText: context.s(
+                      'Kota seçilince otomatik dolar',
+                      'Filled automatically when a plan is selected',
+                    ),
                   ),
                 ),
               ),
@@ -704,8 +720,8 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 TextField(
                   controller: _collParticipantId,
                   enabled: !_collBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Katılımcı kimliği',
+                  decoration: InputDecoration(
+                    labelText: context.s('Katılımcı kimliği', 'Member id'),
                   ),
                 ),
               ),
@@ -714,8 +730,8 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 TextField(
                   controller: _collType,
                   enabled: !_collBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Teminat türü',
+                  decoration: InputDecoration(
+                    labelText: context.s('Teminat türü', 'Collateral type'),
                     hintText: 'PROPERTY, CASH, VEHICLE...',
                   ),
                 ),
@@ -728,7 +744,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Değer'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Değer', 'Value'),
+                  ),
                 ),
               ),
               _field(
@@ -736,7 +754,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 TextField(
                   controller: _collCurrency,
                   enabled: !_collBusy,
-                  decoration: const InputDecoration(labelText: 'Para birimi'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Para birimi', 'Currency'),
+                  ),
                 ),
               ),
               _field(
@@ -745,7 +765,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   controller: _collScale,
                   enabled: !_collBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Basamak'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Basamak', 'Decimal places'),
+                  ),
                 ),
               ),
               _field(
@@ -753,8 +775,8 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 TextField(
                   controller: _collPolicy,
                   enabled: !_collBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Politika sürümü',
+                  decoration: InputDecoration(
+                    labelText: context.s('Politika sürümü', 'Policy version'),
                   ),
                 ),
               ),
@@ -763,8 +785,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 TextField(
                   controller: _collDescription,
                   enabled: !_collBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Açıklama (isteğe bağlı)',
+                  decoration: InputDecoration(
+                    labelText: context.s(
+                      'Açıklama (isteğe bağlı)',
+                      'Description (optional)',
+                    ),
                   ),
                 ),
               ),
@@ -776,7 +801,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             icon: _collBusy
                 ? const InlineSpinner(size: 16)
                 : const Icon(Icons.add_home_work_outlined, size: 18),
-            label: Text(_collBusy ? 'Oluşturuluyor' : 'Teminat oluştur'),
+            label: Text(
+              _collBusy
+                  ? context.s('Oluşturuluyor', 'Creating')
+                  : context.s('Teminat oluştur', 'Create collateral'),
+            ),
           ),
           if (_collError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -790,8 +819,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(top: 8),
-              title: const Text(
-                'Gelişmiş: teminat kimliği ile yükle',
+              title: Text(
+                context.s(
+                  'Gelişmiş: teminat kimliği ile yükle',
+                  'Advanced: load by collateral id',
+                ),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               children: <Widget>[
@@ -802,8 +834,14 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                       child: TextField(
                         controller: _collLookup,
                         enabled: !_collLoadBusy,
-                        decoration: const InputDecoration(
-                          labelText: 'Teminat kimliği (UUID)',
+                        decoration: InputDecoration(
+                          labelText: context.s(
+                            context.s(
+                              'Teminat kimliği (UUID)',
+                              'Collateral id (UUID)',
+                            ),
+                            'Collateral id (UUID)',
+                          ),
                           prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                         ),
                         onSubmitted: (_) => _loadCollateral(),
@@ -813,7 +851,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                     OutlinedButton.icon(
                       onPressed: _collLoadBusy ? null : () => _loadCollateral(),
                       icon: const Icon(Icons.search_rounded, size: 17),
-                      label: const Text('Teminatı yükle'),
+                      label: Text(
+                        context.s('Teminatı yükle', 'Load collateral'),
+                      ),
                     ),
                   ],
                 ),
@@ -829,10 +869,16 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
           ],
           const SizedBox(height: 14),
           if (collateral == null)
-            const EmptyState(
+            EmptyState(
               icon: Icons.home_work_outlined,
-              title: 'Henüz teminat yüklenmedi',
-              message: 'Yeni bir teminat oluşturun veya bu oturumdaki teminatlardan birini seçin.',
+              title: context.s(
+                'Henüz teminat yüklenmedi',
+                'No collateral loaded yet',
+              ),
+              message: context.s(
+                'Yeni bir teminat oluşturun veya bu oturumdaki teminatlardan birini seçin.',
+                'Create new collateral or pick one from this session.',
+              ),
             )
           else ...<Widget>[
             Row(
@@ -850,36 +896,20 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             const SizedBox(height: 12),
             InfoGrid(
               entries: <InfoEntry>[
-                InfoEntry('Değer', formatMoney(collateral.appraisedValue)),
                 InfoEntry(
-                  'Kota kimliği',
-                  CodeBadge(
-                    value: collateral.quotaId,
-                    copyable: true,
-                    label: 'Kota',
-                    copyLabel: 'Kota kimliği',
-                  ),
+                  context.s('Değer', 'Value'),
+                  formatMoney(collateral.appraisedValue),
                 ),
                 InfoEntry(
-                  'Katılımcı',
+                  context.s('Katılımcı', 'Member'),
                   widget.controller.participantLabel(collateral.participantId),
                 ),
                 InfoEntry(
-                  'Katılımcı kimliği',
-                  CodeBadge(
-                    value: collateral.participantId,
-                    copyable: true,
-                    label: 'Katılımcı',
-                    copyLabel: 'Katılımcı kimliği',
-                  ),
-                ),
-                InfoEntry('Politika sürümü', collateral.policyVersion),
-                InfoEntry(
-                  'Açıklama',
+                  context.s('Açıklama', 'Description'),
                   collateral.description.isEmpty ? '—' : collateral.description,
                 ),
                 InfoEntry(
-                  'Son güncelleme',
+                  context.s('Son güncelleme', 'Last updated'),
                   formatTimestamp(collateral.updatedAt),
                 ),
               ],
@@ -890,7 +920,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
               icon: _releaseBusy
                   ? const InlineSpinner(size: 16)
                   : const Icon(Icons.lock_open_rounded, size: 17),
-              label: const Text('Teminatı serbest bırak'),
+              label: Text(
+                context.s('Teminatı serbest bırak', 'Release collateral'),
+              ),
             ),
             if (_collateralActionError != null) ...<Widget>[
               const SizedBox(height: 12),
@@ -900,13 +932,19 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             const Divider(),
             const SizedBox(height: 14),
             Text(
-              'Değerlemeler (${_valuations.length})',
+              context.s(
+                'Değerlemeler (${_valuations.length})',
+                'Valuations (${_valuations.length})',
+              ),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
             if (_valuations.isEmpty)
               Text(
-                'Henüz değerleme kaydı yok.',
+                context.s(
+                  'Henüz değerleme kaydı yok.',
+                  'No valuation records yet.',
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               )
             else
@@ -917,10 +955,14 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   dataRowMinHeight: 40,
                   dataRowMaxHeight: 48,
                   columnSpacing: 22,
-                  columns: const <DataColumn>[
-                    DataColumn(label: Text('Değerleme zamanı')),
-                    DataColumn(label: Text('Değer')),
-                    DataColumn(label: Text('Kaynak')),
+                  columns: <DataColumn>[
+                    DataColumn(
+                      label: Text(
+                        context.s('Değerleme zamanı', 'Valuation time'),
+                      ),
+                    ),
+                    DataColumn(label: Text(context.s('Değer', 'Value'))),
+                    DataColumn(label: Text(context.s('Kaynak', 'Source'))),
                   ],
                   rows: <DataRow>[
                     for (final valuation in _valuations)
@@ -947,7 +989,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    decoration: const InputDecoration(labelText: 'Yeni değer'),
+                    decoration: InputDecoration(
+                      labelText: context.s('Yeni değer', 'New value'),
+                    ),
                   ),
                 ),
                 _field(
@@ -955,8 +999,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   TextField(
                     controller: _valuationSource,
                     enabled: !_valuationBusy,
-                    decoration: const InputDecoration(
-                      labelText: 'Değerleme kaynağı',
+                    decoration: InputDecoration(
+                      labelText: context.s(
+                        'Değerleme kaynağı',
+                        'Valuation source',
+                      ),
                     ),
                   ),
                 ),
@@ -965,9 +1012,15 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   TextField(
                     controller: _valuationAt,
                     enabled: !_valuationBusy,
-                    decoration: const InputDecoration(
-                      labelText: 'Değerleme zamanı (isteğe bağlı)',
-                      hintText: 'Boşsa şu an kullanılır',
+                    decoration: InputDecoration(
+                      labelText: context.s(
+                        'Değerleme zamanı (isteğe bağlı)',
+                        'Valuation time (optional)',
+                      ),
+                      hintText: context.s(
+                        'Boşsa şu an kullanılır',
+                        'If empty, the current time is used',
+                      ),
                     ),
                   ),
                 ),
@@ -979,7 +1032,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
               icon: _valuationBusy
                   ? const InlineSpinner(size: 16)
                   : const Icon(Icons.price_check_rounded, size: 17),
-              label: const Text('Değerleme kaydet'),
+              label: Text(context.s('Değerleme kaydet', 'Record valuation')),
             ),
             if (_valuationError != null) ...<Widget>[
               const SizedBox(height: 12),
@@ -994,14 +1047,20 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
   Widget _buildLienCard() {
     final collateral = _collateral!;
     return SectionCard(
-      title: 'Rehinler',
-      subtitle: 'Aktif rehinler teminat korumasına sayılır. Aynı teminatta öncelik numarası benzersiz olmalı ve toplam aktif rehin teminat değerini aşmamalıdır.',
+      title: context.s('Rehinler', 'Liens'),
+      subtitle: context.s(
+        'Aktif rehinler teminat korumasına sayılır. Aynı teminatta öncelik numarası benzersiz olmalı ve toplam aktif rehin teminat değerini aşmamalıdır.',
+        'Active liens count toward collateral coverage. Priority is unique per collateral and total active liens must not exceed the collateral value.',
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           if (_liens.isEmpty)
             Text(
-              'Bu teminat üzerinde rehin yok.',
+              context.s(
+                'Bu teminat üzerinde rehin yok.',
+                'No liens on this collateral.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             )
           else
@@ -1012,12 +1071,14 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 dataRowMinHeight: 44,
                 dataRowMaxHeight: 52,
                 columnSpacing: 20,
-                columns: const <DataColumn>[
-                  DataColumn(label: Text('Öncelik')),
-                  DataColumn(label: Text('Havuz kimliği')),
-                  DataColumn(label: Text('Tutar')),
-                  DataColumn(label: Text('Durum')),
-                  DataColumn(label: Text('Oluşturma')),
+                columns: <DataColumn>[
+                  DataColumn(label: Text(context.s('Öncelik', 'Priority'))),
+                  DataColumn(
+                    label: Text(context.s('Havuz kimliği', 'Pool id')),
+                  ),
+                  DataColumn(label: Text(context.s('Tutar', 'Amount'))),
+                  DataColumn(label: Text(context.s('Durum', 'Status'))),
+                  DataColumn(label: Text(context.s('Oluşturma', 'Created at'))),
                   DataColumn(label: Text('')),
                 ],
                 rows: <DataRow>[
@@ -1045,7 +1106,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                                       : null,
                                   child: _releasingLienId == lien.id
                                       ? const InlineSpinner(size: 14)
-                                      : const Text('Serbest bırak'),
+                                      : Text(
+                                          context.s('Serbest bırak', 'Release'),
+                                        ),
                                 )
                               : const SizedBox.shrink(),
                         ),
@@ -1065,8 +1128,8 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                     ? TextField(
                         controller: _lienPoolId,
                         enabled: !_lienBusy,
-                        decoration: const InputDecoration(
-                          labelText: 'Havuz kimliği',
+                        decoration: InputDecoration(
+                          labelText: context.s('Havuz kimliği', 'Pool id'),
                         ),
                       )
                     : SelectField<String>(
@@ -1098,7 +1161,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   controller: _lienPriority,
                   enabled: !_lienBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Öncelik'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Öncelik', 'Priority'),
+                  ),
                 ),
               ),
               _field(
@@ -1110,7 +1175,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                     decimal: true,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'Rehin tutarı',
+                    labelText: context.s('Rehin tutarı', 'Lien amount'),
                     suffixText: collateral.appraisedValue.currency,
                   ),
                 ),
@@ -1123,7 +1188,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             icon: _lienBusy
                 ? const InlineSpinner(size: 16)
                 : const Icon(Icons.gavel_rounded, size: 17),
-            label: const Text('Rehin oluştur'),
+            label: Text(context.s('Rehin oluştur', 'Create lien')),
           ),
           if (_lienError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -1148,9 +1213,12 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
         ? _defaultQuotaId.text.trim()
         : null;
     final collateralOptions = <SelectOption<String>>[
-      const SelectOption<String>(
+      SelectOption<String>(
         value: '',
-        label: 'Teminat bağlama (isteğe bağlı)',
+        label: context.s(
+          'Teminat bağlama (isteğe bağlı)',
+          'Link collateral (optional)',
+        ),
       ),
       for (final item in controller.collaterals)
         if (selectedDefaultQuotaId == null ||
@@ -1168,26 +1236,35 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
         ? _defaultCollateralId.text.trim()
         : '';
     return SectionCard(
-      title: 'Temerrüt ve takip',
-      subtitle: 'Bir kota için tek bir açık temerrüt başlatın; ardından temerrüt ve teminat durumunu ilerleten denetimli adımları kaydedin.',
+      title: context.s('Temerrüt ve takip', 'Defaults and follow-up'),
+      subtitle: context.s(
+        'Bir kota için tek bir açık temerrüt başlatın; ardından temerrüt ve teminat durumunu ilerleten denetimli adımları kaydedin.',
+        'Open a single default per plan, then record audited steps that advance default and collateral status.',
+      ),
       trailing: OutlinedButton.icon(
         onPressed: controller.listsBusy ? null : controller.refreshLists,
         icon: controller.listsBusy
             ? const InlineSpinner(size: 14)
             : const Icon(Icons.refresh_rounded, size: 16),
-        label: const Text('Listeyi yenile'),
+        label: Text(context.s('Listeyi yenile', 'Refresh list')),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           if (controller.defaults.isEmpty)
-            const InlineBanner(
+            InlineBanner(
               icon: Icons.info_outline_rounded,
-              message: 'Henüz kayıtlı temerrüt yok. Aşağıdaki formla ilk temerrüdü başlatın.',
+              message: context.s(
+                'Henüz kayıtlı temerrüt yok. Aşağıdaki formla ilk temerrüdü başlatın.',
+                'No saved defaults yet. Open the first default with the form below.',
+              ),
             )
           else
             SelectField<String>(
-              label: 'Kayıtlı temerrütler (${controller.defaults.length})',
+              label: context.s(
+                'Kayıtlı temerrütler (${controller.defaults.length})',
+                'Saved defaults (${controller.defaults.length})',
+              ),
               value: selectedDefaultId,
               enabled: !_defaultLoadBusy,
               options: <SelectOption<String>>[
@@ -1209,9 +1286,12 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
           const Divider(),
           const SizedBox(height: 14),
           if (controller.quotas.isEmpty)
-            const InlineBanner(
+            InlineBanner(
               icon: Icons.info_outline_rounded,
-              message: 'Temerrüt başlatmak için önce bir kota gerekir.',
+              message: context.s(
+                'Temerrüt başlatmak için önce bir kota gerekir.',
+                'A plan is required before opening a default.',
+              ),
             )
           else
             SelectField<String>(
@@ -1239,7 +1319,10 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
               _field(
                 320,
                 SelectField<String>(
-                  label: 'Teminat (isteğe bağlı)',
+                  label: context.s(
+                    'Teminat (isteğe bağlı)',
+                    'Collateral (optional)',
+                  ),
                   value: selectedDefaultCollateralId,
                   enabled: !_defaultBusy,
                   options: collateralOptions,
@@ -1256,7 +1339,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Geciken tutar'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Geciken tutar', 'Overdue amount'),
+                  ),
                 ),
               ),
               _field(
@@ -1264,7 +1349,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 TextField(
                   controller: _defaultCurrency,
                   enabled: !_defaultBusy,
-                  decoration: const InputDecoration(labelText: 'Para birimi'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Para birimi', 'Currency'),
+                  ),
                 ),
               ),
               _field(
@@ -1273,7 +1360,9 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   controller: _defaultScale,
                   enabled: !_defaultBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Basamak'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Basamak', 'Decimal places'),
+                  ),
                 ),
               ),
               _field(
@@ -1281,8 +1370,8 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 TextField(
                   controller: _defaultPolicy,
                   enabled: !_defaultBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Politika sürümü',
+                  decoration: InputDecoration(
+                    labelText: context.s('Politika sürümü', 'Policy version'),
                   ),
                 ),
               ),
@@ -1291,19 +1380,25 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 DropdownButtonFormField<String>(
                   isExpanded: true,
                   initialValue: _defaultReason,
-                  decoration: const InputDecoration(labelText: 'Karar kodu'),
-                  items: const <DropdownMenuItem<String>>[
+                  decoration: InputDecoration(
+                    labelText: context.s('Karar kodu', 'Reason code'),
+                  ),
+                  items: <DropdownMenuItem<String>>[
                     DropdownMenuItem(
                       value: 'REASON_CODE_COLLATERAL_DEFAULT',
-                      child: Text('Teminat temerrüdü'),
+                      child: Text(
+                        context.s('Teminat temerrüdü', 'Collateral default'),
+                      ),
                     ),
                     DropdownMenuItem(
                       value: 'REASON_CODE_DEFAULT_ESCALATION',
-                      child: Text('Temerrüt takibi'),
+                      child: Text(
+                        context.s('Temerrüt takibi', 'Default follow-up'),
+                      ),
                     ),
                     DropdownMenuItem(
                       value: 'REASON_CODE_ENFORCEMENT',
-                      child: Text('Takip / haciz'),
+                      child: Text(context.s('Takip / haciz', 'Enforcement')),
                     ),
                   ],
                   onChanged: _defaultBusy
@@ -1323,7 +1418,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             icon: _defaultBusy
                 ? const InlineSpinner(size: 16)
                 : const Icon(Icons.report_problem_outlined, size: 18),
-            label: Text(_defaultBusy ? 'Açılıyor' : 'Temerrüt başlat'),
+            label: Text(
+              _defaultBusy
+                  ? context.s('Açılıyor', 'Opening')
+                  : context.s('Temerrüt başlat', 'Open default'),
+            ),
           ),
           if (_defaultError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -1337,8 +1436,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(top: 8),
-              title: const Text(
-                'Gelişmiş: temerrüt kimliği ile yükle',
+              title: Text(
+                context.s(
+                  'Gelişmiş: temerrüt kimliği ile yükle',
+                  'Advanced: load by default id',
+                ),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               children: <Widget>[
@@ -1349,8 +1451,14 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                       child: TextField(
                         controller: _defaultLookup,
                         enabled: !_defaultLoadBusy,
-                        decoration: const InputDecoration(
-                          labelText: 'Temerrüt kimliği (UUID)',
+                        decoration: InputDecoration(
+                          labelText: context.s(
+                            context.s(
+                              'Temerrüt kimliği (UUID)',
+                              'Default id (UUID)',
+                            ),
+                            'Default id (UUID)',
+                          ),
                           prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                         ),
                         onSubmitted: (_) => _loadDefault(),
@@ -1360,7 +1468,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                     OutlinedButton.icon(
                       onPressed: _defaultLoadBusy ? null : _loadDefault,
                       icon: const Icon(Icons.search_rounded, size: 17),
-                      label: const Text('Temerrüdü yükle'),
+                      label: Text(context.s('Temerrüdü yükle', 'Load default')),
                     ),
                   ],
                 ),
@@ -1373,17 +1481,23 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
           ],
           const SizedBox(height: 14),
           if (record == null)
-            const EmptyState(
+            EmptyState(
               icon: Icons.report_outlined,
-              title: 'Henüz temerrüt yüklenmedi',
-              message: 'Bir kota için temerrüt başlatın veya bu oturumdaki kayıtlardan birini seçin.',
+              title: context.s(
+                'Henüz temerrüt yüklenmedi',
+                'No default loaded yet',
+              ),
+              message: context.s(
+                'Bir kota için temerrüt başlatın veya bu oturumdaki kayıtlardan birini seçin.',
+                'Open a default for a plan or pick one from this session.',
+              ),
             )
           else ...<Widget>[
             Row(
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Temerrüt kaydı',
+                    context.s('Temerrüt kaydı', 'Default record'),
                     style: Theme.of(context).textTheme.titleMedium,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1391,57 +1505,38 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                 StatusChip(label: record.state),
               ],
             ),
-            const SizedBox(height: 10),
-            ReasonRow(
-              reasonCode: record.reasonCode,
-              policyVersion: record.policyVersion,
-            ),
             const SizedBox(height: 12),
             InfoGrid(
               entries: <InfoEntry>[
                 InfoEntry(
-                  'Kota kimliği',
-                  CodeBadge(
-                    value: record.quotaId,
-                    copyable: true,
-                    label: 'Kota',
-                    copyLabel: 'Kota kimliği',
-                  ),
+                  context.s('Geciken tutar', 'Overdue amount'),
+                  formatMoney(record.missedAmount),
                 ),
                 InfoEntry(
-                  'Teminat kimliği',
-                  record.collateralId.isEmpty
-                      ? const Text('—')
-                      : CodeBadge(
-                          value: record.collateralId,
-                          copyable: true,
-                          label: 'Teminat',
-                          copyLabel: 'Teminat kimliği',
-                        ),
+                  context.s('Açılış', 'Opened at'),
+                  formatTimestamp(record.openedAt),
                 ),
-                InfoEntry('Geciken tutar', formatMoney(record.missedAmount)),
-                InfoEntry('Açılış', formatTimestamp(record.openedAt)),
-                InfoEntry('Çözüm', formatTimestamp(record.resolvedAt)),
                 InfoEntry(
-                  'Temerrüt kimliği',
-                  CodeBadge(
-                    value: record.id,
-                    copyable: true,
-                    label: 'Temerrüt',
-                    copyLabel: 'Temerrüt kimliği',
-                  ),
+                  context.s('Çözüm', 'Resolved at'),
+                  formatTimestamp(record.resolvedAt),
                 ),
               ],
             ),
             const SizedBox(height: 16),
             Text(
-              'İşlem geçmişi (${record.actions.length})',
+              context.s(
+                'İşlem geçmişi (${record.actions.length})',
+                'Action history (${record.actions.length})',
+              ),
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
             if (record.actions.isEmpty)
               Text(
-                'Henüz kaydedilmiş adım yok.',
+                context.s(
+                  'Henüz kaydedilmiş adım yok.',
+                  'No recorded steps yet.',
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               )
             else
@@ -1452,13 +1547,13 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   dataRowMinHeight: 44,
                   dataRowMaxHeight: 54,
                   columnSpacing: 20,
-                  columns: const <DataColumn>[
-                    DataColumn(label: Text('Adım')),
-                    DataColumn(label: Text('Durum')),
-                    DataColumn(label: Text('İşlemi yapan')),
-                    DataColumn(label: Text('Zaman')),
-                    DataColumn(label: Text('Karar')),
-                    DataColumn(label: Text('Not')),
+                  columns: <DataColumn>[
+                    DataColumn(label: Text(context.s('Adım', 'Step'))),
+                    DataColumn(label: Text(context.s('Durum', 'Status'))),
+                    DataColumn(label: Text(context.s('İşlemi yapan', 'Actor'))),
+                    DataColumn(label: Text(context.s('Zaman', 'Time'))),
+                    DataColumn(label: Text(context.s('Karar', 'Decision'))),
+                    DataColumn(label: Text(context.s('Not', 'Note'))),
                   ],
                   rows: <DataRow>[
                     for (final action in record.actions)
@@ -1494,35 +1589,43 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   DropdownButtonFormField<String>(
                     isExpanded: true,
                     initialValue: _actionType,
-                    decoration: const InputDecoration(labelText: 'Adım türü'),
-                    items: const <DropdownMenuItem<String>>[
+                    decoration: InputDecoration(
+                      labelText: context.s('Adım türü', 'Step type'),
+                    ),
+                    items: <DropdownMenuItem<String>>[
                       DropdownMenuItem(
                         value: 'DEFAULT_ACTION_TYPE_NOTICE',
-                        child: Text('İhtar'),
+                        child: Text(context.s('İhtar', 'Notice')),
                       ),
                       DropdownMenuItem(
                         value: 'DEFAULT_ACTION_TYPE_RESTRUCTURE',
-                        child: Text('Yeniden yapılandır'),
+                        child: Text(
+                          context.s('Yeniden yapılandır', 'Restructure'),
+                        ),
                       ),
                       DropdownMenuItem(
                         value: 'DEFAULT_ACTION_TYPE_REVALUATION',
-                        child: Text('Yeniden değerle'),
+                        child: Text(context.s('Yeniden değerle', 'Revalue')),
                       ),
                       DropdownMenuItem(
                         value: 'DEFAULT_ACTION_TYPE_LIEN_HARDENING',
-                        child: Text('Teminatı güçlendir'),
+                        child: Text(
+                          context.s('Teminatı güçlendir', 'Harden lien'),
+                        ),
                       ),
                       DropdownMenuItem(
                         value: 'DEFAULT_ACTION_TYPE_ENFORCEMENT',
-                        child: Text('Takip başlat'),
+                        child: Text(
+                          context.s('Takip başlat', 'Start enforcement'),
+                        ),
                       ),
                       DropdownMenuItem(
                         value: 'DEFAULT_ACTION_TYPE_LIQUIDATION',
-                        child: Text('Tasfiye et'),
+                        child: Text(context.s('Tasfiye et', 'Liquidate')),
                       ),
                       DropdownMenuItem(
                         value: 'DEFAULT_ACTION_TYPE_RESOLUTION',
-                        child: Text('Çözüme kavuştur'),
+                        child: Text(context.s('Çözüme kavuştur', 'Resolve')),
                       ),
                     ],
                     onChanged: _actionBusy
@@ -1539,8 +1642,8 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   TextField(
                     controller: _actionActor,
                     enabled: !_actionBusy,
-                    decoration: const InputDecoration(
-                      labelText: 'İşlemi yapan',
+                    decoration: InputDecoration(
+                      labelText: context.s('İşlemi yapan', 'Actor'),
                     ),
                   ),
                 ),
@@ -1549,8 +1652,8 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   TextField(
                     controller: _actionPolicy,
                     enabled: !_actionBusy,
-                    decoration: const InputDecoration(
-                      labelText: 'Politika sürümü',
+                    decoration: InputDecoration(
+                      labelText: context.s('Politika sürümü', 'Policy version'),
                     ),
                   ),
                 ),
@@ -1559,8 +1662,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
                   TextField(
                     controller: _actionNote,
                     enabled: !_actionBusy,
-                    decoration: const InputDecoration(
-                      labelText: 'Not (isteğe bağlı)',
+                    decoration: InputDecoration(
+                      labelText: context.s(
+                        'Not (isteğe bağlı)',
+                        'Note (optional)',
+                      ),
                     ),
                   ),
                 ),
@@ -1572,7 +1678,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
               icon: _actionBusy
                   ? const InlineSpinner(size: 16)
                   : const Icon(Icons.playlist_add_check_rounded, size: 18),
-              label: Text(_actionBusy ? 'Kaydediliyor' : 'Adımı kaydet'),
+              label: Text(
+                _actionBusy
+                    ? context.s('Kaydediliyor', 'Saving')
+                    : context.s('Adımı kaydet', 'Save step'),
+              ),
             ),
             if (_actionError != null) ...<Widget>[
               const SizedBox(height: 12),
@@ -1580,7 +1690,10 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             ],
             const SizedBox(height: 8),
             Text(
-              'İhtar, yeniden yapılandırma, takip, tasfiye ve çözüm adımları temerrüt ve bağlı teminatın durumunu değiştirir. Yeniden değerleme ve teminat güçlendirme mevcut durumu korur.',
+              context.s(
+                'İhtar, yeniden yapılandırma, takip, tasfiye ve çözüm adımları temerrüt ve bağlı teminatın durumunu değiştirir. Yeniden değerleme ve teminat güçlendirme mevcut durumu korur.',
+                'Notice, restructure, enforcement, liquidation, and resolution steps change default and collateral state. Revaluation and lien hardening keep the current state.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

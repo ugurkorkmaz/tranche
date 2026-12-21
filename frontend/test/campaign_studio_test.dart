@@ -195,20 +195,20 @@ Future<void> _selectOperatorTab(WidgetTester tester, String label) async {
 }
 
 void main() {
-  testWidgets('Operators manage the campaign catalog', (tester) async {
+  testWidgets('Admins manage the campaign catalog and pricing', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 3600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final controller = AppController(
       initialBaseUrl: 'http://localhost:8080',
       clientFactory: campaignCatalogApiFactory(),
     );
-    await controller.connect(previewRole: Role.operator);
+    await controller.connect(previewRole: Role.admin);
     await tester.pumpWidget(TrancheApp(controller: controller));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Operatör'));
+    await tester.tap(find.text('Yönetim'));
     await tester.pumpAndSettle();
-    await _selectOperatorTab(tester, 'Kampanyalar');
+    await _selectOperatorTab(tester, 'Kampanyalar ve Fiyatlandırma');
     expect(find.text('Kampanya kataloğu'), findsOneWidget);
     expect(find.text('Henüz kampanya yok'), findsOneWidget);
 

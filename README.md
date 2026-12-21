@@ -36,7 +36,10 @@ live list-backed selectors, installment payment capture, GitHub OAuth login
 with persistent browser sessions, and role-gated Member and Operator views
 with quota revision, transfer, allocation, bridge facility, and
 collateral/default forms, plus read-only audit log and policy evaluation trace
-lists. Operators manage a versioned campaign catalog. The deterministic
+lists. Separate member, operator, and admin panels cover plans and manual
+payments, daily operations, company summary, campaign and participation fee
+pricing, user roles, audit records, and system status in Turkish and English.
+The deterministic
 simulation runner lives in `internal/simulator` and runs through
 `tranche simulate` or the demo-gated campaign simulation studio against an
 isolated database; it is internal tooling and not exposed in the product UI.

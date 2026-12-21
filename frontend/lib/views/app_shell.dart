@@ -6,6 +6,7 @@ import '../core/session_store.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
+import 'admin_view.dart';
 import 'app_section.dart';
 import 'member_view.dart';
 import 'operator_view.dart';
@@ -59,6 +60,7 @@ class _AppShellState extends State<AppShell> {
       AppSection.overview,
       AppSection.member,
       AppSection.operator,
+      AppSection.admin,
     ];
   }
 
@@ -74,22 +76,31 @@ class _AppShellState extends State<AppShell> {
         controller: controller,
         initialTab: _operatorTab,
       ),
+      AppSection.admin => AdminView(controller: controller),
     };
   }
 
-  String _titleFor(AppSection section) {
+  String _titleFor(BuildContext context, AppSection section) {
     return switch (section) {
-      AppSection.overview => 'Genel Bakış',
-      AppSection.member => 'Katılımcı',
-      AppSection.operator => 'Operatör',
+      AppSection.overview => context.s('Genel Bakış', 'Overview'),
+      AppSection.member => context.s('Katılımcı', 'Member'),
+      AppSection.operator => context.s('Operatör', 'Operator'),
+      AppSection.admin => context.s('Yönetim', 'Admin'),
     };
   }
 
-  String _captionFor(AppSection section) {
+  String _captionFor(BuildContext context, AppSection section) {
     return switch (section) {
-      AppSection.overview => 'Ürünü gör ve dene',
-      AppSection.member => 'Kota ve erken çıkış',
-      AppSection.operator => 'Havuz, likidite, teminat',
+      AppSection.overview => context.s(
+        'Ürünü gör ve dene',
+        'See and try the product',
+      ),
+      AppSection.member => context.s(
+        'Planım ve ödemelerim',
+        'My plan and payments',
+      ),
+      AppSection.operator => context.s('Günlük operasyon', 'Daily operations'),
+      AppSection.admin => context.s('Şirket yönetimi', 'Company management'),
     };
   }
 
@@ -98,13 +109,16 @@ class _AppShellState extends State<AppShell> {
       AppSection.overview => Icons.space_dashboard_outlined,
       AppSection.member => Icons.person_outline_rounded,
       AppSection.operator => Icons.tune_rounded,
+      AppSection.admin => Icons.admin_panel_settings_outlined,
     };
   }
 
   Role _requiredRoleFor(AppSection section) {
-    return section == AppSection.member || section == AppSection.overview
-        ? Role.member
-        : Role.operator;
+    return switch (section) {
+      AppSection.member || AppSection.overview => Role.member,
+      AppSection.operator => Role.operator,
+      AppSection.admin => Role.admin,
+    };
   }
 
   @override
@@ -196,33 +210,18 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final config = controller.config;
     final role = controller.effectiveRole;
-    final host =
-        Uri.tryParse(controller.baseUrl)?.authority ?? controller.baseUrl;
-    final authText = config?.authJwt == true ? 'JWT yetkisi' : 'yerel mod';
     final actions = <Widget>[
-      _StatusPill(
-        icon: Icons.circle,
-        iconColor: AppColors.green,
-        text: host,
-        tooltip: controller.baseUrl,
-      ),
-      _StatusPill(
-        icon: Icons.shield_outlined,
-        text: authText,
-        tooltip: 'TRANCHE_AUTH_MODE',
-      ),
       if (controller.demoMode)
-        const _StatusPill(
+        _StatusPill(
           icon: Icons.science_outlined,
-          text: 'demo açık',
+          text: context.s('Demo', 'Demo'),
           tone: _PillTone.warning,
-          tooltip: 'TRANCHE_DEMO_MODE açık',
+          tooltip: context.s('Demo modu açık', 'Demo mode is on'),
         ),
       if (controller.authDisabled)
         PopupMenuButton<Role>(
-          tooltip: 'Önizleme rolünü değiştir',
+          tooltip: context.s('Önizleme rolünü değiştir', 'Change preview role'),
           onSelected: controller.setPreviewRole,
           itemBuilder: (context) => Role.values
               .map(
@@ -237,7 +236,12 @@ class _TopBar extends StatelessWidget {
                         size: 18,
                       ),
                       const SizedBox(width: 8),
-                      Text('${roleTitle(item)} olarak önizle'),
+                      Text(
+                        context.s(
+                          '${roleDisplayName(context, item)} olarak önizle',
+                          'Preview as ${roleDisplayName(context, item)}',
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -245,16 +249,22 @@ class _TopBar extends StatelessWidget {
               .toList(growable: false),
           child: _StatusPill(
             icon: Icons.badge_outlined,
-            text: 'önizleme: ${roleLabel(role)}',
+            text: context.s(
+              'Önizleme: ${roleDisplayName(context, role)}',
+              'Preview: ${roleDisplayName(context, role)}',
+            ),
             trailing: const Icon(Icons.expand_more_rounded, size: 16),
-            tooltip: 'Yerel önizleme rolü (yetki kapalı)',
+            tooltip: context.s(
+              'Yerel önizleme rolü (yetki kapalı)',
+              'Local preview role (auth off)',
+            ),
           ),
         )
       else
         _StatusPill(
           icon: Icons.badge_outlined,
-          text: '${roleLabel(role)} · ${controller.subject ?? 'token'}',
-          tooltip: 'JWT içindeki rol: ${roleLabel(role)}',
+          text: '${controller.displayName} · ${roleDisplayName(context, role)}',
+          tooltip: controller.subject ?? '',
         ),
       LanguageMenuButton(controller: controller),
       OutlinedButton.icon(
@@ -265,8 +275,8 @@ class _TopBar extends StatelessWidget {
           visualDensity: VisualDensity.compact,
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
         ),
-        icon: const Icon(Icons.settings_ethernet_rounded, size: 16),
-        label: const Text('Bağlantı'),
+        icon: const Icon(Icons.manage_accounts_outlined, size: 16),
+        label: Text(context.s('Hesap', 'Account')),
       ),
     ];
     return Container(
@@ -303,20 +313,12 @@ class _TopBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: AppColors.brandSoft,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Text(
-              'WEB',
-              style: TextStyle(
-                color: AppColors.brand,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
-              ),
+          Text(
+            context.s('Tasarruf havuzu', 'Savings pool'),
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(width: 16),
@@ -341,7 +343,6 @@ class _StatusPill extends StatelessWidget {
   const _StatusPill({
     required this.icon,
     required this.text,
-    this.iconColor,
     this.tone = _PillTone.neutral,
     this.trailing,
     this.tooltip,
@@ -349,7 +350,6 @@ class _StatusPill extends StatelessWidget {
 
   final IconData icon;
   final String text;
-  final Color? iconColor;
   final _PillTone tone;
   final Widget? trailing;
   final String? tooltip;
@@ -372,7 +372,7 @@ class _StatusPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(icon, size: 12, color: iconColor ?? foreground),
+          Icon(icon, size: 12, color: foreground),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -412,8 +412,8 @@ class _SideNav extends StatelessWidget {
   final AppController controller;
   final List<AppSection> sections;
   final AppSection selected;
-  final String Function(AppSection) titleFor;
-  final String Function(AppSection) captionFor;
+  final String Function(BuildContext, AppSection) titleFor;
+  final String Function(BuildContext, AppSection) captionFor;
   final IconData Function(AppSection) iconFor;
   final Role Function(AppSection) requiredRoleFor;
   final ValueChanged<AppSection> onSelect;
@@ -427,11 +427,11 @@ class _SideNav extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text(
-              'ÇALIŞMA ALANI',
-              style: TextStyle(
+              context.s('ÇALIŞMA ALANI', 'WORKSPACE'),
+              style: const TextStyle(
                 color: AppColors.muted,
                 fontSize: 10.5,
                 fontWeight: FontWeight.w700,
@@ -442,8 +442,8 @@ class _SideNav extends StatelessWidget {
           const SizedBox(height: 10),
           for (final section in sections) ...<Widget>[
             _SideNavItem(
-              title: titleFor(section),
-              caption: captionFor(section),
+              title: titleFor(context, section),
+              caption: captionFor(context, section),
               icon: iconFor(section),
               selected: section == selected,
               locked: !controller.allows(requiredRoleFor(section)),
@@ -463,7 +463,10 @@ class _SideNav extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Rol: ${roleLabel(controller.effectiveRole)}',
+                  context.s(
+                    'Rol: ${roleDisplayName(context, controller.effectiveRole)}',
+                    'Role: ${roleDisplayName(context, controller.effectiveRole)}',
+                  ),
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
@@ -471,7 +474,15 @@ class _SideNav extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  controller.authJwt ? 'Rol bilgisi JWT token içinden okunur.' : 'Yetki kapalı. Üst çubuktaki önizleme menüsüyle rolleri deneyebilirsiniz.',
+                  controller.authJwt
+                      ? context.s(
+                          'Rolünüz hesabınıza bağlıdır.',
+                          'Your role comes from your account.',
+                        )
+                      : context.s(
+                          'Yetki kapalı. Rolleri üst çubuktaki önizleme menüsünden deneyebilirsiniz.',
+                          'Auth is off. Try roles from the preview menu in the top bar.',
+                        ),
                   style: const TextStyle(
                     color: AppColors.muted,
                     fontSize: 11.5,
@@ -572,7 +583,7 @@ class _HorizontalNav extends StatelessWidget {
   final AppController controller;
   final List<AppSection> sections;
   final AppSection selected;
-  final String Function(AppSection) titleFor;
+  final String Function(BuildContext, AppSection) titleFor;
   final IconData Function(AppSection) iconFor;
   final Role Function(AppSection) requiredRoleFor;
   final ValueChanged<AppSection> onSelect;
@@ -597,7 +608,7 @@ class _HorizontalNav extends StatelessWidget {
                       : Icons.lock_outline_rounded,
                   size: 16,
                 ),
-                label: Text(titleFor(section)),
+                label: Text(titleFor(context, section)),
               ),
               const SizedBox(width: 8),
             ],
@@ -658,97 +669,174 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     }
     setState(() {
       _submitting = false;
-      _error = widget.controller.connectionError ?? 'Bağlantı kurulamadı.';
+      _error =
+          widget.controller.connectionError ??
+          context.s('Bağlantı kurulamadı.', 'Could not connect.');
     });
+  }
+
+  void _startGitHubLogin() {
+    final loginPath =
+        widget.controller.config?.githubLoginUrl.isNotEmpty == true
+        ? widget.controller.config!.githubLoginUrl
+        : '/v1/auth/github/login';
+    openExternalUrl('${widget.controller.baseUrl}$loginPath');
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final controller = widget.controller;
+    final githubEnabled =
+        controller.config?.githubOAuthEnabled == true &&
+        controller.config?.authJwt == true;
     return AlertDialog(
-      title: const Text('API bağlantısı'),
+      title: Text(context.s('Hesap', 'Account')),
       content: SizedBox(
-        width: 480,
+        width: 500,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Text(
-                'API adresini veya token bilgisini değiştirin. Tarayıcının bağlandığı adres sunucudaki TRANCHE_CORS_ORIGINS listesinde olmalıdır.',
-                style: theme.textTheme.bodySmall,
-              ),
-              if (controller.config?.githubOAuthEnabled == true &&
-                  controller.config?.authJwt == true) ...<Widget>[
-                const SizedBox(height: 16),
+              if (controller.authJwt && controller.token != null) ...<Widget>[
+                Row(
+                  children: <Widget>[
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: AppColors.brandSoft,
+                      child: Icon(
+                        Icons.person_outline_rounded,
+                        color: AppColors.brand,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            controller.displayName,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            context.s(
+                              '${controller.subject ?? '—'} · ${roleDisplayName(context, controller.effectiveRole)}',
+                              '${controller.subject ?? '—'} · ${roleDisplayName(context, controller.effectiveRole)}',
+                            ),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (githubEnabled) ...<Widget>[
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed: _submitting
-                        ? null
-                        : () {
-                            final loginPath =
-                                controller.config!.githubLoginUrl.isEmpty
-                                ? '/v1/auth/github/login'
-                                : controller.config!.githubLoginUrl;
-                            openExternalUrl('${controller.baseUrl}$loginPath');
-                          },
+                    onPressed: _submitting ? null : _startGitHubLogin,
                     icon: const Icon(Icons.login_rounded, size: 18),
                     label: Text(
                       context.s('GitHub ile giriş yap', 'Sign in with GitHub'),
                     ),
                   ),
                 ),
+                const SizedBox(height: 8),
+                Text(
+                  context.s(
+                    'Rolünüz GitHub hesabınıza bağlıdır. Çıkış yapıp başka bir hesapla giriş yapabilirsiniz.',
+                    'Your role is tied to your GitHub account. Sign out to continue with another account.',
+                  ),
+                  style: theme.textTheme.bodySmall,
+                ),
                 const SizedBox(height: 14),
               ],
-              const SizedBox(height: 16),
-              TextField(
-                controller: _urlController,
-                enabled: !_submitting,
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'API adresi'),
-                onSubmitted: (_) => _submit(),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _tokenController,
-                enabled: !_submitting,
-                obscureText: true,
-                autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: 'Bearer token',
-                  helperText:
-                      'Yalnızca sunucu JWT yetkisi kullanıyorsa gerekir.',
-                ),
-                onSubmitted: (_) => _submit(),
-              ),
               if (controller.authDisabled) ...<Widget>[
-                const SizedBox(height: 12),
                 DropdownButtonFormField<Role>(
                   isExpanded: true,
                   initialValue: _previewRole,
-                  decoration: const InputDecoration(
-                    labelText: 'Yerel önizleme rolü',
+                  decoration: InputDecoration(
+                    labelText: context.s('Önizleme rolü', 'Preview role'),
                   ),
                   items: Role.values
                       .map(
                         (role) => DropdownMenuItem<Role>(
                           value: role,
-                          child: Text(roleTitle(role)),
+                          child: Text(roleDisplayName(context, role)),
                         ),
                       )
                       .toList(growable: false),
                   onChanged: _submitting
                       ? null
                       : (value) {
-                          if (value != null) {
-                            setState(() => _previewRole = value);
-                          }
+                          if (value == null) return;
+                          setState(() => _previewRole = value);
+                          controller.setPreviewRole(value);
                         },
                 ),
+                const SizedBox(height: 12),
               ],
+              Theme(
+                data: theme.copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(top: 8),
+                  title: Text(
+                    context.s('Geliştirici bağlantısı', 'Developer connection'),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  children: <Widget>[
+                    TextField(
+                      controller: _urlController,
+                      enabled: !_submitting,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      decoration: InputDecoration(
+                        labelText: context.s('API adresi', 'API URL'),
+                        hintText: 'http://localhost:8080',
+                      ),
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    if (controller.authJwt) ...<Widget>[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _tokenController,
+                        enabled: !_submitting,
+                        obscureText: true,
+                        autocorrect: false,
+                        decoration: InputDecoration(
+                          labelText: context.s(
+                            'Erişim anahtarı (isteğe bağlı)',
+                            'Access token (optional)',
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _submitting ? null : _submit,
+                        icon: _submitting
+                            ? const InlineSpinner(size: 15)
+                            : const Icon(Icons.link_rounded, size: 17),
+                        label: Text(
+                          _submitting
+                              ? context.s('Bağlanıyor…', 'Connecting…')
+                              : context.s('Bağlan', 'Connect'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               if (_error != null) ...<Widget>[
                 const SizedBox(height: 14),
                 InlineBanner(
@@ -774,13 +862,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
           ),
         TextButton(
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: Text(context.s('Vazgeç', 'Cancel')),
-        ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: _submitting
-              ? BusyLabel(label: context.s('Bağlanıyor', 'Connecting'))
-              : Text(context.s('Bağlan', 'Connect')),
+          child: Text(context.s('Kapat', 'Close')),
         ),
       ],
     );

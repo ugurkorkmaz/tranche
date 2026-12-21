@@ -622,6 +622,85 @@ void main() {
     expect(find.text('Sanal saat'), findsNothing);
   });
 
+  testWidgets('Operator campaigns tab is view-only and selects a campaign', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = AppController(
+      initialBaseUrl: 'http://localhost:8080',
+      clientFactory: shellApiFactory(demoMode: false),
+    );
+    await controller.connect(previewRole: Role.operator);
+    await tester.pumpWidget(TrancheApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Operatör'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kampanyalar (görüntüle)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Yönetim panelinden yapılır'), findsOneWidget);
+    expect(find.text('Kampanya oluştur'), findsNothing);
+    expect(find.text('Henüz aktif kampanya yok'), findsOneWidget);
+  });
+
+  testWidgets('Language switch updates navigation and overview copy', (
+    tester,
+  ) async {
+    final controller = AppController(
+      initialBaseUrl: 'http://localhost:8080',
+      clientFactory: shellApiFactory(demoMode: false),
+    );
+    await controller.connect(previewRole: Role.operator);
+    await tester.pumpWidget(TrancheApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.text('Genel Bakış'), findsOneWidget);
+    expect(find.text('Taksitle birikim, sırayla teslimat'), findsOneWidget);
+
+    controller.setLanguage('en');
+    await tester.pumpAndSettle();
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Member'), findsOneWidget);
+    expect(find.text('Operator'), findsOneWidget);
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.text('Save together, receive in turn'), findsOneWidget);
+    expect(find.text('Participation fee revenue'), findsOneWidget);
+
+    controller.setLanguage('tr');
+    await tester.pumpAndSettle();
+    expect(find.text('Taksitle birikim, sırayla teslimat'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Admin panel shows company, pricing, users, audit, and system tabs',
+    (tester) async {
+      final controller = AppController(
+        initialBaseUrl: 'http://localhost:8080',
+        clientFactory: shellApiFactory(demoMode: true),
+      );
+      await controller.connect(previewRole: Role.admin);
+      await tester.pumpWidget(TrancheApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Yönetim'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yönetim paneli'), findsOneWidget);
+      expect(find.text('Şirket Özeti'), findsOneWidget);
+      expect(find.text('Kampanyalar ve Fiyatlandırma'), findsOneWidget);
+      expect(find.text('Kullanıcılar ve Yetkiler'), findsOneWidget);
+      expect(find.text('Kayıtlar ve Denetim'), findsOneWidget);
+      expect(find.text('Sistem Durumu'), findsOneWidget);
+
+      await tester.tap(find.text('Kullanıcılar ve Yetkiler'));
+      await tester.pumpAndSettle();
+      expect(find.text('GitHub rol eşlemesi'), findsOneWidget);
+
+      await tester.tap(find.text('Sistem Durumu'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ödeme kanalı bağlı değil'), findsWidgets);
+    },
+  );
+
   testWidgets('Member preview role is gated out of the operator workspace', (
     tester,
   ) async {
@@ -635,12 +714,12 @@ void main() {
 
     await tester.tap(find.text('Operatör'));
     await tester.pumpAndSettle();
-    expect(find.text('Operatör görünümü operatör rolü ister'), findsOneWidget);
+    expect(find.text('Operatör paneli operatör rolü ister'), findsOneWidget);
 
     await tester.tap(find.text('Katılımcı'));
     await tester.pumpAndSettle();
-    expect(find.text('Katılımcı görünümü'), findsOneWidget);
-    expect(find.text('Kota seçin'), findsOneWidget);
+    expect(find.text('Katılımcı paneli'), findsOneWidget);
+    expect(find.text('Plan seçin'), findsOneWidget);
   });
 
   testWidgets('Connection screen connects to a mock API', (tester) async {
@@ -733,7 +812,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Planı aç').first);
       await tester.pumpAndSettle();
-      expect(find.text('Katılımcı görünümü'), findsOneWidget);
+      expect(find.text('Katılımcı paneli'), findsOneWidget);
       expect(find.textContaining('Ayşe Yılmaz'), findsWidgets);
       expect(find.text('Taksit planı ve ödemeler'), findsOneWidget);
     },
@@ -755,7 +834,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Planı aç').first);
       await tester.pumpAndSettle();
-      expect(find.text('Katılımcı görünümü'), findsOneWidget);
+      expect(find.text('Katılımcı paneli'), findsOneWidget);
       expect(find.text('Tahsilat kaydet'), findsWidgets);
       expect(find.text('TOPLAM KATILIM PAYI'), findsOneWidget);
       expect(find.text('240,00 TRY'), findsWidgets);
@@ -796,10 +875,6 @@ void main() {
       expect(
         (paymentPosts.single['body'] as Map<String, dynamic>)['period_no'],
         1,
-      );
-      expect(
-        (paymentPosts.single['body'] as Map<String, dynamic>)['policy_version'],
-        'v1',
       );
 
       await tester.ensureVisible(find.text('Erken çıkış talebi oluştur'));

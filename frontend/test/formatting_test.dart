@@ -53,4 +53,17 @@ void main() {
     expect(shortId('1234567890', length: 6), '123456…');
     expect(shortId('abc', length: 6), 'abc');
   });
+
+  test('switches enum, reason, and percent labels to English', () {
+    addTearDown(() => setFormattingLanguage('tr'));
+    setFormattingLanguage('en');
+    expect(enumLabel('QUOTA_STATE_ACTIVE'), 'Active');
+    expect(enumLabel('DELIVERY_STRATEGY_LOTTERY'), 'Lottery');
+    expect(reasonLabel('REASON_CODE_EARLY_EXIT'), 'Early exit');
+    expect(reasonLabel('REASON_CODE_POLICY_REJECTED'), 'Policy rule rejected');
+    expect(formatBpsPercent(200), '2%');
+    expect(formatBpsPercent(150), '1.5%');
+    setFormattingLanguage('tr');
+    expect(formatBpsPercent(150), '%1,5');
+  });
 }

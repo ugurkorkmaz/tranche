@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_exception.dart';
 import '../../core/formatting.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/money.dart';
 import '../../state/app_controller.dart';
@@ -113,10 +114,13 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
       final parsed = int.tryParse(versionText);
       if (parsed == null || parsed <= 0) {
         setState(
-          () => _traceError = const ApiException(
+          () => _traceError = ApiException(
             statusCode: null,
             code: 'REQUEST_VALIDATION_FAILED',
-            message: 'Politika sürümü pozitif bir tam sayı olmalıdır.',
+            message: context.s(
+              'Politika sürümü pozitif bir tam sayı olmalıdır.',
+              'Policy version must be a positive integer.',
+            ),
           ),
         );
         return;
@@ -185,10 +189,13 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
     final id = _transactionId.text.trim();
     if (id.isEmpty) {
       setState(
-        () => _transactionError = const ApiException(
+        () => _transactionError = ApiException(
           statusCode: null,
           code: 'REQUEST_VALIDATION_FAILED',
-          message: 'Bir muhasebe işlem kimliği girin.',
+          message: context.s(
+            'Bir muhasebe işlem kimliği girin.',
+            'Enter a ledger transaction id.',
+          ),
         ),
       );
       return;
@@ -219,10 +226,10 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
     final id = _eventId.text.trim();
     if (id.isEmpty) {
       setState(
-        () => _eventError = const ApiException(
+        () => _eventError = ApiException(
           statusCode: null,
           code: 'REQUEST_VALIDATION_FAILED',
-          message: 'Bir olay kimliği girin.',
+          message: context.s('Bir olay kimliği girin.', 'Enter an event id.'),
         ),
       );
       return;
@@ -276,7 +283,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const InlineBanner(
+        InlineBanner(
           icon: Icons.info_outline_rounded,
           message:
               'Denetim günlüğü ve politika değerlendirme izleri salt okunur listelerden gelir. '
@@ -299,14 +306,17 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Widget _buildAuditLogsCard() {
     final logs = _auditLogs;
     return SectionCard(
-      title: 'Denetim günlüğü',
-      subtitle: 'Komut işlemleriyle aynı transaction içinde yazılan değiştirilemez denetim kayıtları; en yeniden eskiye sıralanır.',
+      title: context.s('Denetim günlüğü', 'Audit log'),
+      subtitle: context.s(
+        'Komut işlemleriyle aynı transaction içinde yazılan değiştirilemez denetim kayıtları; en yeniden eskiye sıralanır.',
+        'Immutable audit records written in the same transaction as commands, newest first.',
+      ),
       trailing: OutlinedButton.icon(
         onPressed: _auditBusy ? null : _loadAuditLogs,
         icon: _auditBusy
             ? const InlineSpinner(size: 15)
             : const Icon(Icons.refresh_rounded, size: 16),
-        label: const Text('Yenile'),
+        label: Text(context.s('Yenile', 'Refresh')),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,7 +331,9 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 TextField(
                   controller: _auditActor,
                   enabled: !_auditBusy,
-                  decoration: const InputDecoration(labelText: 'Aktör'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Aktör', 'Actor'),
+                  ),
                 ),
               ),
               _field(
@@ -329,7 +341,9 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 TextField(
                   controller: _auditAction,
                   enabled: !_auditBusy,
-                  decoration: const InputDecoration(labelText: 'Eylem'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Eylem', 'Action'),
+                  ),
                 ),
               ),
               _field(
@@ -337,7 +351,9 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 TextField(
                   controller: _auditEntityType,
                   enabled: !_auditBusy,
-                  decoration: const InputDecoration(labelText: 'Varlık türü'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Varlık türü', 'Entity type'),
+                  ),
                 ),
               ),
               _field(
@@ -345,8 +361,11 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 TextField(
                   controller: _auditEntityId,
                   enabled: !_auditBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Varlık kimliği (UUID)',
+                  decoration: InputDecoration(
+                    labelText: context.s(
+                      'Varlık kimliği (UUID)',
+                      'Entity id (UUID)',
+                    ),
                     prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                   ),
                 ),
@@ -354,11 +373,11 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
               FilledButton.icon(
                 onPressed: _auditBusy ? null : _loadAuditLogs,
                 icon: const Icon(Icons.search_rounded, size: 17),
-                label: const Text('Filtrele'),
+                label: Text(context.s('Filtrele', 'Filter')),
               ),
               TextButton(
                 onPressed: _auditBusy ? null : _resetAuditFilters,
-                child: const Text('Temizle'),
+                child: Text(context.s('Temizle', 'Clear')),
               ),
             ],
           ),
@@ -368,16 +387,25 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
           ],
           const SizedBox(height: 14),
           if (logs == null && _auditError == null)
-            const EmptyState(
+            EmptyState(
               icon: Icons.history_rounded,
-              title: 'Denetim günlüğü yükleniyor',
-              message: 'Sunucudaki denetim kayıtları okunuyor.',
+              title: context.s(
+                'Denetim günlüğü yükleniyor',
+                'Loading audit log',
+              ),
+              message: context.s(
+                'Sunucudaki denetim kayıtları okunuyor.',
+                'Reading audit records from the server.',
+              ),
             )
           else if (logs != null && logs.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.history_rounded,
-              title: 'Denetim kaydı yok',
-              message: 'Bu filtrelere uyan denetim kaydı bulunamadı.',
+              title: context.s('Denetim kaydı yok', 'No audit records'),
+              message: context.s(
+                'Bu filtrelere uyan denetim kaydı bulunamadı.',
+                'No audit record matches these filters.',
+              ),
             )
           else if (logs != null) ...<Widget>[
             Text(
@@ -392,15 +420,19 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 dataRowMinHeight: 44,
                 dataRowMaxHeight: 60,
                 columnSpacing: 20,
-                columns: const <DataColumn>[
-                  DataColumn(label: Text('Zaman')),
-                  DataColumn(label: Text('Aktör')),
-                  DataColumn(label: Text('Eylem')),
-                  DataColumn(label: Text('Varlık türü')),
-                  DataColumn(label: Text('Varlık kimliği')),
-                  DataColumn(label: Text('Karar')),
-                  DataColumn(label: Text('Politika')),
-                  DataColumn(label: Text('Meta veri')),
+                columns: <DataColumn>[
+                  DataColumn(label: Text(context.s('Zaman', 'Time'))),
+                  DataColumn(label: Text(context.s('Aktör', 'Actor'))),
+                  DataColumn(label: Text(context.s('Eylem', 'Action'))),
+                  DataColumn(
+                    label: Text(context.s('Varlık türü', 'Entity type')),
+                  ),
+                  DataColumn(
+                    label: Text(context.s('Varlık kimliği', 'Entity id')),
+                  ),
+                  DataColumn(label: Text(context.s('Karar', 'Decision'))),
+                  DataColumn(label: Text(context.s('Politika', 'Policy'))),
+                  DataColumn(label: Text(context.s('Meta veri', 'Metadata'))),
                 ],
                 rows: <DataRow>[
                   for (final log in logs)
@@ -469,14 +501,20 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Widget _buildEvalTracesCard() {
     final traces = _evalTraces;
     return SectionCard(
-      title: 'Politika değerlendirme izleri',
-      subtitle: 'Her politika değerlendirmesinin kararı, girdi özeti, süresi ve imzalı anlık görüntü bağlantısı; en yeniden eskiye sıralanır.',
+      title: context.s(
+        'Politika değerlendirme izleri',
+        'Policy evaluation traces',
+      ),
+      subtitle: context.s(
+        'Her politika değerlendirmesinin kararı, girdi özeti, süresi ve imzalı anlık görüntü bağlantısı; en yeniden eskiye sıralanır.',
+        'Decision, input digest, duration, and signed snapshot link for each policy evaluation, newest first.',
+      ),
       trailing: OutlinedButton.icon(
         onPressed: _traceBusy ? null : _loadEvalTraces,
         icon: _traceBusy
             ? const InlineSpinner(size: 15)
             : const Icon(Icons.refresh_rounded, size: 16),
-        label: const Text('Yenile'),
+        label: Text(context.s('Yenile', 'Refresh')),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -491,8 +529,8 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 TextField(
                   controller: _tracePolicyKey,
                   enabled: !_traceBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Politika anahtarı',
+                  decoration: InputDecoration(
+                    labelText: context.s('Politika anahtarı', 'Policy key'),
                   ),
                 ),
               ),
@@ -502,7 +540,9 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   controller: _traceVersion,
                   enabled: !_traceBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Sürüm'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Sürüm', 'Version'),
+                  ),
                 ),
               ),
               _field(
@@ -511,14 +551,14 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   label: 'Karar',
                   value: _traceReason,
                   enabled: !_traceBusy,
-                  options: const <SelectOption<String>>[
+                  options: <SelectOption<String>>[
                     SelectOption(
                       value: 'REASON_CODE_UNSPECIFIED',
-                      label: 'Tüm kararlar',
+                      label: context.s('Tüm kararlar', 'All decisions'),
                     ),
                     SelectOption(
                       value: 'REASON_CODE_POLICY_APPROVED',
-                      label: 'Onaylandı (POLICY_APPROVED)',
+                      label: context.s('Onaylandı', 'Approved'),
                     ),
                     SelectOption(
                       value: 'REASON_CODE_POLICY_REJECTED',
@@ -534,11 +574,11 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
               FilledButton.icon(
                 onPressed: _traceBusy ? null : _loadEvalTraces,
                 icon: const Icon(Icons.search_rounded, size: 17),
-                label: const Text('Filtrele'),
+                label: Text(context.s('Filtrele', 'Filter')),
               ),
               TextButton(
                 onPressed: _traceBusy ? null : _resetTraceFilters,
-                child: const Text('Temizle'),
+                child: Text(context.s('Temizle', 'Clear')),
               ),
             ],
           ),
@@ -548,15 +588,21 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
           ],
           const SizedBox(height: 14),
           if (traces == null && _traceError == null)
-            const EmptyState(
+            EmptyState(
               icon: Icons.psychology_alt_outlined,
-              title: 'Değerlendirme izleri yükleniyor',
-              message: 'Politika değerlendirme kayıtları okunuyor.',
+              title: context.s(
+                'Değerlendirme izleri yükleniyor',
+                'Loading evaluation traces',
+              ),
+              message: context.s(
+                'Politika değerlendirme kayıtları okunuyor.',
+                'Reading policy evaluation records.',
+              ),
             )
           else if (traces != null && traces.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.psychology_alt_outlined,
-              title: 'Değerlendirme izi yok',
+              title: context.s('Değerlendirme izi yok', 'No evaluation traces'),
               message:
                   'Bu filtrelere uyan politika değerlendirme izi bulunamadı.',
             )
@@ -573,15 +619,23 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 dataRowMinHeight: 44,
                 dataRowMaxHeight: 60,
                 columnSpacing: 20,
-                columns: const <DataColumn>[
-                  DataColumn(label: Text('Zaman')),
-                  DataColumn(label: Text('Politika sürümü')),
-                  DataColumn(label: Text('Karar')),
-                  DataColumn(label: Text('Sonuç')),
-                  DataColumn(label: Text('Süre (µs)')),
-                  DataColumn(label: Text('İz kimliği')),
-                  DataColumn(label: Text('Girdi özeti')),
-                  DataColumn(label: Text('Anlık görüntü')),
+                columns: <DataColumn>[
+                  DataColumn(label: Text(context.s('Zaman', 'Time'))),
+                  DataColumn(
+                    label: Text(context.s('Politika sürümü', 'Policy version')),
+                  ),
+                  DataColumn(label: Text(context.s('Karar', 'Decision'))),
+                  DataColumn(label: Text(context.s('Sonuç', 'Result'))),
+                  DataColumn(
+                    label: Text(context.s('Süre (µs)', 'Duration (µs)')),
+                  ),
+                  DataColumn(label: Text(context.s('İz kimliği', 'Trace id'))),
+                  DataColumn(
+                    label: Text(context.s('Girdi özeti', 'Input digest')),
+                  ),
+                  DataColumn(
+                    label: Text(context.s('Anlık görüntü', 'Snapshot')),
+                  ),
                 ],
                 rows: <DataRow>[
                   for (final trace in traces)
@@ -656,7 +710,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Widget _buildAccountsCard() {
     final accounts = _accounts;
     return SectionCard(
-      title: 'Hesap planı',
+      title: context.s('Hesap planı', 'Chart of accounts'),
       subtitle:
           'Muhasebe modülündeki hazır hesaplar; kod sırasına göre listelenir.',
       trailing: OutlinedButton.icon(
@@ -664,7 +718,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
         icon: _accountsBusy
             ? const InlineSpinner(size: 15)
             : const Icon(Icons.refresh_rounded, size: 16),
-        label: const Text('Yenile'),
+        label: Text(context.s('Yenile', 'Refresh')),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -672,16 +726,25 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
           if (_accountsError != null)
             ApiErrorPanel(error: _accountsError!, onRetry: _loadAccounts)
           else if (accounts == null)
-            const EmptyState(
+            EmptyState(
               icon: Icons.account_tree_outlined,
-              title: 'Hesap planı yükleniyor',
-              message: 'Muhasebe modülünden hesaplar okunuyor.',
+              title: context.s(
+                'Hesap planı yükleniyor',
+                'Loading chart of accounts',
+              ),
+              message: context.s(
+                'Muhasebe modülünden hesaplar okunuyor.',
+                'Reading accounts from the ledger module.',
+              ),
             )
           else if (accounts.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.account_tree_outlined,
-              title: 'Hesap dönmedi',
-              message: 'Muhasebe modülü boş bir hesap planı döndürdü.',
+              title: context.s('Hesap dönmedi', 'No accounts returned'),
+              message: context.s(
+                'Muhasebe modülü boş bir hesap planı döndürdü.',
+                'The ledger module returned an empty chart of accounts.',
+              ),
             )
           else
             SingleChildScrollView(
@@ -691,12 +754,14 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 dataRowMinHeight: 40,
                 dataRowMaxHeight: 46,
                 columnSpacing: 24,
-                columns: const <DataColumn>[
-                  DataColumn(label: Text('Kod')),
-                  DataColumn(label: Text('Ad')),
-                  DataColumn(label: Text('Tür')),
-                  DataColumn(label: Text('Normal taraf')),
-                  DataColumn(label: Text('Sistem')),
+                columns: <DataColumn>[
+                  DataColumn(label: Text(context.s('Kod', 'Code'))),
+                  DataColumn(label: Text(context.s('Ad', 'Name'))),
+                  DataColumn(label: Text(context.s('Tür', 'Type'))),
+                  DataColumn(
+                    label: Text(context.s('Normal taraf', 'Normal side')),
+                  ),
+                  DataColumn(label: Text(context.s('Sistem', 'System'))),
                 ],
                 rows: <DataRow>[
                   for (final account in accounts)
@@ -714,7 +779,13 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                         DataCell(Text(account.name)),
                         DataCell(Text(enumLabel(account.accountType))),
                         DataCell(Text(enumLabel(account.normalBalance))),
-                        DataCell(Text(account.isSystem ? 'Evet' : 'Hayır')),
+                        DataCell(
+                          Text(
+                            account.isSystem
+                                ? context.s('Evet', 'Yes')
+                                : context.s('Hayır', 'No'),
+                          ),
+                        ),
                       ],
                     ),
                 ],
@@ -728,8 +799,14 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Widget _buildTransactionCard() {
     final transaction = _transaction;
     return SectionCard(
-      title: 'Muhasebe işlemi sorgulama',
-      subtitle: 'Kaydedilmiş bir işlemi ve borç/alacak satırlarını işlem kimliğiyle görüntüleyin.',
+      title: context.s(
+        'Muhasebe işlemi sorgulama',
+        'Ledger transaction lookup',
+      ),
+      subtitle: context.s(
+        'Kaydedilmiş bir işlemi ve borç/alacak satırlarını işlem kimliğiyle görüntüleyin.',
+        'View a recorded transaction and its debit/credit lines by transaction id.',
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -740,8 +817,11 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 child: TextField(
                   controller: _transactionId,
                   enabled: !_transactionBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'İşlem kimliği (gelişmiş)',
+                  decoration: InputDecoration(
+                    labelText: context.s(
+                      'İşlem kimliği (gelişmiş)',
+                      'Transaction id (advanced)',
+                    ),
                     prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                   ),
                   onSubmitted: (_) => _loadTransaction(),
@@ -753,7 +833,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 icon: _transactionBusy
                     ? const InlineSpinner(size: 16)
                     : const Icon(Icons.search_rounded, size: 18),
-                label: const Text('İşlemi yükle'),
+                label: Text(context.s('İşlemi yükle', 'Load transaction')),
               ),
             ],
           ),
@@ -763,10 +843,16 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
           ],
           const SizedBox(height: 14),
           if (transaction == null)
-            const EmptyState(
+            EmptyState(
               icon: Icons.receipt_long_outlined,
-              title: 'Henüz muhasebe işlemi yüklenmedi',
-              message: 'Dönem kapanışı veya muhasebe yanıtındaki bir işlem kimliğini girerek dengeli kayıtlarını inceleyebilirsiniz.',
+              title: context.s(
+                'Henüz muhasebe işlemi yüklenmedi',
+                'No ledger transaction loaded yet',
+              ),
+              message: context.s(
+                'Dönem kapanışı veya muhasebe yanıtındaki bir işlem kimliğini girerek dengeli kayıtlarını inceleyebilirsiniz.',
+                'Enter a transaction id from a period close or ledger response to inspect its balanced entries.',
+              ),
             )
           else ...<Widget>[
             Row(
@@ -774,7 +860,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 Expanded(
                   child: Text(
                     transaction.description.isEmpty
-                        ? 'Muhasebe işlemi'
+                        ? context.s('Muhasebe işlemi', 'Ledger transaction')
                         : transaction.description,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -804,7 +890,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   formatTimestamp(transaction.occurredAt),
                 ),
                 InfoEntry(
-                  'Kayıt zamanı',
+                  context.s('Kayıt zamanı', 'Created at'),
                   formatTimestamp(transaction.createdAt),
                 ),
                 InfoEntry(
@@ -812,7 +898,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   CodeBadge(
                     value: transaction.id,
                     copyable: true,
-                    label: 'İşlem',
+                    label: context.s('İşlem', 'Action'),
                     copyLabel: 'İşlem kimliği',
                   ),
                 ),
@@ -826,11 +912,11 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 dataRowMinHeight: 40,
                 dataRowMaxHeight: 46,
                 columnSpacing: 24,
-                columns: const <DataColumn>[
-                  DataColumn(label: Text('#')),
-                  DataColumn(label: Text('Hesap')),
-                  DataColumn(label: Text('Borç')),
-                  DataColumn(label: Text('Alacak')),
+                columns: <DataColumn>[
+                  DataColumn(label: Text(context.s('#', '#'))),
+                  DataColumn(label: Text(context.s('Hesap', 'Account'))),
+                  DataColumn(label: Text(context.s('Borç', 'Debit'))),
+                  DataColumn(label: Text(context.s('Alacak', 'Credit'))),
                 ],
                 rows: <DataRow>[
                   for (final entry in transaction.entries)
@@ -882,8 +968,14 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Widget _buildOutboxCard() {
     final event = _event;
     return SectionCard(
-      title: 'Olay kuyruğu kaydı ve yeniden kuyruklama',
-      subtitle: 'Teslimat durumunu, deneme sayısını ve sahiplenme bilgisini inceleyin; gerekirse olayı yeniden kuyruğa alın.',
+      title: context.s(
+        'Olay kuyruğu kaydı ve yeniden kuyruklama',
+        'Outbox event and replay',
+      ),
+      subtitle: context.s(
+        'Teslimat durumunu, deneme sayısını ve sahiplenme bilgisini inceleyin; gerekirse olayı yeniden kuyruğa alın.',
+        'Inspect delivery status, attempt count, and ownership; replay the event if needed.',
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -894,8 +986,11 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 child: TextField(
                   controller: _eventId,
                   enabled: !_eventBusy && !_replayBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Olay kimliği (UUID)',
+                  decoration: InputDecoration(
+                    labelText: context.s(
+                      'Olay kimliği (UUID)',
+                      'Event id (UUID)',
+                    ),
                     prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                   ),
                   onSubmitted: (_) => _loadEvent(),
@@ -907,7 +1002,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 icon: _eventBusy
                     ? const InlineSpinner(size: 16)
                     : const Icon(Icons.search_rounded, size: 18),
-                label: const Text('Olayı yükle'),
+                label: Text(context.s('Olayı yükle', 'Load event')),
               ),
             ],
           ),
@@ -917,10 +1012,16 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
           ],
           const SizedBox(height: 14),
           if (event == null)
-            const EmptyState(
+            EmptyState(
               icon: Icons.mark_email_unread_outlined,
-              title: 'Henüz olay yüklenmedi',
-              message: 'Bir olay UUID’si girerek teslimat durumunu görebilir ve gerekirse yeniden kuyruğa alabilirsiniz.',
+              title: context.s(
+                'Henüz olay yüklenmedi',
+                'No outbox event loaded yet',
+              ),
+              message: context.s(
+                'Bir olay UUID’si girerek teslimat durumunu görebilir ve gerekirse yeniden kuyruğa alabilirsiniz.',
+                'Enter an event UUID to see delivery status and replay it if needed.',
+              ),
             )
           else ...<Widget>[
             Row(
@@ -928,7 +1029,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 Expanded(
                   child: Text(
                     event.eventType.isEmpty
-                        ? 'Olay kuyruğu kaydı'
+                        ? context.s('Olay kuyruğu kaydı', 'Outbox event')
                         : event.eventType,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -943,8 +1044,20 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   'İlgili kayıt',
                   '${event.aggregateType} · ${event.aggregateId}',
                 ),
-                InfoEntry('Tekilleştirme anahtarı', event.dedupeKey),
-                InfoEntry('Deneme sayısı', '${event.attempts}'),
+                InfoEntry(
+                  context.s(
+                    context.s('Tekilleştirme anahtarı', 'Idempotency key'),
+                    'Idempotency key',
+                  ),
+                  event.dedupeKey,
+                ),
+                InfoEntry(
+                  context.s(
+                    context.s('Deneme sayısı', 'Attempt count'),
+                    'Attempt count',
+                  ),
+                  '${event.attempts}',
+                ),
                 InfoEntry(
                   'Uygunluk zamanı',
                   formatTimestamp(event.availableAt),
@@ -957,8 +1070,20 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   'Sahiplik bitişi',
                   formatTimestamp(event.claimedUntil),
                 ),
-                InfoEntry('Son deneme', formatTimestamp(event.lastAttemptAt)),
-                InfoEntry('Yayınlanma', formatTimestamp(event.publishedAt)),
+                InfoEntry(
+                  context.s(
+                    context.s('Son deneme', 'Last attempt'),
+                    'Last attempt',
+                  ),
+                  formatTimestamp(event.lastAttemptAt),
+                ),
+                InfoEntry(
+                  context.s(
+                    context.s('Yayınlanma', 'Published at'),
+                    'Published at',
+                  ),
+                  formatTimestamp(event.publishedAt),
+                ),
                 InfoEntry(
                   'Son hata',
                   event.lastError.isEmpty ? '—' : event.lastError,
@@ -972,7 +1097,13 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                     copyLabel: 'Olay kimliği',
                   ),
                 ),
-                InfoEntry('Kayıt zamanı', formatTimestamp(event.createdAt)),
+                InfoEntry(
+                  context.s(
+                    context.s('Kayıt zamanı', 'Created at'),
+                    'Created at',
+                  ),
+                  formatTimestamp(event.createdAt),
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -990,7 +1121,9 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                       ? const InlineSpinner(size: 15)
                       : const Icon(Icons.replay_rounded, size: 17),
                   label: Text(
-                    _replayBusy ? 'Kuyruğa alınıyor' : 'Yeniden kuyruğa al',
+                    _replayBusy
+                        ? context.s('Kuyruğa alınıyor', 'Queuing')
+                        : context.s('Yeniden kuyruğa al', 'Replay event'),
                   ),
                 ),
               ],

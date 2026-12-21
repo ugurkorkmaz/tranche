@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_client.dart';
 import '../core/api_exception.dart';
 import '../core/formatting.dart';
 import '../core/jwt.dart';
+import '../core/l10n.dart';
 import '../core/models.dart';
 import '../core/money.dart';
 import '../state/app_controller.dart';
@@ -20,7 +23,7 @@ class MemberView extends StatefulWidget {
 }
 
 class _MemberViewState extends State<MemberView> {
-  late final TextEditingController _quotaIdController;
+  String _selectedQuotaId = '';
   bool _loading = false;
   Object? _error;
   QuotaInfo? _quota;
@@ -37,7 +40,7 @@ class _MemberViewState extends State<MemberView> {
     final initialId =
         controller.selectedQuotaId ??
         (controller.quotas.isNotEmpty ? controller.quotas.first.id : '');
-    _quotaIdController = TextEditingController(text: initialId);
+    _selectedQuotaId = initialId;
     if (initialId.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadQuota(initialId);
@@ -45,40 +48,22 @@ class _MemberViewState extends State<MemberView> {
     }
   }
 
-  @override
-  void dispose() {
-    _quotaIdController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadQuota([
-    String? explicitId,
-    bool preserveExit = false,
-  ]) async {
-    final quotaId = (explicitId ?? _quotaIdController.text).trim();
-    _quotaIdController.text = quotaId;
-    if (quotaId.isEmpty) {
-      setState(
-        () => _error = const ApiException(
-          statusCode: null,
-          code: 'REQUEST_VALIDATION_FAILED',
-          message: 'Bir kota seçin veya kota kimliğini girin.',
-        ),
-      );
-      return;
-    }
+  Future<void> _loadQuota(String quotaId, {bool preserveExit = false}) async {
+    final id = quotaId.trim();
+    if (id.isEmpty) return;
     final api = widget.controller.api;
     if (api == null) return;
     setState(() {
+      _selectedQuotaId = id;
       _loading = true;
       _error = null;
       _exitActionError = null;
       if (!preserveExit) _exit = null;
     });
     try {
-      final quota = await api.getQuota(quotaId);
+      final quota = await api.getQuota(id);
       final pool = await api.getPool(quota.poolId);
-      final schedules = await api.listSchedules(quotaId);
+      final schedules = await api.listSchedules(id);
       if (!mounted) return;
       setState(() {
         _quota = quota;
@@ -126,8 +111,10 @@ class _MemberViewState extends State<MemberView> {
     if (!mounted || result == null) return;
     showMessage(
       context,
-      'Tahsilat kaydedildi: ${formatMoney(result.payment.totalAmount)} '
-      '(taksit ${formatMoney(result.payment.amount)} + katılım payı ${formatMoney(result.payment.feeAmount)})',
+      context.s(
+        'Tahsilat kaydedildi: ${formatMoney(result.payment.totalAmount)} (taksit ${formatMoney(result.payment.amount)} + katılım payı ${formatMoney(result.payment.feeAmount)})',
+        'Payment recorded: ${formatMoney(result.payment.totalAmount)} (installment ${formatMoney(result.payment.amount)} + participation fee ${formatMoney(result.payment.feeAmount)})',
+      ),
     );
     await _loadQuota(quota.id);
     if (!mounted) return;
@@ -155,10 +142,13 @@ class _MemberViewState extends State<MemberView> {
       });
       showMessage(
         context,
-        'Erken çıkış taksidi kaydedildi: ${formatMoney(installment.amount)}',
+        context.s(
+          'Erken çıkış taksidi kaydedildi: ${formatMoney(installment.amount)}',
+          'Early exit installment recorded: ${formatMoney(installment.amount)}',
+        ),
       );
       if (quota != null) {
-        await _loadQuota(quota.id, true);
+        await _loadQuota(quota.id, preserveExit: true);
         if (!mounted) return;
       }
       await widget.controller.refreshLists();
@@ -176,10 +166,10 @@ class _MemberViewState extends State<MemberView> {
     final controller = widget.controller;
     if (_quota == null &&
         !_loading &&
-        _quotaIdController.text.trim().isEmpty &&
+        _selectedQuotaId.isEmpty &&
         controller.quotas.isNotEmpty) {
       final firstId = controller.quotas.first.id;
-      _quotaIdController.text = firstId;
+      _selectedQuotaId = firstId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _quota == null) _loadQuota(firstId);
       });
@@ -187,38 +177,47 @@ class _MemberViewState extends State<MemberView> {
     return RoleGate(
       controller: controller,
       requiredRole: Role.member,
-      featureName: 'Katılımcı görünümü',
+      featureName: context.s('Katılımcı paneli', 'Member panel'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const PageHeader(
-            eyebrow: 'Katılımcı alanı',
-            title: 'Katılımcı görünümü',
-            description: 'Kotanızı seçin; havuz bilgisini, taksit planınızı ve ödeme durumunuzu görün. Erken çıkış talebi oluştururken tüm kararlar ve nedenleri API’den gelir.',
+          PageHeader(
+            eyebrow: context.s('Katılımcı alanı', 'Member area'),
+            title: context.s('Katılımcı paneli', 'Member panel'),
+            description: context.s(
+              'Planınızı seçin; hedefinizi, aylık taksitinizi, katılım payınızı, ödemelerinizi ve teslimat durumunuzu görün.',
+              'Select your plan to see your target, monthly installment, participation fee, payments, and delivery status.',
+            ),
           ),
           const SizedBox(height: 20),
           SectionCard(
-            title: 'Kota seçin',
-            subtitle: 'Sunucudaki kayıtlı kotalardan birini seçin. Farklı bir kota için gelişmiş bölümden kimliğini girebilirsiniz.',
+            title: context.s('Plan seçin', 'Select a plan'),
+            subtitle: context.s(
+              'Kayıtlı planlardan birini seçin.',
+              'Choose one of your saved plans.',
+            ),
             trailing: OutlinedButton.icon(
               onPressed: controller.listsBusy ? null : controller.refreshLists,
               icon: controller.listsBusy
                   ? const InlineSpinner(size: 14)
                   : const Icon(Icons.refresh_rounded, size: 16),
-              label: const Text('Listeyi yenile'),
+              label: Text(context.s('Listeyi yenile', 'Refresh list')),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 if (controller.quotas.isEmpty)
-                  const InlineBanner(
+                  InlineBanner(
                     icon: Icons.info_outline_rounded,
-                    message: 'Henüz kayıtlı kota yok. Operatör görünümünden kota oluşturun veya Genel Bakış’tan demo havuzunu başlatın.',
+                    message: context.s(
+                      'Henüz kayıtlı plan yok. Operatör panelinden plan oluşturun veya Genel Bakış’tan demo havuzunu başlatın.',
+                      'No saved plans yet. Create a plan from the operator panel or start the demo pool from Overview.',
+                    ),
                   )
                 else
                   SelectField<String>(
-                    label: 'Kayıtlı kota',
-                    value: _quota?.id ?? _quotaIdController.text.trim(),
+                    label: context.s('Kayıtlı plan', 'Saved plan'),
+                    value: _quota?.id ?? _selectedQuotaId,
                     options: <SelectOption<String>>[
                       for (final quota in controller.quotas)
                         SelectOption<String>(
@@ -234,7 +233,6 @@ class _MemberViewState extends State<MemberView> {
                     ),
                     onChanged: (value) {
                       if (value == null) return;
-                      _quotaIdController.text = value;
                       _loadQuota(value);
                     },
                   ),
@@ -242,77 +240,44 @@ class _MemberViewState extends State<MemberView> {
                   const SizedBox(height: 10),
                   InlineBanner(
                     tone: BannerTone.warning,
-                    message: 'Kota listesi yenilenemedi. Gelişmiş bölümden kimlikle yükleyebilirsiniz.',
+                    message: context.s(
+                      'Plan listesi yenilenemedi. Bağlantıyı kontrol edip listeyi yenileyin.',
+                      'Plan list could not be refreshed. Check the connection and refresh the list.',
+                    ),
                   ),
                 ],
-                const SizedBox(height: 12),
-                Theme(
-                  data: Theme.of(context)
-                      .copyWith(dividerColor: Colors.transparent),
-                  child: ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    childrenPadding: const EdgeInsets.only(top: 8),
-                    initiallyExpanded: controller.quotas.isEmpty,
-                    title: const Text(
-                      'Gelişmiş: kota kimliği ile yükle',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    children: <Widget>[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: <Widget>[
-                          Expanded(
-                            child: TextField(
-                              controller: _quotaIdController,
-                              enabled: !_loading,
-                              decoration: const InputDecoration(
-                                labelText: 'Kota kimliği (UUID)',
-                                hintText:
-                                    '00000000-0000-0000-0000-000000000000',
-                                prefixIcon: Icon(
-                                  Icons.fingerprint_rounded,
-                                  size: 18,
-                                ),
-                              ),
-                              onSubmitted: (_) => _loadQuota(),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          FilledButton.icon(
-                            onPressed: _loading ? null : () => _loadQuota(),
-                            icon: _loading
-                                ? const InlineSpinner(size: 16)
-                                : const Icon(Icons.search_rounded, size: 18),
-                            label: Text(
-                              _loading ? 'Yükleniyor' : 'Kotayı yükle',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
+          if (_loading && _quota == null) ...<Widget>[
+            const SizedBox(height: 16),
+            const Center(child: InlineSpinner(size: 22)),
+          ],
           if (_error != null) ...<Widget>[
             const SizedBox(height: 16),
-            ApiErrorPanel(error: _error!, onRetry: () => _loadQuota()),
+            ApiErrorPanel(
+              error: _error!,
+              onRetry: () => _loadQuota(_selectedQuotaId),
+            ),
           ],
           if (_quota == null && _error == null && !_loading) ...<Widget>[
             const SizedBox(height: 16),
-            const EmptyState(
+            EmptyState(
               icon: Icons.person_search_rounded,
-              title: 'Henüz kota seçilmedi',
-              message: 'Genel Bakış ekranından tek tıkla demo havuzu oluşturabilir veya Operatör görünümünden yeni bir katılımcı kotası açabilirsiniz. Oluşturduğunuz kotalar burada seçilebilir hale gelir.',
+              title: context.s('Henüz plan seçilmedi', 'No plan selected yet'),
+              message: context.s(
+                'Genel Bakış ekranından tek tıkla demo havuzu oluşturabilir veya operatör panelinden yeni bir katılımcı planı açabilirsiniz.',
+                'Create the demo pool in one click from Overview or open a new member plan from the operator panel.',
+              ),
             ),
           ],
           if (_quota != null) ...<Widget>[
             const SizedBox(height: 16),
-            _QuotaCard(controller: controller, quota: _quota!),
+            _PlanCard(
+              controller: controller,
+              quota: _quota!,
+              schedules: _schedules,
+            ),
             if (_pool != null) ...<Widget>[
               const SizedBox(height: 16),
               _PoolCard(pool: _pool!),
@@ -334,8 +299,11 @@ class _MemberViewState extends State<MemberView> {
   Widget _buildExitSection(AppController controller) {
     final exit = _exit;
     return SectionCard(
-      title: 'Erken çıkış',
-      subtitle: 'Erken çıkışta ödenen anapara üzerinden bir ödeme planı hazırlanır. Uygunluk, teminat ve politika kurallarını API kontrol eder; bu ekran kural taklit etmez.',
+      title: context.s('Erken çıkış', 'Early exit'),
+      subtitle: context.s(
+        'Ödediğiniz anapara üzerinden erken çıkış planı oluşturabilirsiniz. Uygunluk, teminat ve politika kuralları sunucuda kontrol edilir.',
+        'You can create an early exit plan from your paid-in principal. Eligibility, collateral, and policy rules are checked on the server.',
+      ),
       child: exit != null
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -354,7 +322,9 @@ class _MemberViewState extends State<MemberView> {
                 OutlinedButton.icon(
                   onPressed: () => setState(() => _exit = null),
                   icon: const Icon(Icons.refresh_rounded, size: 17),
-                  label: const Text('Yeni talep başlat'),
+                  label: Text(
+                    context.s('Yeni talep başlat', 'Start a new request'),
+                  ),
                 ),
               ],
             )
@@ -362,14 +332,20 @@ class _MemberViewState extends State<MemberView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Talebi gönderdiğinizde sunucu ödenen anaparayı, teminat durumunu ve politikayı kontrol eder. Talep kabul edilirse ödeme planı ve karar nedeni aşağıda görünür.',
+                  context.s(
+                    'Talebi gönderdiğinizde sunucu ödenen anaparayı, teminat durumunu ve politikayı kontrol eder. Talep kabul edilirse ödeme planı aşağıda görünür.',
+                    'When you submit, the server checks your paid-in principal, collateral, and policy. If accepted, the payment plan appears below.',
+                  ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 14),
                 if ((_quota?.paidAmount.amount ?? 0) <= 0) ...<Widget>[
-                  const InlineBanner(
+                  InlineBanner(
                     tone: BannerTone.warning,
-                    message: 'Erken çıkış talebi için önce en az bir taksit tahsil edilmelidir. Operatör görünümünde taksit planından “Tahsilat kaydet” ile ödeme kaydedin.',
+                    message: context.s(
+                      'Erken çıkış talebi için önce en az bir taksit tahsil edilmelidir. Operatör panelinden “Tahsilat kaydet” ile ödeme kaydedin.',
+                      'At least one installment must be collected before an early exit request. Record a payment with “Record payment” from the operator panel.',
+                    ),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -380,7 +356,12 @@ class _MemberViewState extends State<MemberView> {
                       ? null
                       : _openExitDialog,
                   icon: const Icon(Icons.logout_rounded, size: 18),
-                  label: const Text('Erken çıkış talebi oluştur'),
+                  label: Text(
+                    context.s(
+                      'Erken çıkış talebi oluştur',
+                      'Create early exit request',
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -388,77 +369,120 @@ class _MemberViewState extends State<MemberView> {
   }
 }
 
-class _QuotaCard extends StatelessWidget {
-  const _QuotaCard({required this.controller, required this.quota});
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.controller,
+    required this.quota,
+    required this.schedules,
+  });
 
   final AppController controller;
   final QuotaInfo quota;
+  final List<ScheduleInfo> schedules;
 
   @override
   Widget build(BuildContext context) {
     final participant = controller.participantLabel(quota.participantId);
+    final paidCount = schedules.where((item) => item.status == 'PAID').length;
+    final remainingCount = math.max(0, quota.installmentCount - paidCount);
+    ScheduleInfo? next;
+    for (final item in schedules) {
+      if (item.status == 'PLANNED' || item.status == 'DUE') {
+        next = item;
+        break;
+      }
+    }
+    final remainingInstallment = quota.targetAmount.copyWith(
+      amount: math.max(0, quota.targetAmount.amount - quota.paidAmount.amount),
+    );
+    final remainingFee = quota.participationFeeTotal.copyWith(
+      amount: math.max(
+        0,
+        quota.participationFeeTotal.amount - quota.feePaidAmount.amount,
+      ),
+    );
+    final totalCost = quota.targetAmount.copyWith(
+      amount: quota.targetAmount.amount + quota.participationFeeTotal.amount,
+    );
+    final nextPayment = next == null
+        ? context.s('Tamamlandı', 'Completed')
+        : context.s(
+            '${formatDateOnly(next.dueOn)} · ${formatMoney(next.totalAmount)}',
+            '${formatDateOnly(next.dueOn)} · ${formatMoney(next.totalAmount)}',
+          );
     return SectionCard(
       title: '$participant · ${quota.quotaNo}',
-      subtitle: 'Kota bilgileri',
+      subtitle: context.s('Plan özeti', 'Plan summary'),
       trailing: StatusChip(label: quota.state),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           if (quota.paidAmount.amount == 0) ...<Widget>[
-            const InlineBanner(
+            InlineBanner(
               icon: Icons.info_outline_rounded,
-              message: 'Henüz tahsilat kaydı yok. Operatör görünümünde taksit planından “Tahsilat kaydet” ile ödeme kaydedildiğinde ödenen tutar burada güncellenir.',
+              message: context.s(
+                'Henüz tahsilat kaydı yok. Operatör “Tahsilat kaydet” ile ödeme kaydettiğinde ödenen tutar burada güncellenir. Ödeme kanalı bağlı değil; tahsilatlar demo olarak manuel kaydedilir.',
+                'No payment recorded yet. The paid amount updates here when an operator records a payment with “Record payment”. No payment channel is connected; collections are recorded manually for the demo.',
+              ),
             ),
             const SizedBox(height: 12),
           ],
           InfoGrid(
             entries: <InfoEntry>[
-              InfoEntry('Hedef tutar', formatMoney(quota.targetAmount)),
-              InfoEntry('Ödenen tutar', formatMoney(quota.paidAmount)),
-              InfoEntry('Aylık taksit', formatMoney(quota.installmentAmount)),
               InfoEntry(
-                'Toplam katılım payı',
+                context.s('Hedef tutar', 'Target amount'),
+                formatMoney(quota.targetAmount),
+              ),
+              InfoEntry(
+                context.s('Ödenen taksit', 'Paid installments'),
+                formatMoney(quota.paidAmount),
+              ),
+              InfoEntry(
+                context.s('Kalan taksit borcu', 'Remaining installment debt'),
+                formatMoney(remainingInstallment),
+              ),
+              InfoEntry(
+                context.s('Aylık taksit', 'Monthly installment'),
+                formatMoney(quota.installmentAmount),
+              ),
+              InfoEntry(
+                context.s('Toplam katılım payı', 'Total participation fee'),
                 formatMoney(quota.participationFeeTotal),
               ),
               InfoEntry(
-                'Tahsil edilen katılım payı',
+                context.s(
+                  'Tahsil edilen katılım payı',
+                  'Collected participation fee',
+                ),
                 formatMoney(quota.feePaidAmount),
               ),
               InfoEntry(
-                'Kalan katılım payı',
-                formatMoney(
-                  quota.participationFeeTotal.copyWith(
-                    amount:
-                        quota.participationFeeTotal.amount -
-                        quota.feePaidAmount.amount,
-                  ),
+                context.s(
+                  'Kalan katılım payı',
+                  'Outstanding participation fee',
+                ),
+                formatMoney(remainingFee),
+              ),
+              InfoEntry(
+                context.s('Toplam maliyet', 'Total cost'),
+                formatMoney(totalCost),
+              ),
+              InfoEntry(
+                context.s('Kalan taksit', 'Remaining installments'),
+                context.s(
+                  '$remainingCount / ${quota.installmentCount}',
+                  '$remainingCount / ${quota.installmentCount}',
                 ),
               ),
               InfoEntry(
-                'Toplam maliyet',
-                formatMoney(
-                  quota.targetAmount.copyWith(
-                    amount:
-                        quota.targetAmount.amount +
-                        quota.participationFeeTotal.amount,
-                  ),
-                ),
+                context.s('Sıradaki ödeme', 'Next payment'),
+                nextPayment,
               ),
-              InfoEntry('Taksit sayısı', '${quota.installmentCount}'),
-              InfoEntry('Hedef dönem', '${quota.targetPeriod}'),
-              InfoEntry('Teslimat yöntemi', enumLabel(quota.deliveryStrategy)),
-              InfoEntry('Politika sürümü', quota.policyVersion),
-              InfoEntry('Katılımcı', participant),
               InfoEntry(
-                'Kota kimliği',
-                CodeBadge(
-                  value: quota.id,
-                  copyable: true,
-                  label: 'Kota',
-                  copyLabel: 'Kota kimliği',
-                ),
+                context.s('Teslimat yöntemi', 'Delivery method'),
+                enumLabel(quota.deliveryStrategy),
               ),
-              InfoEntry('Son güncelleme', formatTimestamp(quota.updatedAt)),
+              InfoEntry(context.s('Katılımcı', 'Member'), participant),
             ],
           ),
         ],
@@ -475,25 +499,20 @@ class _PoolCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SectionCard(
-      title: 'Havuz: ${pool.name}',
+      title: context.s('Havuz: ${pool.name}', 'Pool: ${pool.name}'),
       subtitle: pool.code,
       trailing: StatusChip(label: pool.status),
       child: InfoGrid(
         entries: <InfoEntry>[
-          InfoEntry('Para birimi', '${pool.currency} · ${pool.scale} basamak'),
-          InfoEntry('Teslimat yöntemi', enumLabel(pool.deliveryStrategy)),
-          InfoEntry('Politika sürümü', pool.policyVersion),
-          InfoEntry('Başlangıç', formatDateOnly(pool.startsOn)),
-          InfoEntry('Bitiş', formatDateOnly(pool.endsOn)),
           InfoEntry(
-            'Havuz kimliği',
-            CodeBadge(
-              value: pool.id,
-              copyable: true,
-              label: 'Havuz',
-              copyLabel: 'Havuz kimliği',
-            ),
+            context.s('Teslimat yöntemi', 'Delivery method'),
+            enumLabel(pool.deliveryStrategy),
           ),
+          InfoEntry(
+            context.s('Başlangıç', 'Start'),
+            formatDateOnly(pool.startsOn),
+          ),
+          InfoEntry(context.s('Bitiş', 'End'), formatDateOnly(pool.endsOn)),
         ],
       ),
     );
@@ -515,17 +534,29 @@ class _ScheduleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final canPay = controller.allows(Role.operator);
     return SectionCard(
-      title: 'Taksit planı ve ödemeler',
-      subtitle: 'Taksitlerin vadesi, tutarı ve ödeme durumu. Operatörler PLANNED veya DUE taksitler için tahsilat kaydedebilir.',
+      title: context.s(
+        'Taksit planı ve ödemeler',
+        'Installment plan and payments',
+      ),
+      subtitle: context.s(
+        'Her taksitte taksit tutarı ve katılım payı ayrı görünür. Ödeme kanalı bağlı değil; operatörler tahsilatı manuel kaydeder.',
+        'Installment amount and participation fee are shown separately for each period. No payment channel is connected; operators record collections manually.',
+      ),
       trailing: StatusChip(
         label: 'PLANNED',
-        display: '${schedules.length} taksit',
+        display: context.s(
+          '${schedules.length} taksit',
+          '${schedules.length} installments',
+        ),
       ),
       child: schedules.isEmpty
-          ? const EmptyState(
+          ? EmptyState(
               icon: Icons.event_note_outlined,
-              title: 'Taksit satırı yok',
-              message: 'API bu kota için boş bir taksit planı döndürdü.',
+              title: context.s('Taksit satırı yok', 'No installments'),
+              message: context.s(
+                'Bu plan için taksit planı bulunamadı.',
+                'No installment schedule was found for this plan.',
+              ),
             )
           : SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -537,14 +568,25 @@ class _ScheduleCard extends StatelessWidget {
                   dataRowMaxHeight: 48,
                   columnSpacing: 24,
                   columns: <DataColumn>[
-                    const DataColumn(label: Text('Taksit')),
-                    const DataColumn(label: Text('Vade')),
-                    const DataColumn(label: Text('Taksit tutarı')),
-                    const DataColumn(label: Text('Katılım payı')),
-                    const DataColumn(label: Text('Toplam ödeme')),
-                    const DataColumn(label: Text('Durum')),
-                    const DataColumn(label: Text('Ödeme zamanı')),
-                    if (canPay) const DataColumn(label: Text('İşlem')),
+                    DataColumn(label: Text(context.s('Taksit', 'Period'))),
+                    DataColumn(label: Text(context.s('Vade', 'Due date'))),
+                    DataColumn(
+                      label: Text(context.s('Taksit tutarı', 'Installment')),
+                    ),
+                    DataColumn(
+                      label: Text(
+                        context.s('Katılım payı', 'Participation fee'),
+                      ),
+                    ),
+                    DataColumn(
+                      label: Text(context.s('Toplam ödeme', 'Total payment')),
+                    ),
+                    DataColumn(label: Text(context.s('Durum', 'Status'))),
+                    DataColumn(
+                      label: Text(context.s('Ödeme zamanı', 'Paid at')),
+                    ),
+                    if (canPay)
+                      DataColumn(label: Text(context.s('İşlem', 'Action'))),
                   ],
                   rows: <DataRow>[
                     for (final row in schedules)
@@ -566,7 +608,12 @@ class _ScheduleCard extends StatelessWidget {
                                         Icons.payments_outlined,
                                         size: 16,
                                       ),
-                                      label: const Text('Tahsilat kaydet'),
+                                      label: Text(
+                                        context.s(
+                                          'Tahsilat kaydet',
+                                          'Record payment',
+                                        ),
+                                      ),
                                     )
                                   : const SizedBox.shrink(),
                             ),
@@ -603,38 +650,48 @@ class _ExitDetails extends StatelessWidget {
           children: <Widget>[
             Expanded(
               child: Text(
-                'Erken çıkış planı',
+                context.s('Erken çıkış planı', 'Early exit plan'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
             StatusChip(label: exit.state),
           ],
         ),
-        const SizedBox(height: 10),
-        ReasonRow(
-          reasonCode: exit.reasonCode,
-          policyVersion: exit.policyVersion,
-        ),
         const SizedBox(height: 14),
         InfoGrid(
           entries: <InfoEntry>[
-            InfoEntry('Ödeme şekli', enumLabel(exit.settlementMode)),
-            InfoEntry('Tetikleyici', enumLabel(exit.installmentTrigger)),
-            InfoEntry('En fazla taksit', '${exit.maxMonths}'),
-            InfoEntry('Anapara', formatMoney(exit.principalBase)),
-            InfoEntry('Kesinti', formatMoney(exit.withheldAmount)),
-            InfoEntry('Ödenecek tutar', formatMoney(exit.settlementAmount)),
-            InfoEntry('Şimdiye kadar ödenen', formatMoney(exit.paidAmount)),
             InfoEntry(
-              'Çıkış kimliği',
-              CodeBadge(
-                value: exit.id,
-                copyable: true,
-                label: 'Çıkış',
-                copyLabel: 'Çıkış kimliği',
-              ),
+              context.s('Ödeme şekli', 'Payment type'),
+              enumLabel(exit.settlementMode),
             ),
-            InfoEntry('Oluşturma', formatTimestamp(exit.createdAt)),
+            InfoEntry(
+              context.s('Tetikleyici', 'Trigger'),
+              enumLabel(exit.installmentTrigger),
+            ),
+            InfoEntry(
+              context.s('En fazla taksit', 'Max installments'),
+              '${exit.maxMonths}',
+            ),
+            InfoEntry(
+              context.s('Anapara', 'Principal'),
+              formatMoney(exit.principalBase),
+            ),
+            InfoEntry(
+              context.s('Kesinti', 'Withheld'),
+              formatMoney(exit.withheldAmount),
+            ),
+            InfoEntry(
+              context.s('Ödenecek tutar', 'Payable amount'),
+              formatMoney(exit.settlementAmount),
+            ),
+            InfoEntry(
+              context.s('Şimdiye kadar ödenen', 'Paid so far'),
+              formatMoney(exit.paidAmount),
+            ),
+            InfoEntry(
+              context.s('Oluşturma', 'Created at'),
+              formatTimestamp(exit.createdAt),
+            ),
           ],
         ),
         if (exit.installments.isNotEmpty) ...<Widget>[
@@ -651,12 +708,13 @@ class _ExitDetails extends StatelessWidget {
                 dataRowMaxHeight: 48,
                 columnSpacing: 22,
                 columns: <DataColumn>[
-                  const DataColumn(label: Text('No')),
-                  const DataColumn(label: Text('Tutar')),
-                  const DataColumn(label: Text('Vade')),
-                  const DataColumn(label: Text('Durum')),
-                  const DataColumn(label: Text('Ödeme zamanı')),
-                  if (canSettle) const DataColumn(label: Text('İşlem')),
+                  DataColumn(label: Text(context.s('No', 'No'))),
+                  DataColumn(label: Text(context.s('Tutar', 'Amount'))),
+                  DataColumn(label: Text(context.s('Vade', 'Due date'))),
+                  DataColumn(label: Text(context.s('Durum', 'Status'))),
+                  DataColumn(label: Text(context.s('Ödeme zamanı', 'Paid at'))),
+                  if (canSettle)
+                    DataColumn(label: Text(context.s('İşlem', 'Action'))),
                 ],
                 rows: <DataRow>[
                   for (final item in exit.installments)
@@ -683,7 +741,12 @@ class _ExitDetails extends StatelessWidget {
                                             Icons.payments_outlined,
                                             size: 16,
                                           ),
-                                    label: const Text('Taksiti öde'),
+                                    label: Text(
+                                      context.s(
+                                        'Taksiti öde',
+                                        'Pay installment',
+                                      ),
+                                    ),
                                   )
                                 : const SizedBox.shrink(),
                           ),
@@ -696,7 +759,10 @@ class _ExitDetails extends StatelessWidget {
         ] else ...<Widget>[
           const SizedBox(height: 12),
           Text(
-            'Tek seferde ödeme planlarında taksit satırı oluşmaz.',
+            context.s(
+              'Tek seferde ödeme planlarında taksit satırı oluşmaz.',
+              'Lump-sum plans do not create installment rows.',
+            ),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
@@ -725,7 +791,6 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
   late final TextEditingController _principalController;
   late final TextEditingController _withheldController;
   late final TextEditingController _settlementController;
-  late final TextEditingController _policyVersionController;
   bool _submitting = false;
   Object? _error;
 
@@ -748,7 +813,6 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
     _settlementController = TextEditingController(
       text: majorInputFromMoney(quota.paidAmount),
     );
-    _policyVersionController = TextEditingController(text: quota.policyVersion);
   }
 
   @override
@@ -757,7 +821,6 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
     _principalController.dispose();
     _withheldController.dispose();
     _settlementController.dispose();
-    _policyVersionController.dispose();
     super.dispose();
   }
 
@@ -786,34 +849,28 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
         () => _error = ApiException(
           statusCode: null,
           code: 'REQUEST_VALIDATION_FAILED',
-          message:
-              'Geçerli tutarlar girin. Örnek: 5000,00 veya 5000.00 (en fazla $_scale ondalık basamak).',
+          message: context.s(
+            'Geçerli tutarlar girin. Örnek: 5000,00 veya 5000.00 (en fazla $_scale ondalık basamak).',
+            'Enter valid amounts, for example 5000.00 (at most $_scale decimal places).',
+          ),
         ),
       );
       return;
     }
-    final policyVersion = _policyVersionController.text.trim();
-    if (policyVersion.isEmpty) {
-      setState(
-        () => _error = const ApiException(
-          statusCode: null,
-          code: 'REQUEST_VALIDATION_FAILED',
-          message: 'Politika sürümü gerekli.',
-        ),
-      );
-      return;
-    }
+    final policyVersion = widget.quota.policyVersion;
     final isInstallments = _settlementMode == _installments;
     var maxMonths = 0;
     if (isInstallments) {
       maxMonths = int.tryParse(_maxMonthsController.text.trim()) ?? 0;
       if (maxMonths <= 0) {
         setState(
-          () => _error = const ApiException(
+          () => _error = ApiException(
             statusCode: null,
             code: 'REQUEST_VALIDATION_FAILED',
-            message:
-                'Taksitli plan için en fazla taksit sayısı pozitif olmalıdır.',
+            message: context.s(
+              'Taksitli plan için en fazla taksit sayısı pozitif olmalıdır.',
+              'Maximum installment count must be positive for an installment plan.',
+            ),
           ),
         );
         return;
@@ -870,7 +927,12 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
     final isInstallments = _settlementMode == _installments;
     final quota = widget.quota;
     return AlertDialog(
-      title: Text('Erken çıkış talebi · ${quota.quotaNo}'),
+      title: Text(
+        context.s(
+          'Erken çıkış talebi · ${quota.quotaNo}',
+          'Early exit request · ${quota.quotaNo}',
+        ),
+      ),
       content: SizedBox(
         width: 560,
         child: SingleChildScrollView(
@@ -879,19 +941,26 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               InlineBanner(
-                message:
-                    'Ödenen anapara: ${formatMoney(quota.paidAmount)}. Kesinti + ödenecek tutar, anaparaya eşit olmalıdır.',
+                message: context.s(
+                  'Ödenen anapara: ${formatMoney(quota.paidAmount)}. Kesinti + ödenecek tutar, anaparaya eşit olmalıdır.',
+                  'Paid-in principal: ${formatMoney(quota.paidAmount)}. Withheld amount + payable amount must equal the principal.',
+                ),
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: _settlementMode,
-                decoration: const InputDecoration(labelText: 'Ödeme şekli'),
-                items: const <DropdownMenuItem<String>>[
-                  DropdownMenuItem(value: _lumpSum, child: Text('Tek seferde')),
+                decoration: InputDecoration(
+                  labelText: context.s('Ödeme şekli', 'Payment type'),
+                ),
+                items: <DropdownMenuItem<String>>[
+                  DropdownMenuItem(
+                    value: _lumpSum,
+                    child: Text(context.s('Tek seferde', 'Lump sum')),
+                  ),
                   DropdownMenuItem(
                     value: _installments,
-                    child: Text('Taksitle'),
+                    child: Text(context.s('Taksitle', 'Installments')),
                   ),
                 ],
                 onChanged: _submitting
@@ -911,21 +980,29 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
                       isExpanded: true,
                       initialValue: _trigger,
                       decoration: InputDecoration(
-                        labelText: 'Taksit tetikleyicisi',
+                        labelText: context.s(
+                          'Taksit tetikleyicisi',
+                          'Installment trigger',
+                        ),
                         enabled: isInstallments,
                       ),
-                      items: const <DropdownMenuItem<String>>[
+                      items: <DropdownMenuItem<String>>[
                         DropdownMenuItem(
                           value: 'INSTALLMENT_TRIGGER_FIXED_DATE',
-                          child: Text('Takvim tarihi'),
+                          child: Text(context.s('Takvim tarihi', 'Fixed date')),
                         ),
                         DropdownMenuItem(
                           value: 'INSTALLMENT_TRIGGER_LIQUIDITY_TRIGGERED',
-                          child: Text('Likiditeye bağlı'),
+                          child: Text(
+                            context.s(
+                              'Likiditeye bağlı',
+                              'Liquidity triggered',
+                            ),
+                          ),
                         ),
                         DropdownMenuItem(
                           value: 'INSTALLMENT_TRIGGER_HYBRID',
-                          child: Text('Karma'),
+                          child: Text(context.s('Karma', 'Hybrid')),
                         ),
                       ],
                       onChanged: !isInstallments || _submitting
@@ -944,8 +1021,11 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
                       controller: _maxMonthsController,
                       enabled: isInstallments && !_submitting,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'En fazla taksit',
+                      decoration: InputDecoration(
+                        labelText: context.s(
+                          'En fazla taksit',
+                          'Max installments',
+                        ),
                       ),
                     ),
                   ),
@@ -962,8 +1042,11 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
                         decimal: true,
                       ),
                       decoration: InputDecoration(
-                        labelText: 'Anapara',
-                        helperText: 'Ödenen tutar (örn. 5000,00)',
+                        labelText: context.s('Anapara', 'Principal'),
+                        helperText: context.s(
+                          'Ödenen tutar (örn. 5000,00)',
+                          'Paid amount (e.g. 5000.00)',
+                        ),
                         suffixText: _currency,
                       ),
                       onChanged: (_) => _recalculateSettlement(),
@@ -978,7 +1061,7 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
                         decimal: true,
                       ),
                       decoration: InputDecoration(
-                        labelText: 'Kesinti',
+                        labelText: context.s('Kesinti', 'Withheld'),
                         suffixText: _currency,
                       ),
                       onChanged: (_) => _recalculateSettlement(),
@@ -987,32 +1070,16 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: TextField(
-                      controller: _settlementController,
-                      enabled: !_submitting,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: 'Ödenecek tutar',
-                        suffixText: _currency,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _policyVersionController,
-                      enabled: !_submitting,
-                      decoration: const InputDecoration(
-                        labelText: 'Politika sürümü',
-                      ),
-                    ),
-                  ),
-                ],
+              TextField(
+                controller: _settlementController,
+                enabled: !_submitting,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: context.s('Ödenecek tutar', 'Payable amount'),
+                  suffixText: _currency,
+                ),
               ),
               if (_error != null) ...<Widget>[
                 const SizedBox(height: 14),
@@ -1025,13 +1092,13 @@ class _EarlyExitDialogState extends State<_EarlyExitDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Vazgeç'),
+          child: Text(context.s('Vazgeç', 'Cancel')),
         ),
         FilledButton(
           onPressed: _submitting ? null : _submit,
           child: _submitting
-              ? const BusyLabel(label: 'Gönderiliyor')
-              : const Text('Talebi gönder'),
+              ? BusyLabel(label: context.s('Gönderiliyor', 'Submitting'))
+              : Text(context.s('Talebi gönder', 'Submit request')),
         ),
       ],
     );
@@ -1055,35 +1122,16 @@ class _PaymentDialog extends StatefulWidget {
 
 class _PaymentDialogState extends State<_PaymentDialog> {
   final _referenceController = TextEditingController();
-  final _policyVersionController = TextEditingController();
   bool _submitting = false;
   Object? _error;
 
   @override
-  void initState() {
-    super.initState();
-    _policyVersionController.text = widget.quota.policyVersion;
-  }
-
-  @override
   void dispose() {
     _referenceController.dispose();
-    _policyVersionController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    final policyVersion = _policyVersionController.text.trim();
-    if (policyVersion.isEmpty) {
-      setState(
-        () => _error = const ApiException(
-          statusCode: null,
-          code: 'REQUEST_VALIDATION_FAILED',
-          message: 'Politika sürümü gerekli.',
-        ),
-      );
-      return;
-    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -1092,7 +1140,6 @@ class _PaymentDialogState extends State<_PaymentDialog> {
       final result = await widget.api.recordQuotaPayment(
         quotaId: widget.quota.id,
         periodNo: widget.schedule.periodNo,
-        policyVersion: policyVersion,
         reference: _referenceController.text.trim(),
       );
       if (!mounted) return;
@@ -1111,7 +1158,12 @@ class _PaymentDialogState extends State<_PaymentDialog> {
     final quota = widget.quota;
     final schedule = widget.schedule;
     return AlertDialog(
-      title: Text('Tahsilat kaydet · ${quota.quotaNo}'),
+      title: Text(
+        context.s(
+          'Tahsilat kaydet · ${quota.quotaNo}',
+          'Record payment · ${quota.quotaNo}',
+        ),
+      ),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(
@@ -1120,24 +1172,25 @@ class _PaymentDialogState extends State<_PaymentDialog> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               InlineBanner(
-                message:
-                    '${schedule.periodNo}. taksit · taksit ${formatMoney(schedule.amount)} + katılım payı ${formatMoney(schedule.feeAmount)} = ${formatMoney(schedule.totalAmount)} · vade ${formatDateOnly(schedule.dueOn)}. '
-                    'Kayıt taksiti ödendi yapar, katılım payını gelir olarak ayırır ve muhasebe kaydı oluşturur. Ödeme kanalı bağlı değil; bu manuel bir demo tahsilatıdır.',
+                message: context.s(
+                  '${schedule.periodNo}. taksit · taksit ${formatMoney(schedule.amount)} + katılım payı ${formatMoney(schedule.feeAmount)} = ${formatMoney(schedule.totalAmount)} · vade ${formatDateOnly(schedule.dueOn)}. Kayıt taksiti ödendi yapar, katılım payını gelir olarak ayırır ve muhasebe kaydı oluşturur. Ödeme kanalı bağlı değil; bu manuel bir demo tahsilatıdır.',
+                  'Period ${schedule.periodNo} · installment ${formatMoney(schedule.amount)} + participation fee ${formatMoney(schedule.feeAmount)} = ${formatMoney(schedule.totalAmount)} · due ${formatDateOnly(schedule.dueOn)}. Recording marks the installment paid, posts the participation fee to revenue, and creates a ledger entry. No payment channel is connected; this is a manual demo collection.',
+                ),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: _referenceController,
                 enabled: !_submitting,
-                decoration: const InputDecoration(
-                  labelText: 'Banka makbuz / referans (isteğe bağlı)',
-                  hintText: 'Örn. BANK-2026-001',
+                decoration: InputDecoration(
+                  labelText: context.s(
+                    'Banka makbuz / referans (isteğe bağlı)',
+                    'Bank receipt / reference (optional)',
+                  ),
+                  hintText: context.s(
+                    'Örn. BANK-2026-001',
+                    'e.g. BANK-2026-001',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _policyVersionController,
-                enabled: !_submitting,
-                decoration: const InputDecoration(labelText: 'Politika sürümü'),
               ),
               if (_error != null) ...<Widget>[
                 const SizedBox(height: 14),
@@ -1150,13 +1203,13 @@ class _PaymentDialogState extends State<_PaymentDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Vazgeç'),
+          child: Text(context.s('Vazgeç', 'Cancel')),
         ),
         FilledButton(
           onPressed: _submitting ? null : _submit,
           child: _submitting
-              ? const BusyLabel(label: 'Kaydediliyor')
-              : const Text('Tahsilatı kaydet'),
+              ? BusyLabel(label: context.s('Kaydediliyor', 'Saving'))
+              : Text(context.s('Tahsilatı kaydet', 'Record payment')),
         ),
       ],
     );

@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/formatting.dart';
 import '../core/jwt.dart';
+import '../core/l10n.dart';
+import '../core/models.dart';
 import '../state/app_controller.dart';
 import '../widgets/role_gate.dart';
 import '../widgets/ui.dart';
@@ -26,11 +29,28 @@ class OperatorView extends StatefulWidget {
 
 class _OperatorViewState extends State<OperatorView> {
   late int _tab;
+  Key _poolsKey = UniqueKey();
+  CampaignInfo? _campaignForQuota;
 
   @override
   void initState() {
     super.initState();
     _tab = widget.initialTab.clamp(0, 4);
+  }
+
+  void _useCampaign(CampaignInfo campaign) {
+    setState(() {
+      _campaignForQuota = campaign;
+      _poolsKey = UniqueKey();
+      _tab = 0;
+    });
+    showMessage(
+      context,
+      context.s(
+        '${campaign.name} seçildi. Havuz seçip katılımcı planını oluşturun.',
+        '${campaign.name} selected. Pick a pool and create the member plan.',
+      ),
+    );
   }
 
   @override
@@ -39,16 +59,17 @@ class _OperatorViewState extends State<OperatorView> {
     return RoleGate(
       controller: controller,
       requiredRole: Role.operator,
-      featureName: 'Operatör görünümü',
+      featureName: context.s('Operatör paneli', 'Operator panel'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const PageHeader(
-            eyebrow: 'Operasyon alanı',
-            title: 'Operatör görünümü',
-            description:
-                'Havuzu ve katılımcıları yönetin, likidite şelalesini inceleyin, teminat ve temerrüt adımlarını uygulayın, muhasebe ve olay kayıtlarına bakın. '
-                'Karar nedenleri ve politika sürümleri her zaman API yanıtlarından gösterilir.',
+          PageHeader(
+            eyebrow: context.s('Günlük operasyon', 'Daily operations'),
+            title: context.s('Operatör paneli', 'Operator panel'),
+            description: context.s(
+              'Havuzları ve katılımcı planlarını yönetin, manuel tahsilatları kaydedin, teslimatları planlayın; likidite, teminat ve temerrüt adımlarını uygulayın.',
+              'Manage pools and member plans, record manual collections, plan deliveries, and run liquidity, collateral, and default steps.',
+            ),
           ),
           const SizedBox(height: 18),
           Wrap(
@@ -56,31 +77,31 @@ class _OperatorViewState extends State<OperatorView> {
             runSpacing: 8,
             children: <Widget>[
               _TabChip(
-                label: 'Havuzlar & Katılımcılar',
+                label: context.s('Havuzlar & Planlar', 'Pools & Plans'),
                 icon: Icons.account_balance_wallet_outlined,
                 selected: _tab == 0,
                 onTap: () => setState(() => _tab = 0),
               ),
               _TabChip(
-                label: 'Kampanyalar',
+                label: context.s('Kampanyalar (görüntüle)', 'Campaigns (view)'),
                 icon: Icons.campaign_outlined,
                 selected: _tab == 4,
                 onTap: () => setState(() => _tab = 4),
               ),
               _TabChip(
-                label: 'Likidite & Kapanış',
+                label: context.s('Likidite & Kapanış', 'Liquidity & Close'),
                 icon: Icons.waterfall_chart_rounded,
                 selected: _tab == 1,
                 onTap: () => setState(() => _tab = 1),
               ),
               _TabChip(
-                label: 'Teminat & Temerrüt',
+                label: context.s('Teminat & Temerrüt', 'Collateral & Defaults'),
                 icon: Icons.home_work_outlined,
                 selected: _tab == 2,
                 onTap: () => setState(() => _tab = 2),
               ),
               _TabChip(
-                label: 'Kayıt & Denetim',
+                label: context.s('Kayıt & Denetim', 'Records & Audit'),
                 icon: Icons.receipt_long_outlined,
                 selected: _tab == 3,
                 onTap: () => setState(() => _tab = 3),
@@ -89,8 +110,16 @@ class _OperatorViewState extends State<OperatorView> {
           ),
           const SizedBox(height: 16),
           switch (_tab) {
-            0 => OperatorPoolsTab(controller: controller),
-            4 => OperatorCampaignsTab(controller: controller),
+            0 => OperatorPoolsTab(
+              key: _poolsKey,
+              controller: controller,
+              prefillCampaign: _campaignForQuota,
+            ),
+            4 => OperatorCampaignsTab(
+              controller: controller,
+              readOnly: true,
+              onUseCampaign: _useCampaign,
+            ),
             1 => OperatorLiquidityTab(controller: controller),
             2 => OperatorCollateralTab(controller: controller),
             _ => OperatorAuditTab(controller: controller),
