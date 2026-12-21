@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package tranche.common.v1;
+
+option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1;commonv1";
+
+import "google/api/field_behavior.proto";
+
+// Money is a scaled integer amount with an explicit currency and scale.
+// Floating-point money is never valid.
+message Money {
+  string currency = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 amount = 2 [(google.api.field_behavior) = REQUIRED];
+  int32 scale = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// CurrencySpec is the currency and scale for a record that has no amount yet.
+message CurrencySpec {
+  string currency = 1 [(google.api.field_behavior) = REQUIRED];
+  int32 scale = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// ReasonCode is the stable decision and event reason vocabulary.
+enum ReasonCode {
+  REASON_CODE_UNSPECIFIED = 0;
+  REASON_CODE_REQUEST_VALIDATION_FAILED = 1;
+  REASON_CODE_IDEMPOTENCY_REPLAY = 2;
+  REASON_CODE_IDEMPOTENCY_CONFLICT = 3;
+  REASON_CODE_POLICY_APPROVED = 4;
+  REASON_CODE_POLICY_REJECTED = 5;
+  REASON_CODE_FUNDED_BY_RESERVE = 6;
+  REASON_CODE_FUNDED_BY_HYBRID_BRIDGE = 7;
+  REASON_CODE_SLIPPED_RESCHEDULED = 8;
+  REASON_CODE_ON_HOLD = 9;
+  REASON_CODE_LOTTERY_DRAW = 10;
+  REASON_CODE_EARLY_EXIT = 11;
+  REASON_CODE_TRANSFER = 12;
+  REASON_CODE_TRANSFER_FEE = 13;
+  REASON_CODE_REVISION = 14;
+  REASON_CODE_DEFAULT_ESCALATION = 15;
+  REASON_CODE_COLLATERAL_DEFAULT = 16;
+  REASON_CODE_ENFORCEMENT = 17;
+  REASON_CODE_LIQUIDATED = 18;
+  REASON_CODE_SETTLEMENT_PENDING = 19;
+  REASON_CODE_SETTLED = 20;
+  REASON_CODE_BRIDGE_REPAYMENT = 21;
+  REASON_CODE_ROUNDING_DRIFT = 22;
+  REASON_CODE_RECONCILIATION_DRIFT = 23;
+  REASON_CODE_OUTBOX_EVENT = 24;
+}
+
+message FieldViolation {
+  string field = 1 [(google.api.field_behavior) = REQUIRED];
+  string description = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Error is the error shape carried in gRPC status details and Gateway errors.
+message Error {
+  string code = 1 [(google.api.field_behavior) = REQUIRED];
+  string message = 2 [(google.api.field_behavior) = REQUIRED];
+  ReasonCode reason_code = 3;
+  repeated FieldViolation field_violations = 4;
+  string request_id = 5;
+  string idempotency_key = 6;
+}
+
+message PageRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+}
+
+message PageResponse {
+  string next_page_token = 1;
+}

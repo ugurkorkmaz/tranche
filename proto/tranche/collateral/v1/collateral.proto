@@ -1,0 +1,197 @@
+syntax = "proto3";
+
+package tranche.collateral.v1;
+
+option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1;collateralv1";
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+import "tranche/common/v1/common.proto";
+
+service CollateralService {
+  rpc CreateCollateral(CreateCollateralRequest) returns (CreateCollateralResponse) {
+    option (google.api.http) = {
+      post: "/v1/collaterals"
+      body: "*"
+    };
+  }
+
+  rpc GetCollateral(GetCollateralRequest) returns (GetCollateralResponse) {
+    option (google.api.http) = {
+      get: "/v1/collaterals/{collateral_id}"
+    };
+  }
+
+  rpc RecordValuation(RecordValuationRequest) returns (RecordValuationResponse) {
+    option (google.api.http) = {
+      post: "/v1/collaterals/{collateral_id}/valuations"
+      body: "*"
+    };
+  }
+
+  rpc OpenDefault(OpenDefaultRequest) returns (OpenDefaultResponse) {
+    option (google.api.http) = {
+      post: "/v1/defaults"
+      body: "*"
+    };
+  }
+
+  rpc RecordDefaultAction(RecordDefaultActionRequest) returns (RecordDefaultActionResponse) {
+    option (google.api.http) = {
+      post: "/v1/defaults/{default_id}/actions"
+      body: "*"
+    };
+  }
+}
+
+enum CollateralState {
+  COLLATERAL_STATE_UNSPECIFIED = 0;
+  COLLATERAL_STATE_NONE = 1;
+  COLLATERAL_STATE_PENDING_APPRAISAL = 2;
+  COLLATERAL_STATE_PLEDGED = 3;
+  COLLATERAL_STATE_RELEASED = 4;
+  COLLATERAL_STATE_DEFAULT_TRIGGERED = 5;
+  COLLATERAL_STATE_ENFORCEMENT = 6;
+  COLLATERAL_STATE_LIQUIDATED = 7;
+}
+
+enum DefaultState {
+  DEFAULT_STATE_UNSPECIFIED = 0;
+  DEFAULT_STATE_OPEN = 1;
+  DEFAULT_STATE_NOTICE = 2;
+  DEFAULT_STATE_RESTRUCTURED = 3;
+  DEFAULT_STATE_ENFORCEMENT = 4;
+  DEFAULT_STATE_LIQUIDATED = 5;
+  DEFAULT_STATE_RESOLVED = 6;
+}
+
+enum DefaultActionType {
+  DEFAULT_ACTION_TYPE_UNSPECIFIED = 0;
+  DEFAULT_ACTION_TYPE_NOTICE = 1;
+  DEFAULT_ACTION_TYPE_RESTRUCTURE = 2;
+  DEFAULT_ACTION_TYPE_REVALUATION = 3;
+  DEFAULT_ACTION_TYPE_LIEN_HARDENING = 4;
+  DEFAULT_ACTION_TYPE_ENFORCEMENT = 5;
+  DEFAULT_ACTION_TYPE_LIQUIDATION = 6;
+  DEFAULT_ACTION_TYPE_RESOLUTION = 7;
+}
+
+enum ActionStatus {
+  ACTION_STATUS_UNSPECIFIED = 0;
+  ACTION_STATUS_PLANNED = 1;
+  ACTION_STATUS_DONE = 2;
+  ACTION_STATUS_CANCELLED = 3;
+}
+
+message Collateral {
+  string id = 1;
+  string quota_id = 2;
+  string participant_id = 3;
+  string collateral_type = 4;
+  string description = 5;
+  tranche.common.v1.Money appraised_value = 6;
+  CollateralState state = 7;
+  string policy_version = 8;
+  string branch_id = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message CollateralValuation {
+  string id = 1;
+  string collateral_id = 2;
+  tranche.common.v1.Money appraised_value = 3;
+  string source = 4;
+  google.protobuf.Timestamp valued_at = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message CollateralAction {
+  string id = 1;
+  string default_id = 2;
+  DefaultActionType action_type = 3;
+  ActionStatus status = 4;
+  string note = 5;
+  string actor_ref = 6;
+  string policy_version = 7;
+  tranche.common.v1.ReasonCode reason_code = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp performed_at = 10;
+}
+
+message CollateralDefault {
+  string id = 1;
+  string quota_id = 2;
+  string collateral_id = 3;
+  DefaultState state = 4;
+  tranche.common.v1.Money missed_amount = 5;
+  string policy_version = 6;
+  tranche.common.v1.ReasonCode reason_code = 7;
+  google.protobuf.Timestamp opened_at = 8;
+  google.protobuf.Timestamp resolved_at = 9;
+  repeated CollateralAction actions = 10;
+}
+
+message CreateCollateralRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string quota_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string participant_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string collateral_type = 4 [(google.api.field_behavior) = REQUIRED];
+  string description = 5;
+  tranche.common.v1.Money appraised_value = 6 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
+  string branch_id = 8;
+}
+
+message CreateCollateralResponse {
+  Collateral collateral = 1;
+}
+
+message GetCollateralRequest {
+  string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetCollateralResponse {
+  Collateral collateral = 1;
+  repeated CollateralValuation valuations = 2;
+}
+
+message RecordValuationRequest {
+  string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money appraised_value = 3 [(google.api.field_behavior) = REQUIRED];
+  string source = 4 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.Timestamp valued_at = 5 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordValuationResponse {
+  CollateralValuation valuation = 1;
+}
+
+message OpenDefaultRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string quota_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string collateral_id = 3;
+  tranche.common.v1.Money missed_amount = 4 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 5 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.ReasonCode reason_code = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message OpenDefaultResponse {
+  CollateralDefault default_record = 1;
+}
+
+message RecordDefaultActionRequest {
+  string default_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  DefaultActionType action_type = 3 [(google.api.field_behavior) = REQUIRED];
+  string note = 4;
+  string actor_ref = 5 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.Timestamp performed_at = 7;
+}
+
+message RecordDefaultActionResponse {
+  CollateralAction action = 1;
+}

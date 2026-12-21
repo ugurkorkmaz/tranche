@@ -14,15 +14,18 @@ forward-only migrations. Domain modules are next.
 Common commands:
 
 ```sh
-make setup   # set local Git hooks
-make db-up   # start local PostgreSQL 17
-make check   # RFC check, format check, vet, build, and tests
-make migrate # apply database migrations
-make db-down # stop local PostgreSQL
+make setup          # set local Git hooks
+make proto-tools    # install pinned Buf and protoc plugins
+make db-up          # start local PostgreSQL 17
+make check          # RFC check, proto lint, format check, vet, build, and tests
+make migrate        # apply database migrations
+make proto-generate # generate Go gRPC and Gateway code from protos
+make db-down        # stop local PostgreSQL
 ```
 
 Run `make help` for all targets. See [docs/database.md](./docs/database.md) for
-roles, grants, and the `SET LOCAL search_path` rule.
+roles, grants, and the `SET LOCAL search_path` rule, and
+[docs/api.md](./docs/api.md) for the protobuf and Gateway contract rules.
 
 ## How we work
 

@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package tranche.runtime.v1;
+
+option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1;runtimev1";
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "tranche/common/v1/common.proto";
+
+service RuntimeService {
+  rpc GetVirtualClock(GetVirtualClockRequest) returns (GetVirtualClockResponse) {
+    option (google.api.http) = {
+      get: "/v1/runtime/clock"
+    };
+  }
+
+  rpc AdvanceVirtualClock(AdvanceVirtualClockRequest) returns (AdvanceVirtualClockResponse) {
+    option (google.api.http) = {
+      post: "/v1/runtime/clock/advance"
+      body: "*"
+    };
+  }
+
+  rpc CreateBranch(CreateBranchRequest) returns (CreateBranchResponse) {
+    option (google.api.http) = {
+      post: "/v1/branches"
+      body: "*"
+    };
+  }
+
+  rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse) {
+    option (google.api.http) = {
+      get: "/v1/branches"
+    };
+  }
+}
+
+message VirtualClock {
+  google.protobuf.Timestamp now_at = 1;
+  int64 tick = 2;
+  google.protobuf.Timestamp updated_at = 3;
+}
+
+message Branch {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  bool active = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message GetVirtualClockRequest {}
+
+message GetVirtualClockResponse {
+  VirtualClock clock = 1;
+}
+
+message AdvanceVirtualClockRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.Duration advance_by = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message AdvanceVirtualClockResponse {
+  VirtualClock clock = 1;
+}
+
+message CreateBranchRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string code = 2 [(google.api.field_behavior) = REQUIRED];
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+message CreateBranchResponse {
+  Branch branch = 1;
+}
+
+message ListBranchesRequest {
+  tranche.common.v1.PageRequest page = 1;
+}
+
+message ListBranchesResponse {
+  repeated Branch branches = 1;
+  tranche.common.v1.PageResponse page = 2;
+}

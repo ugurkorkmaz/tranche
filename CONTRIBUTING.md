@@ -110,16 +110,21 @@ Use **Squash and merge**. Merge commits and rebase merge are disabled on this re
 
 ## Local checks
 
-Start the local database once, then run the checks before you push:
+Install the proto tools and start the local database once, then run the checks
+before you push:
 
 ```sh
+make proto-tools
 make db-up
 make check
 ```
 
-`make check` runs the RFC check, `gofmt` check, `go mod verify`, `go vet`,
-`go build`, and `go test -race`. `make migrate` applies the migrations.
-`make db-down` stops the database. Run `make help` for all targets.
+`make check` runs the RFC check, protobuf lint, `gofmt` check, `go mod verify`,
+`go vet`, `go build`, and `go test -race`. `make migrate` applies the
+migrations. `make proto-generate` updates generated Go code after a proto
+change, and `make proto-check` verifies it is current. `make db-down` stops the
+database. Run `make help` for all targets. See [docs/api.md](./docs/api.md) for
+the proto contract rules.
 
 To use another PostgreSQL server, set `TEST_DATABASE_URL` or
 `TRANCHE_TEST_DATABASE_URL`. See [docs/database.md](./docs/database.md) for

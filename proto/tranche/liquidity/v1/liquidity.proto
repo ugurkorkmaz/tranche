@@ -1,0 +1,192 @@
+syntax = "proto3";
+
+package tranche.liquidity.v1;
+
+option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1;liquidityv1";
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+import "tranche/common/v1/common.proto";
+
+service LiquidityService {
+  rpc GetLiquidityPosition(GetLiquidityPositionRequest) returns (GetLiquidityPositionResponse) {
+    option (google.api.http) = {
+      get: "/v1/pools/{pool_id}/liquidity"
+    };
+  }
+
+  rpc ConfigureReserve(ConfigureReserveRequest) returns (ConfigureReserveResponse) {
+    option (google.api.http) = {
+      post: "/v1/pools/{pool_id}/reserve"
+      body: "*"
+    };
+  }
+
+  rpc CreateBridgeFacility(CreateBridgeFacilityRequest) returns (CreateBridgeFacilityResponse) {
+    option (google.api.http) = {
+      post: "/v1/bridge-facilities"
+      body: "*"
+    };
+  }
+
+  rpc OpenBridgeTranche(OpenBridgeTrancheRequest) returns (OpenBridgeTrancheResponse) {
+    option (google.api.http) = {
+      post: "/v1/bridge-tranches"
+      body: "*"
+    };
+  }
+
+  rpc RepayBridgeTranche(RepayBridgeTrancheRequest) returns (RepayBridgeTrancheResponse) {
+    option (google.api.http) = {
+      post: "/v1/bridge-tranches/{tranche_id}/repayments"
+      body: "*"
+    };
+  }
+
+  rpc RecordSlip(RecordSlipRequest) returns (RecordSlipResponse) {
+    option (google.api.http) = {
+      post: "/v1/allocations/{allocation_id}/slips"
+      body: "*"
+    };
+  }
+}
+
+enum BridgeFacilityStatus {
+  BRIDGE_FACILITY_STATUS_UNSPECIFIED = 0;
+  BRIDGE_FACILITY_STATUS_ACTIVE = 1;
+  BRIDGE_FACILITY_STATUS_SUSPENDED = 2;
+  BRIDGE_FACILITY_STATUS_CLOSED = 3;
+}
+
+enum BridgeTrancheState {
+  BRIDGE_TRANCHE_STATE_UNSPECIFIED = 0;
+  BRIDGE_TRANCHE_STATE_AVAILABLE = 1;
+  BRIDGE_TRANCHE_STATE_DRAWN = 2;
+  BRIDGE_TRANCHE_STATE_PARTIALLY_REPAID = 3;
+  BRIDGE_TRANCHE_STATE_REPAID = 4;
+  BRIDGE_TRANCHE_STATE_CAPPED_REJECTED = 5;
+  BRIDGE_TRANCHE_STATE_OVERDUE_ESCALATED = 6;
+}
+
+message Reserve {
+  string id = 1;
+  string pool_id = 2;
+  tranche.common.v1.CurrencySpec currency = 3;
+  tranche.common.v1.Money target_amount = 4;
+  tranche.common.v1.Money available_amount = 5;
+  string policy_version = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+message BridgeFacility {
+  string id = 1;
+  string code = 2;
+  string provider_name = 3;
+  tranche.common.v1.Money cap_amount = 4;
+  int32 fee_bps = 5;
+  BridgeFacilityStatus status = 6;
+  string policy_version = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message BridgeTranche {
+  string id = 1;
+  string facility_id = 2;
+  string pool_id = 3;
+  tranche.common.v1.Money principal_amount = 4;
+  tranche.common.v1.Money outstanding_amount = 5;
+  BridgeTrancheState state = 6;
+  string due_on = 7;
+  string policy_version = 8;
+  tranche.common.v1.ReasonCode reason_code = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message SlipEvent {
+  string id = 1;
+  string allocation_id = 2;
+  string pool_id = 3;
+  string quota_id = 4;
+  int32 from_period = 5;
+  int32 to_period = 6;
+  tranche.common.v1.Money slipped_amount = 7;
+  tranche.common.v1.ReasonCode reason_code = 8;
+  string policy_version = 9;
+  google.protobuf.Timestamp created_at = 10;
+}
+
+message GetLiquidityPositionRequest {
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetLiquidityPositionResponse {
+  Reserve reserve = 1;
+  repeated BridgeTranche bridge_tranches = 2;
+}
+
+message ConfigureReserveRequest {
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money target_amount = 3 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ConfigureReserveResponse {
+  Reserve reserve = 1;
+}
+
+message CreateBridgeFacilityRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string code = 2 [(google.api.field_behavior) = REQUIRED];
+  string provider_name = 3 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money cap_amount = 4 [(google.api.field_behavior) = REQUIRED];
+  int32 fee_bps = 5;
+  string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message CreateBridgeFacilityResponse {
+  BridgeFacility facility = 1;
+}
+
+message OpenBridgeTrancheRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string facility_id = 2 [(google.api.field_behavior) = REQUIRED];
+  string pool_id = 3 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money principal_amount = 4 [(google.api.field_behavior) = REQUIRED];
+  string due_on = 5;
+  string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message OpenBridgeTrancheResponse {
+  BridgeTranche tranche = 1;
+}
+
+message RepayBridgeTrancheRequest {
+  string tranche_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money amount = 3 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RepayBridgeTrancheResponse {
+  BridgeTranche tranche = 1;
+}
+
+message RecordSlipRequest {
+  string allocation_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  string pool_id = 3 [(google.api.field_behavior) = REQUIRED];
+  string quota_id = 4 [(google.api.field_behavior) = REQUIRED];
+  int32 from_period = 5 [(google.api.field_behavior) = REQUIRED];
+  int32 to_period = 6 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money slipped_amount = 7 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 8 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RecordSlipResponse {
+  SlipEvent slip_event = 1;
+}

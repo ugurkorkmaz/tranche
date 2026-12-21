@@ -44,8 +44,14 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Install proto tools
+        run: make proto-tools
+
       - name: Run checks
         run: make check
+
+      - name: Check generated proto code
+        run: make proto-check
 
       - name: Run migrations
         run: make migrate
