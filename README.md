@@ -27,9 +27,10 @@ end-to-end pool, waterfall, collateral, sim run, outbox replay, and ledger
 reversal flows. The protobuf contracts carry full simple English documentation
 for every service, RPC, message, field, and enum, and the server serves a
 generated OpenAPI 2.0 spec at `GET /openapi.json` with a Swagger UI page at
-`GET /docs`. A web-only Flutter client lives under `frontend/` with
-role-gated Member, Operator, and Simulation views. Native mobile platforms and
-more client flows remain open under #12.
+`GET /docs`. A web-only Flutter client lives under `frontend/` with a Turkish overview that
+explains the product, a one-click guided demo story, and role-gated Member,
+Operator, and Simulation views. Native mobile platforms and more client flows
+remain open under #12.
 
 ## Development
 

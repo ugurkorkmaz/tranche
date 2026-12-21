@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_exception.dart';
 import '../../core/formatting.dart';
+import '../../core/ids.dart';
 import '../../core/models.dart';
 import '../../core/money.dart';
 import '../../state/app_controller.dart';
@@ -37,9 +38,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
 
   late final TextEditingController _quotaPoolId;
   final _quotaNo = TextEditingController(text: 'Q-101');
-  final _participantId = TextEditingController(
-    text: '11111111-1111-1111-1111-111111111111',
-  );
+  final _participantName = TextEditingController(text: 'Yeni Katılımcı');
   final _quotaCurrency = TextEditingController(text: 'TRY');
   final _quotaScale = TextEditingController(text: '2');
   final _quotaTarget = TextEditingController(text: '12000.00');
@@ -76,6 +75,16 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     _quotaPoolId = TextEditingController(text: selectedPool);
     _quotaLookup = TextEditingController(text: selectedQuota);
     _drawPoolId = TextEditingController(text: selectedPool);
+    if (selectedPool.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadPool(selectedPool);
+      });
+    }
+    if (selectedQuota.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadQuota(selectedQuota);
+      });
+    }
   }
 
   @override
@@ -92,7 +101,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       _poolLookup,
       _quotaPoolId,
       _quotaNo,
-      _participantId,
+      _participantName,
       _quotaCurrency,
       _quotaScale,
       _quotaTarget,
@@ -137,8 +146,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     if (scale == null || scale < 0 || scale > 9) {
       setState(
         () => _poolFormError = _localError(
-          'INVALID_SCALE',
-          'Scale must be a whole number from 0 to 9.',
+          'REQUEST_VALIDATION_FAILED',
+          'Basamak 0 ile 9 arasında bir tam sayı olmalıdır.',
         ),
       );
       return;
@@ -181,8 +190,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     if (id.isEmpty) {
       setState(
         () => _poolActionError = _localError(
-          'POOL_ID_REQUIRED',
-          'Enter a pool id.',
+          'REQUEST_VALIDATION_FAILED',
+          'Bir havuz kimliği girin.',
         ),
       );
       return;
@@ -242,8 +251,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     if (scale == null || scale < 0 || scale > 9) {
       setState(
         () => _quotaError = _localError(
-          'INVALID_SCALE',
-          'Scale must be a whole number from 0 to 9.',
+          'REQUEST_VALIDATION_FAILED',
+          'Basamak 0 ile 9 arasında bir tam sayı olmalıdır.',
         ),
       );
       return;
@@ -255,7 +264,10 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       installment = parseMajorToMinor(_quotaInstallment.text, scale);
     } on FormatException catch (error) {
       setState(
-        () => _quotaError = _localError('INVALID_AMOUNT', error.message),
+        () => _quotaError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          error.message,
+        ),
       );
       return;
     }
@@ -265,13 +277,17 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
         targetPeriod <= 0) {
       setState(
         () => _quotaError = _localError(
-          'INVALID_TERM',
-          'Installment count and target period must be positive whole numbers.',
+          'REQUEST_VALIDATION_FAILED',
+          'Taksit sayısı ve hedef dönem pozitif tam sayı olmalıdır.',
         ),
       );
       return;
     }
     final currency = _quotaCurrency.text.trim().toUpperCase();
+    final participantId = newUuidV4();
+    final participantName = _participantName.text.trim().isEmpty
+        ? 'Katılımcı'
+        : _participantName.text.trim();
     setState(() {
       _quotaBusy = true;
       _quotaError = null;
@@ -281,7 +297,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       final quota = await api.createQuota(
         poolId: _quotaPoolId.text.trim(),
         quotaNo: _quotaNo.text.trim(),
-        participantId: _participantId.text.trim(),
+        participantId: participantId,
         targetAmount: Money(currency: currency, amount: target, scale: scale),
         installmentAmount: Money(
           currency: currency,
@@ -295,6 +311,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
         branchId: _quotaBranch.text.trim(),
       );
       if (!mounted) return;
+      widget.controller.rememberParticipant(participantId, participantName);
       setState(() {
         _quotaBusy = false;
         _quota = quota;
@@ -311,15 +328,16 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     }
   }
 
-  Future<void> _loadQuota() async {
+  Future<void> _loadQuota([String? explicitId]) async {
     final api = widget.controller.api;
     if (api == null) return;
-    final id = _quotaLookup.text.trim();
+    final id = (explicitId ?? _quotaLookup.text).trim();
+    _quotaLookup.text = id;
     if (id.isEmpty) {
       setState(
         () => _transitionError = _localError(
-          'QUOTA_ID_REQUIRED',
-          'Enter a quota id.',
+          'REQUEST_VALIDATION_FAILED',
+          'Bir kota kimliği girin.',
         ),
       );
       return;
@@ -382,8 +400,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     if (period == null || period <= 0 || drawNo == null || drawNo <= 0) {
       setState(
         () => _drawError = _localError(
-          'INVALID_DRAW',
-          'Period and draw number must be positive whole numbers.',
+          'REQUEST_VALIDATION_FAILED',
+          'Dönem ve kura numarası pozitif tam sayı olmalıdır.',
         ),
       );
       return;
@@ -431,11 +449,26 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
 
   Widget _buildPoolCard() {
     return SectionCard(
-      title: 'Pools',
-      subtitle: 'Create a pool, activate or close it, and load a pool by id.',
+      title: 'Havuzlar',
+      subtitle: 'Havuz oluşturun, aktive edin veya kapatın; kayıtlı havuzlardan seçin.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (widget.controller.recentPools.isNotEmpty) ...<Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final ref in widget.controller.recentPools)
+                  ActionChip(
+                    avatar: const Icon(Icons.history_rounded, size: 16),
+                    label: Text(ref.label),
+                    onPressed: _poolActionBusy ? null : () => _loadPool(ref.id),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
           Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -446,8 +479,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _poolCode,
                   enabled: !_poolBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Code',
-                    hintText: 'DEMO-POOL-1',
+                    labelText: 'Havuz kodu',
+                    hintText: 'DEMO-HAVUZ-1',
                   ),
                 ),
               ),
@@ -457,8 +490,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _poolName,
                   enabled: !_poolBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Name',
-                    hintText: 'Demo savings pool',
+                    labelText: 'Havuz adı',
+                    hintText: 'Demo Tasarruf Havuzu',
                   ),
                 ),
               ),
@@ -467,27 +500,29 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 DropdownButtonFormField<String>(
                   isExpanded: true,
                   initialValue: _poolStrategy,
-                  decoration: const InputDecoration(labelText: 'Strategy'),
+                  decoration: const InputDecoration(
+                    labelText: 'Teslimat yöntemi',
+                  ),
                   items: const <DropdownMenuItem<String>>[
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_LOTTERY',
-                      child: Text('Lottery'),
+                      child: Text('Kura'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_SEQUENTIAL',
-                      child: Text('Sequential'),
+                      child: Text('Sıralı'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_SPLIT',
-                      child: Text('Split'),
+                      child: Text('Parçalı'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_ACCELERATED',
-                      child: Text('Accelerated'),
+                      child: Text('Koşullu erken'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_REVISED',
-                      child: Text('Revised'),
+                      child: Text('Revizyonlu'),
                     ),
                   ],
                   onChanged: _poolBusy
@@ -504,7 +539,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 TextField(
                   controller: _poolCurrency,
                   enabled: !_poolBusy,
-                  decoration: const InputDecoration(labelText: 'Currency'),
+                  decoration: const InputDecoration(labelText: 'Para birimi'),
                 ),
               ),
               _field(
@@ -513,7 +548,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _poolScale,
                   enabled: !_poolBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Scale'),
+                  decoration: const InputDecoration(labelText: 'Basamak'),
                 ),
               ),
               _field(
@@ -522,7 +557,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _poolPolicy,
                   enabled: !_poolBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Policy version',
+                    labelText: 'Politika sürümü',
                   ),
                 ),
               ),
@@ -532,7 +567,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _startsOn,
                   enabled: !_poolBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Starts on',
+                    labelText: 'Başlangıç tarihi',
                     hintText: 'YYYY-MM-DD',
                   ),
                 ),
@@ -543,7 +578,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _endsOn,
                   enabled: !_poolBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Ends on (optional)',
+                    labelText: 'Bitiş tarihi (isteğe bağlı)',
                     hintText: 'YYYY-MM-DD',
                   ),
                 ),
@@ -554,8 +589,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _poolBranch,
                   enabled: !_poolBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Branch id (optional)',
-                    hintText: 'UUID',
+                    labelText: 'Şube kimliği (isteğe bağlı)',
+                    hintText: 'İsteğe bağlı UUID',
                   ),
                 ),
               ),
@@ -567,7 +602,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             icon: _poolBusy
                 ? const InlineSpinner(size: 16)
                 : const Icon(Icons.add_rounded, size: 18),
-            label: Text(_poolBusy ? 'Creating' : 'Create pool'),
+            label: Text(_poolBusy ? 'Oluşturuluyor' : 'Havuz oluştur'),
           ),
           if (_poolFormError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -584,7 +619,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _poolLookup,
                   enabled: !_poolActionBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Pool id lookup',
+                    labelText: 'Havuz kimliği ile yükle (gelişmiş)',
                     prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                   ),
                   onSubmitted: (_) => _loadPool(),
@@ -594,7 +629,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
               OutlinedButton.icon(
                 onPressed: _poolActionBusy ? null : () => _loadPool(),
                 icon: const Icon(Icons.search_rounded, size: 17),
-                label: const Text('Load pool'),
+                label: const Text('Havuzu yükle'),
               ),
             ],
           ),
@@ -606,8 +641,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
           if (_pool == null)
             const EmptyState(
               icon: Icons.account_balance_wallet_outlined,
-              title: 'No pool selected',
-              message: 'Create a pool or load one by id to see its status, lifecycle actions, and policy version.',
+              title: 'Henüz havuz seçilmedi',
+              message: 'Yeni bir havuz oluşturun veya bu oturumdaki havuzlardan birini seçin.',
             )
           else ...<Widget>[
             Row(
@@ -624,34 +659,31 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             const SizedBox(height: 12),
             InfoGrid(
               entries: <InfoEntry>[
-                InfoEntry('Strategy', enumLabel(_pool!.deliveryStrategy)),
                 InfoEntry(
-                  'Currency',
-                  '${_pool!.currency} · scale ${_pool!.scale}',
-                ),
-                InfoEntry('Policy version', _pool!.policyVersion),
-                InfoEntry(
-                  'Starts on',
-                  _pool!.startsOn.isEmpty ? '—' : _pool!.startsOn,
+                  'Teslimat yöntemi',
+                  enumLabel(_pool!.deliveryStrategy),
                 ),
                 InfoEntry(
-                  'Ends on',
-                  _pool!.endsOn.isEmpty ? '—' : _pool!.endsOn,
+                  'Para birimi',
+                  '${_pool!.currency} · ${_pool!.scale} basamak',
                 ),
+                InfoEntry('Politika sürümü', _pool!.policyVersion),
+                InfoEntry('Başlangıç', formatDateOnly(_pool!.startsOn)),
+                InfoEntry('Bitiş', formatDateOnly(_pool!.endsOn)),
                 InfoEntry(
-                  'Branch',
+                  'Şube',
                   _pool!.branchId.isEmpty ? '—' : _pool!.branchId,
                 ),
                 InfoEntry(
-                  'Pool id',
+                  'Havuz kimliği',
                   CodeBadge(
                     value: _pool!.id,
                     copyable: true,
-                    label: 'Pool',
-                    copyLabel: 'Pool id',
+                    label: 'Havuz',
+                    copyLabel: 'Havuz kimliği',
                   ),
                 ),
-                InfoEntry('Updated', formatTimestamp(_pool!.updatedAt)),
+                InfoEntry('Son güncelleme', formatTimestamp(_pool!.updatedAt)),
               ],
             ),
             const SizedBox(height: 14),
@@ -664,14 +696,14 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                       ? null
                       : () => _poolAction(activate: true),
                   icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                  label: const Text('Activate pool'),
+                  label: const Text('Havuzu aktive et'),
                 ),
                 OutlinedButton.icon(
                   onPressed: _poolActionBusy
                       ? null
                       : () => _poolAction(activate: false),
                   icon: const Icon(Icons.stop_circle_outlined, size: 17),
-                  label: const Text('Close pool'),
+                  label: const Text('Havuzu kapat'),
                 ),
                 if (_poolActionBusy)
                   const Padding(
@@ -688,11 +720,26 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
 
   Widget _buildQuotaCard() {
     return SectionCard(
-      title: 'Quotas',
-      subtitle: 'Create a quota inside an ACTIVE pool, look it up, and move it through the quota state machine.',
+      title: 'Katılımcı Kotaları',
+      subtitle: 'Aktif bir havuza katılımcı ekleyin, kota durumunu ilerletin veya kayıtlı kotalardan seçin.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (widget.controller.recentQuotas.isNotEmpty) ...<Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final ref in widget.controller.recentQuotas)
+                  ActionChip(
+                    avatar: const Icon(Icons.history_rounded, size: 16),
+                    label: Text(ref.label),
+                    onPressed: _quotaBusy ? null : () => _loadQuota(ref.id),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
           Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -702,7 +749,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 TextField(
                   controller: _quotaPoolId,
                   enabled: !_quotaBusy,
-                  decoration: const InputDecoration(labelText: 'Pool id'),
+                  decoration: const InputDecoration(labelText: 'Havuz kimliği'),
                 ),
               ),
               _field(
@@ -710,16 +757,17 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 TextField(
                   controller: _quotaNo,
                   enabled: !_quotaBusy,
-                  decoration: const InputDecoration(labelText: 'Quota no'),
+                  decoration: const InputDecoration(labelText: 'Kota no'),
                 ),
               ),
               _field(
-                320,
+                220,
                 TextField(
-                  controller: _participantId,
+                  controller: _participantName,
                   enabled: !_quotaBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Participant id',
+                    labelText: 'Katılımcı adı',
+                    helperText: 'Kimlik otomatik oluşturulur',
                   ),
                 ),
               ),
@@ -728,7 +776,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 TextField(
                   controller: _quotaCurrency,
                   enabled: !_quotaBusy,
-                  decoration: const InputDecoration(labelText: 'Currency'),
+                  decoration: const InputDecoration(labelText: 'Para birimi'),
                 ),
               ),
               _field(
@@ -737,7 +785,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _quotaScale,
                   enabled: !_quotaBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Scale'),
+                  decoration: const InputDecoration(labelText: 'Basamak'),
                 ),
               ),
               _field(
@@ -748,7 +796,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Target amount'),
+                  decoration: const InputDecoration(labelText: 'Hedef tutar'),
                 ),
               ),
               _field(
@@ -759,9 +807,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Installment amount',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Aylık taksit'),
                 ),
               ),
               _field(
@@ -770,7 +816,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _quotaCount,
                   enabled: !_quotaBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Installments'),
+                  decoration: const InputDecoration(labelText: 'Taksit sayısı'),
                 ),
               ),
               _field(
@@ -779,7 +825,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _quotaTargetPeriod,
                   enabled: !_quotaBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Target period'),
+                  decoration: const InputDecoration(labelText: 'Hedef dönem'),
                 ),
               ),
               _field(
@@ -787,33 +833,31 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 DropdownButtonFormField<String>(
                   isExpanded: true,
                   initialValue: _quotaStrategy,
-                  decoration: const InputDecoration(
-                    labelText: 'Quota strategy',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Kota yöntemi'),
                   items: const <DropdownMenuItem<String>>[
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_UNSPECIFIED',
-                      child: Text('Inherit from pool'),
+                      child: Text('Havuzdan devral'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_LOTTERY',
-                      child: Text('Lottery'),
+                      child: Text('Kura'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_SEQUENTIAL',
-                      child: Text('Sequential'),
+                      child: Text('Sıralı'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_SPLIT',
-                      child: Text('Split'),
+                      child: Text('Parçalı'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_ACCELERATED',
-                      child: Text('Accelerated'),
+                      child: Text('Koşullu erken'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_REVISED',
-                      child: Text('Revised'),
+                      child: Text('Revizyonlu'),
                     ),
                   ],
                   onChanged: _quotaBusy
@@ -831,7 +875,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _quotaPolicy,
                   enabled: !_quotaBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Policy version',
+                    labelText: 'Politika sürümü',
                   ),
                 ),
               ),
@@ -841,7 +885,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _quotaBranch,
                   enabled: !_quotaBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Branch id (optional)',
+                    labelText: 'Şube kimliği (isteğe bağlı)',
                   ),
                 ),
               ),
@@ -853,7 +897,9 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             icon: _quotaBusy
                 ? const InlineSpinner(size: 16)
                 : const Icon(Icons.person_add_alt_1_rounded, size: 18),
-            label: Text(_quotaBusy ? 'Creating' : 'Create quota'),
+            label: Text(
+              _quotaBusy ? 'Oluşturuluyor' : 'Katılımcı kotası oluştur',
+            ),
           ),
           if (_quotaError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -870,7 +916,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _quotaLookup,
                   enabled: !_quotaBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Quota id lookup',
+                    labelText: 'Kota kimliği ile yükle (gelişmiş)',
                     prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                   ),
                   onSubmitted: (_) => _loadQuota(),
@@ -880,7 +926,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
               OutlinedButton.icon(
                 onPressed: _quotaBusy ? null : _loadQuota,
                 icon: const Icon(Icons.search_rounded, size: 17),
-                label: const Text('Load quota'),
+                label: const Text('Kotayı yükle'),
               ),
             ],
           ),
@@ -892,15 +938,15 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
           if (_quota == null)
             const EmptyState(
               icon: Icons.person_search_rounded,
-              title: 'No quota selected',
-              message: 'Create a quota or load one by id. Created quotas also appear in the Member view as recent items.',
+              title: 'Henüz kota seçilmedi',
+              message: 'Yeni bir katılımcı kotası oluşturun veya bu oturumdaki kotalardan birini seçin. Oluşturduğunuz kotalar Katılımcı görünümünde de seçilebilir.',
             )
           else ...<Widget>[
             Row(
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Quota ${_quota!.quotaNo}',
+                    'Kota ${_quota!.quotaNo}',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -910,43 +956,50 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             const SizedBox(height: 12),
             InfoGrid(
               entries: <InfoEntry>[
-                InfoEntry('Target', formatMoney(_quota!.targetAmount)),
-                InfoEntry('Paid', formatMoney(_quota!.paidAmount)),
+                InfoEntry('Hedef tutar', formatMoney(_quota!.targetAmount)),
+                InfoEntry('Ödenen', formatMoney(_quota!.paidAmount)),
                 InfoEntry(
-                  'Installment',
+                  'Aylık taksit',
                   formatMoney(_quota!.installmentAmount),
                 ),
                 InfoEntry(
-                  'Count / target period',
-                  '${_quota!.installmentCount} · period ${_quota!.targetPeriod}',
+                  'Taksit / hedef dönem',
+                  '${_quota!.installmentCount} taksit · ${_quota!.targetPeriod}. dönem',
                 ),
-                InfoEntry('Strategy', enumLabel(_quota!.deliveryStrategy)),
-                InfoEntry('Policy version', _quota!.policyVersion),
                 InfoEntry(
-                  'Pool id',
+                  'Teslimat yöntemi',
+                  enumLabel(_quota!.deliveryStrategy),
+                ),
+                InfoEntry('Politika sürümü', _quota!.policyVersion),
+                InfoEntry(
+                  'Katılımcı',
+                  widget.controller.participantLabel(_quota!.participantId),
+                ),
+                InfoEntry(
+                  'Havuz kimliği',
                   CodeBadge(
                     value: _quota!.poolId,
                     copyable: true,
-                    label: 'Pool',
-                    copyLabel: 'Pool id',
+                    label: 'Havuz',
+                    copyLabel: 'Havuz kimliği',
                   ),
                 ),
                 InfoEntry(
-                  'Quota id',
+                  'Kota kimliği',
                   CodeBadge(
                     value: _quota!.id,
                     copyable: true,
-                    label: 'Quota',
-                    copyLabel: 'Quota id',
+                    label: 'Kota',
+                    copyLabel: 'Kota kimliği',
                   ),
                 ),
                 InfoEntry(
-                  'Participant',
+                  'Katılımcı kimliği',
                   CodeBadge(
                     value: _quota!.participantId,
                     copyable: true,
-                    label: 'Participant',
-                    copyLabel: 'Participant id',
+                    label: 'Katılımcı',
+                    copyLabel: 'Katılımcı kimliği',
                   ),
                 ),
               ],
@@ -962,49 +1015,47 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   child: DropdownButtonFormField<String>(
                     isExpanded: true,
                     initialValue: _quotaTargetState,
-                    decoration: const InputDecoration(
-                      labelText: 'Target state',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Hedef durum'),
                     items: const <DropdownMenuItem<String>>[
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_PENDING',
-                        child: Text('PENDING'),
+                        child: Text('Onay bekliyor'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_ACTIVE',
-                        child: Text('ACTIVE'),
+                        child: Text('Aktif'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_DELINQUENT',
-                        child: Text('DELINQUENT'),
+                        child: Text('Gecikmiş'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_ELIGIBLE',
-                        child: Text('ELIGIBLE'),
+                        child: Text('Teslimata uygun'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_SCHEDULED',
-                        child: Text('SCHEDULED'),
+                        child: Text('Teslimat planlandı'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_DELIVERED',
-                        child: Text('DELIVERED'),
+                        child: Text('Teslim edildi'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_RESCHEDULED',
-                        child: Text('RESCHEDULED'),
+                        child: Text('Ertelendi'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_EARLY_EXIT_SETTLED',
-                        child: Text('EARLY_EXIT_SETTLED'),
+                        child: Text('Erken çıkışla kapandı'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_TRANSFERRED',
-                        child: Text('TRANSFERRED'),
+                        child: Text('Devredildi'),
                       ),
                       DropdownMenuItem(
                         value: 'QUOTA_STATE_COLLATERAL_DEFAULT',
-                        child: Text('COLLATERAL_DEFAULT'),
+                        child: Text('Teminat temerrüdü'),
                       ),
                     ],
                     onChanged: _transitionBusy
@@ -1021,13 +1072,13 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   icon: _transitionBusy
                       ? const InlineSpinner(size: 16)
                       : const Icon(Icons.swap_horiz_rounded, size: 18),
-                  label: const Text('Transition state'),
+                  label: const Text('Durumu güncelle'),
                 ),
               ],
             ),
             const SizedBox(height: 8),
             Text(
-              'Normal path: PENDING → ACTIVE → ELIGIBLE → SCHEDULED → DELIVERED. The server rejects transitions outside the state machine.',
+              'Normal akış: Onay bekliyor → Aktif → Teslimata uygun → Teslimat planlandı → Teslim edildi. Sunucu bu akış dışındaki geçişleri reddeder.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -1038,8 +1089,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
 
   Widget _buildDrawCard() {
     return SectionCard(
-      title: 'Lottery draw',
-      subtitle: 'Run a deterministic seeded draw for an ACTIVE LOTTERY pool.',
+      title: 'Kura çekimi',
+      subtitle: 'Aktif ve kura yöntemli bir havuzda aynı seed ile her zaman aynı sonucu veren kura çekin.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -1052,7 +1103,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 TextField(
                   controller: _drawPoolId,
                   enabled: !_drawBusy,
-                  decoration: const InputDecoration(labelText: 'Pool id'),
+                  decoration: const InputDecoration(labelText: 'Havuz kimliği'),
                 ),
               ),
               _field(
@@ -1061,7 +1112,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _drawPeriod,
                   enabled: !_drawBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Period'),
+                  decoration: const InputDecoration(labelText: 'Dönem'),
                 ),
               ),
               _field(
@@ -1070,7 +1121,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _drawNo,
                   enabled: !_drawBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Draw no'),
+                  decoration: const InputDecoration(labelText: 'Kura no'),
                 ),
               ),
               _field(
@@ -1079,8 +1130,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _drawSeed,
                   enabled: !_drawBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Seed text',
-                    helperText: 'Sent as base64 bytes',
+                    labelText: 'Seed metni',
+                    helperText: 'Sunucuya base64 olarak gönderilir',
                   ),
                 ),
               ),
@@ -1089,7 +1140,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 TextField(
                   controller: _drawAlgorithm,
                   enabled: !_drawBusy,
-                  decoration: const InputDecoration(labelText: 'Algorithm'),
+                  decoration: const InputDecoration(labelText: 'Algoritma'),
                 ),
               ),
               _field(
@@ -1098,7 +1149,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                   controller: _drawPolicy,
                   enabled: !_drawBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Policy version',
+                    labelText: 'Politika sürümü',
                   ),
                 ),
               ),
@@ -1110,7 +1161,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             icon: _drawBusy
                 ? const InlineSpinner(size: 16)
                 : const Icon(Icons.casino_outlined, size: 18),
-            label: Text(_drawBusy ? 'Drawing' : 'Run draw'),
+            label: Text(_drawBusy ? 'Çekiliyor' : 'Kurayı çek'),
           ),
           if (_drawError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -1124,7 +1175,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Draw ${_draw!.drawNo} · period ${_draw!.period}',
+                    'Kura ${_draw!.drawNo} · ${_draw!.period}. dönem',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -1137,15 +1188,15 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             const SizedBox(height: 12),
             InfoGrid(
               entries: <InfoEntry>[
-                InfoEntry('Algorithm', _draw!.algorithm),
-                InfoEntry('Entries', '${_draw!.entries.length}'),
+                InfoEntry('Algoritma', _draw!.algorithm),
+                InfoEntry('Aday sayısı', '${_draw!.entries.length}'),
                 InfoEntry(
-                  'Draw id',
+                  'Kura kimliği',
                   CodeBadge(
                     value: _draw!.id,
                     copyable: true,
-                    label: 'Draw',
-                    copyLabel: 'Draw id',
+                    label: 'Kura',
+                    copyLabel: 'Kura kimliği',
                   ),
                 ),
               ],
@@ -1176,7 +1227,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          '#${entry.position}${entry.selected ? ' · selected' : ''}',
+                          '#${entry.position}${entry.selected ? ' · kazanan' : ''}',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,

@@ -3,24 +3,24 @@ import 'package:tranche_frontend/core/money.dart';
 
 void main() {
   group('money formatting', () {
-    test('formats scaled integer minor units', () {
-      expect(formatMinorUnits(123456, 'TRY', 2), 'TRY 1,234.56');
+    test('formats scaled integer minor units in Turkish style', () {
+      expect(formatMinorUnits(123456, 'TRY', 2), '1.234,56 TRY');
       expect(
         formatMinorUnits(123456, 'TRY', 2, withCurrency: false),
-        '1,234.56',
+        '1.234,56',
       );
-      expect(formatMinorUnits(5, 'TRY', 2), 'TRY 0.05');
-      expect(formatMinorUnits(100000, 'JPY', 0), 'JPY 100,000');
-      expect(formatMinorUnits(0, 'TRY', 2), 'TRY 0.00');
+      expect(formatMinorUnits(5, 'TRY', 2), '0,05 TRY');
+      expect(formatMinorUnits(100000, 'JPY', 0), '100.000 JPY');
+      expect(formatMinorUnits(0, 'TRY', 2), '0,00 TRY');
       expect(
         formatMoney(const Money(currency: 'TRY', amount: 1200000, scale: 2)),
-        'TRY 12,000.00',
+        '12.000,00 TRY',
       );
       expect(formatMoney(null), '—');
     });
 
     test('handles negative values for defensive display', () {
-      expect(formatMinorUnits(-123456, 'TRY', 2), 'TRY -1,234.56');
+      expect(formatMinorUnits(-123456, 'TRY', 2), '-1.234,56 TRY');
     });
 
     test('builds major-unit form input without separators', () {
@@ -40,9 +40,14 @@ void main() {
   });
 
   group('money parsing', () {
-    test('parses decimal strings to integer minor units', () {
+    test('parses dot-decimal and Turkish decimal strings to minor units', () {
       expect(parseMajorToMinor('1234.56', 2), 123456);
       expect(parseMajorToMinor('1,234.5', 2), 123450);
+      expect(parseMajorToMinor('12.345,67', 2), 1234567);
+      expect(parseMajorToMinor('1.234,56 TRY', 2), 123456);
+      expect(parseMajorToMinor('12.000', 2), 1200000);
+      expect(parseMajorToMinor('12.000', 3), 12000);
+      expect(parseMajorToMinor('12,5', 2), 1250);
       expect(parseMajorToMinor('12', 2), 1200);
       expect(parseMajorToMinor('.5', 2), 50);
       expect(parseMajorToMinor(' 42 ', 0), 42);
@@ -54,9 +59,10 @@ void main() {
         '',
         '-1',
         'abc',
-        '1.234',
+        '1.2345',
         '12.3.4',
         '1,2,3x',
+        '1,234',
       ]) {
         expect(
           () => parseMajorToMinor(input, 2),

@@ -46,7 +46,7 @@ class ApiException implements Exception {
           message: _nonEmpty(
             decoded['message'],
             body.trim().isEmpty
-                ? 'Request failed with HTTP $statusCode.'
+                ? 'İstek HTTP $statusCode ile başarısız oldu.'
                 : body.trim(),
           ),
           reasonCode: reason.isEmpty || reason == 'REASON_CODE_UNSPECIFIED'
@@ -74,7 +74,7 @@ class ApiException implements Exception {
       statusCode: statusCode,
       code: 'HTTP_$statusCode',
       message: trimmed.isEmpty
-          ? 'Request failed with HTTP $statusCode.'
+          ? 'İstek HTTP $statusCode ile başarısız oldu.'
           : trimmed,
     );
   }
@@ -84,7 +84,7 @@ class ApiException implements Exception {
       statusCode: null,
       code: 'NETWORK_ERROR',
       message:
-          'Could not reach the API at $baseUrl. Check that the server is running and that CORS allows this web origin.',
+          '$baseUrl adresine ulaşılamadı. Sunucunun çalıştığından ve CORS ayarının bu web adresine izin verdiğinden emin olun.',
     );
   }
 

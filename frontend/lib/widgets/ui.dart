@@ -136,7 +136,7 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = display ?? enumLabel(label);
-    final tone = _toneFor(text);
+    final tone = _toneFor(label);
     final (Color background, Color foreground) = switch (tone) {
       _ChipTone.success => (AppColors.greenSoft, AppColors.green),
       _ChipTone.warning => (AppColors.amberSoft, AppColors.amber),
@@ -228,7 +228,8 @@ class CodeBadge extends StatelessWidget {
     required this.value,
     this.label,
     this.copyable = false,
-    this.copyLabel = 'Value',
+    this.copyLabel = 'Değer',
+    this.copyValue,
     this.mono = true,
   });
 
@@ -236,6 +237,7 @@ class CodeBadge extends StatelessWidget {
   final String? label;
   final bool copyable;
   final String copyLabel;
+  final String? copyValue;
   final bool mono;
 
   @override
@@ -281,13 +283,16 @@ class CodeBadge extends StatelessWidget {
           ),
           if (copyable)
             IconButton(
-              tooltip: 'Copy $copyLabel',
+              tooltip: '$copyLabel kopyala',
               visualDensity: VisualDensity.compact,
               iconSize: 16,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-              onPressed: () =>
-                  copyWithFeedback(context, text, label: copyLabel),
+              onPressed: () => copyWithFeedback(
+                context,
+                copyValue ?? text,
+                label: copyLabel,
+              ),
               icon: const Icon(Icons.copy_rounded),
             )
           else
@@ -310,23 +315,33 @@ class ReasonRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final raw = formatReason(reasonCode);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: <Widget>[
         CodeBadge(
-          label: 'Reason',
-          value: formatReason(reasonCode),
+          label: 'Karar nedeni',
+          value: reasonLabel(reasonCode),
           copyable: reasonCode.trim().isNotEmpty,
-          copyLabel: 'Reason code',
-          mono: true,
+          copyLabel: 'Karar kodu',
+          copyValue: raw,
+          mono: false,
         ),
+        if (reasonCode.trim().isNotEmpty)
+          CodeBadge(
+            label: 'API kodu',
+            value: raw,
+            copyable: true,
+            copyLabel: 'Karar kodu',
+            mono: true,
+          ),
         if (policyVersion.trim().isNotEmpty)
           CodeBadge(
-            label: 'Policy',
+            label: 'Politika',
             value: policyVersion.trim(),
             copyable: true,
-            copyLabel: 'Policy version',
+            copyLabel: 'Politika sürümü',
             mono: false,
           ),
       ],
@@ -394,7 +409,10 @@ class ApiErrorPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final apiError = error is ApiException ? error as ApiException : null;
-    final title = apiError?.title ?? 'Request failed';
+    final title = apiError == null
+        ? 'İstek tamamlanamadı'
+        : reasonLabel(apiError.reasonCode ?? apiError.code);
+    final rawCode = apiError?.title;
     final message = apiError?.message ?? error.toString();
     final violations = apiError?.fieldViolations ?? const <FieldViolation>[];
     return Container(
@@ -426,11 +444,21 @@ class ApiErrorPanel extends StatelessWidget {
                       style: const TextStyle(
                         color: AppColors.red,
                         fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        fontFamily: 'monospace',
+                        fontSize: 13.5,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    if (rawCode != null && rawCode.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      SelectableText(
+                        rawCode,
+                        style: const TextStyle(
+                          color: AppColors.red,
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
                     SelectableText(
                       message,
                       style: const TextStyle(
@@ -443,7 +471,10 @@ class ApiErrorPanel extends StatelessWidget {
                 ),
               ),
               if (onRetry != null)
-                TextButton(onPressed: onRetry, child: const Text('Retry')),
+                TextButton(
+                  onPressed: onRetry,
+                  child: const Text('Tekrar dene'),
+                ),
             ],
           ),
           if (violations.isNotEmpty) ...<Widget>[

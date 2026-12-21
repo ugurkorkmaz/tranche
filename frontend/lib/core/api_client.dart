@@ -112,13 +112,13 @@ class ApiClient {
       throw ApiException(
         statusCode: response.statusCode,
         code: 'INVALID_RESPONSE',
-        message: 'API returned an unexpected response shape.',
+        message: 'API beklenmeyen bir yanıt biçimi döndürdü.',
       );
     } on FormatException {
       throw ApiException(
         statusCode: response.statusCode,
         code: 'INVALID_RESPONSE',
-        message: 'API returned a response that is not valid JSON.',
+        message: 'API geçerli JSON olmayan bir yanıt döndürdü.',
       );
     }
   }
@@ -518,6 +518,51 @@ class ApiClient {
       body,
     );
     return CollateralActionInfo.fromJson(mapFrom(json['action']));
+  }
+
+  Future<BridgeFacilityInfo> createBridgeFacility({
+    required String code,
+    required String providerName,
+    required Money capAmount,
+    required int feeBps,
+    required String policyVersion,
+  }) async {
+    final json = await _post('/v1/bridge-facilities', <String, dynamic>{
+      'idempotency_key': idempotencyKey('create-bridge-facility'),
+      'code': code,
+      'provider_name': providerName,
+      'cap_amount': capAmount.toJson(),
+      'fee_bps': feeBps,
+      'policy_version': policyVersion,
+    });
+    return BridgeFacilityInfo.fromJson(mapFrom(json['facility']));
+  }
+
+  Future<PoolAllocationInfo> createAllocation({
+    required String quotaId,
+    required int period,
+    required Money amount,
+    required Money holdAmount,
+    required String policyVersion,
+    required String reasonCode,
+    String drawEntryId = '',
+  }) async {
+    final body = <String, dynamic>{
+      'idempotency_key': idempotencyKey('create-allocation'),
+      'plan': <String, dynamic>{
+        'quota_id': quotaId,
+        'period': period,
+        'amount': amount.toJson(),
+        'funding_mix': <String, dynamic>{'hold': holdAmount.toJson()},
+        'policy_version': policyVersion,
+        'reason_code': reasonCode,
+      },
+    };
+    if (drawEntryId.trim().isNotEmpty) {
+      body['draw_entry_id'] = drawEntryId.trim();
+    }
+    final json = await _post('/v1/allocations', body);
+    return PoolAllocationInfo.fromJson(mapFrom(json['allocation']));
   }
 
   // ---------------------------------------------------------------------------
