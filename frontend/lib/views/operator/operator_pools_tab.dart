@@ -1108,8 +1108,11 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(top: 8),
-              title: const Text(
-                'Gelişmiş: havuz kimliği ile yükle',
+              title: Text(
+                context.s(
+                  'Gelişmiş: havuz kimliği ile yükle',
+                  'Advanced: load by pool id',
+                ),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               children: <Widget>[
@@ -1303,7 +1306,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                         ),
                       )
                     : SelectField<String>(
-                        label: 'Havuz',
+                        label: context.s('Havuz', 'Pool'),
                         value: selectedFormPoolId,
                         options: <SelectOption<String>>[
                           for (final pool in controller.pools)
@@ -1556,8 +1559,11 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(top: 8),
-              title: const Text(
-                'Gelişmiş: kota kimliği ile yükle',
+              title: Text(
+                context.s(
+                  'Gelişmiş: kota kimliği ile yükle',
+                  'Advanced: load by plan id',
+                ),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               children: <Widget>[
@@ -1635,7 +1641,10 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                     'Taksit / hedef dönem',
                     'Installments / target period',
                   ),
-                  '${_quota!.installmentCount} taksit · ${_quota!.targetPeriod}. dönem',
+                  context.s(
+                    '${_quota!.installmentCount} taksit · ${_quota!.targetPeriod}. dönem',
+                    '${_quota!.installmentCount} installments · target period ${_quota!.targetPeriod}',
+                  ),
                 ),
                 InfoEntry(
                   context.s('Toplam katılım payı', 'Total participation fee'),
@@ -1770,7 +1779,10 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Normal akış: Onay bekliyor → Aktif → Teslimata uygun → Teslimat planlandı → Teslim edildi. Sunucu bu akış dışındaki geçişleri reddeder.',
+              context.s(
+                'Normal akış: Onay bekliyor → Aktif → Teslimata uygun → Teslimat planlandı → Teslim edildi. Sunucu bu akış dışındaki geçişleri reddeder.',
+                'Normal flow: Pending approval → Active → Eligible for delivery → Delivery scheduled → Delivered. The server rejects transitions outside this flow.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -1889,7 +1901,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Revizyon kaydı',
+                    context.s('Revizyon kaydı', 'Revision record'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -2023,8 +2035,11 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             child: ExpansionTile(
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(top: 8),
-              title: const Text(
-                'Gelişmiş: mevcut katılımcı kimliği ile devret',
+              title: Text(
+                context.s(
+                  'Gelişmiş: mevcut katılımcı kimliği ile devret',
+                  'Advanced: transfer to an existing member id',
+                ),
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               children: <Widget>[
@@ -2070,7 +2085,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Devir kaydı',
+                    context.s('Devir kaydı', 'Transfer record'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -2135,13 +2150,16 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            'Kayıtlı planlar (${controller.allocations.length})',
+            context.s(
+              'Kayıtlı planlar (${controller.allocations.length})',
+              'Saved delivery plans (${controller.allocations.length})',
+            ),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
           if (controller.allocations.isEmpty)
             Text(
-              'Henüz teslimat planı yok.',
+              context.s('Henüz teslimat planı yok.', 'No delivery plans yet.'),
               style: Theme.of(context).textTheme.bodySmall,
             )
           else
@@ -2336,8 +2354,10 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
               InlineBanner(
                 tone: BannerTone.success,
                 icon: Icons.check_circle_outline_rounded,
-                message:
-                    'Teslimat planı oluşturuldu: ${formatMoney(_createdAllocation!.amount)} · ${enumLabel(_createdAllocation!.state)}',
+                message: context.s(
+                  'Teslimat planı oluşturuldu: ${formatMoney(_createdAllocation!.amount)} · ${enumLabel(_createdAllocation!.state)}',
+                  'Delivery plan created: ${formatMoney(_createdAllocation!.amount)} · ${enumLabel(_createdAllocation!.state)}',
+                ),
               ),
             ],
             if (_allocError != null) ...<Widget>[
@@ -2375,7 +2395,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             )
           else
             SelectField<String>(
-              label: 'Havuz',
+              label: context.s('Havuz', 'Pool'),
               value: selectedDrawPoolId,
               enabled: !_drawBusy,
               options: <SelectOption<String>>[
@@ -2482,7 +2502,10 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Kura ${_draw!.drawNo} · ${_draw!.period}. dönem',
+                    context.s(
+                      'Kura ${_draw!.drawNo} · ${_draw!.period}. dönem',
+                      'Draw ${_draw!.drawNo} · period ${_draw!.period}',
+                    ),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),

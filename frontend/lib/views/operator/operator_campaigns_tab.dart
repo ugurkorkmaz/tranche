@@ -769,8 +769,11 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                     decimal: true,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'Hedef tutar',
-                    helperText: 'Taksit × vade',
+                    labelText: context.s('Hedef tutar', 'Target amount'),
+                    helperText: context.s(
+                      'Taksit × vade',
+                      'Installment × term',
+                    ),
                   ),
                 ),
               ),

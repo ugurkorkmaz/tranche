@@ -417,7 +417,10 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
       });
       showMessage(
         context,
-        'Köprü kullanımı çekildi: ${formatMoney(updated.outstandingAmount)}',
+        context.s(
+          'Köprü kullanımı çekildi: ${formatMoney(updated.outstandingAmount)}',
+          'Bridge tranche drawn: ${formatMoney(updated.outstandingAmount)}',
+        ),
       );
       await widget.controller.refreshLists();
       if (!mounted) return;
@@ -1528,14 +1531,12 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    '${result.period}. dönem sonucu',
+                    context.s(
+                      '${result.period}. dönem sonucu',
+                      'Period ${result.period} result',
+                    ),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                ),
-                CodeBadge(
-                  label: 'Politika',
-                  value: result.policyVersion,
-                  mono: false,
                 ),
               ],
             ),
@@ -1543,7 +1544,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             InfoGrid(
               entries: <InfoEntry>[
                 InfoEntry(
-                  'Kullanılan rezerv',
+                  context.s('Kullanılan rezerv', 'Reserve used'),
                   formatMinorUnits(
                     result.reserveUsed,
                     result.currency,
@@ -1551,7 +1552,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Rezerve aktarılan',
+                  context.s('Rezerve aktarılan', 'Transferred to reserve'),
                   formatMinorUnits(
                     result.reserveRefilled,
                     result.currency,
@@ -1559,7 +1560,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Köprüden kullanılan',
+                  context.s('Köprüden kullanılan', 'Drawn from bridge'),
                   formatMinorUnits(
                     result.bridgeDrawn,
                     result.currency,
@@ -1575,7 +1576,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Köprü ücreti',
+                  context.s('Köprü ücreti', 'Bridge fee'),
                   formatMinorUnits(
                     result.bridgeFeesPaid,
                     result.currency,
@@ -1583,7 +1584,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Teslimat ödemeleri',
+                  context.s('Teslimat ödemeleri', 'Delivery payouts'),
                   formatMinorUnits(
                     result.payouts,
                     result.currency,
@@ -1591,7 +1592,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Kapanış nakdi',
+                  context.s('Kapanış nakdi', 'Closing cash'),
                   formatMinorUnits(
                     result.closingCash,
                     result.currency,
@@ -1744,9 +1745,12 @@ class _RepayTrancheDialogState extends State<_RepayTrancheDialog> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               InlineBanner(
-                message:
-                    'Kalan borç: ${formatMoney(tranche.outstandingAmount)} · Anapara: ${formatMoney(tranche.principalAmount)}. '
-                    'Geri ödeme tutarı kalan borcu aşamaz.',
+                message: context.s(
+                  'Kalan borç: ${formatMoney(tranche.outstandingAmount)} · Anapara: ${formatMoney(tranche.principalAmount)}. '
+                      'Geri ödeme tutarı kalan borcu aşamaz.',
+                  'Outstanding debt: ${formatMoney(tranche.outstandingAmount)} · Principal: ${formatMoney(tranche.principalAmount)}. '
+                      'Repayment amount cannot exceed outstanding debt.',
+                ),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -1828,7 +1832,7 @@ class _ConservationPanel extends StatelessWidget {
           InfoGrid(
             entries: <InfoEntry>[
               InfoEntry(
-                'Açılış nakdi',
+                context.s('Açılış nakdi', 'Opening cash'),
                 formatMinorUnits(
                   report.openingCash,
                   report.currency,
@@ -1836,11 +1840,11 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Dönem girişi',
+                context.s('Dönem girişi', 'Period inflow'),
                 formatMinorUnits(report.cashIn, report.currency, report.scale),
               ),
               InfoEntry(
-                'Kullanılan rezerv',
+                context.s('Kullanılan rezerv', 'Reserve used'),
                 formatMinorUnits(
                   report.reserveUsed,
                   report.currency,
@@ -1848,7 +1852,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Köprüden kullanılan',
+                context.s('Köprüden kullanılan', 'Drawn from bridge'),
                 formatMinorUnits(
                   report.bridgeDrawn,
                   report.currency,
@@ -1864,7 +1868,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Teslimat ödemeleri',
+                context.s('Teslimat ödemeleri', 'Delivery payouts'),
                 formatMinorUnits(report.payouts, report.currency, report.scale),
               ),
               InfoEntry(
@@ -1876,7 +1880,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Köprü ücreti',
+                context.s('Köprü ücreti', 'Bridge fee'),
                 formatMinorUnits(
                   report.bridgeFeesPaid,
                   report.currency,
@@ -1884,7 +1888,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Rezerve aktarılan',
+                context.s('Rezerve aktarılan', 'Transferred to reserve'),
                 formatMinorUnits(
                   report.reserveRefilled,
                   report.currency,
@@ -1892,7 +1896,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Kapanış nakdi',
+                context.s('Kapanış nakdi', 'Closing cash'),
                 formatMinorUnits(
                   report.closingCash,
                   report.currency,
