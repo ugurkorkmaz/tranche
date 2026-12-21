@@ -52,7 +52,7 @@ jobs:
       # SDK is downloaded from the official release storage instead of using a
       # third-party setup action.
       - name: Cache Flutter SDK
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/flutter
           key: flutter-${{ runner.os }}-${{ env.FLUTTER_VERSION }}
