@@ -18,8 +18,10 @@ with repayment priority and conservation checks, collateral, valuation, and
 lien primitives, collateral default escalation with audited actions, and the
 real collateral gate wired into pool delivery, transfer, and exit checks, plus
 runtime virtual clock, branches, audit logs, the PostgreSQL state machine,
-transactional outbox, lease-based worker retries/replay, and basic sim run
-lifecycle. API and simulator are next.
+transactional outbox, lease-based worker retries/replay, basic sim run
+lifecycle, and the gRPC/REST server foundation with health, idempotency guard,
+transaction interceptor, and error mapping. Domain API handlers and auth are
+next.
 
 ## Development
 
@@ -31,6 +33,7 @@ make proto-tools    # install pinned Buf and protoc plugins
 make db-up          # start local PostgreSQL 17
 make check          # RFC check, proto lint, format check, vet, build, and tests
 make migrate        # apply database migrations
+go run ./cmd/tranche serve # start gRPC + Gateway server
 make proto-generate # generate Go gRPC and Gateway code from protos
 make db-down        # stop local PostgreSQL
 ```
