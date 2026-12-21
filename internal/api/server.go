@@ -105,6 +105,9 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 	if err := registerClientConfigRoute(gatewayMux, cfg); err != nil {
 		return nil, err
 	}
+	if err := registerGitHubOAuthRoutes(gatewayMux, cfg); err != nil {
+		return nil, err
+	}
 
 	engine, err := policy.NewEngine(policy.DefaultLimits())
 	if err != nil {

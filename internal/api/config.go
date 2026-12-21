@@ -13,28 +13,45 @@ const defaultCORSOrigins = "http://localhost:3000,http://127.0.0.1:3000"
 
 // Config controls the API server process.
 type Config struct {
-	DatabaseURL        string
-	SimDatabaseURL     string
-	GRPCAddr           string
-	HTTPAddr           string
-	RequestTimeout     time.Duration
-	DemoMode           bool
-	AuthMode           string
-	JWTIssuer          string
-	JWTAudience        string
-	JWTHMACSecret      string
-	JWTRSAPublicKey    string
-	CORSAllowedOrigins []string
+	DatabaseURL          string
+	SimDatabaseURL       string
+	GRPCAddr             string
+	HTTPAddr             string
+	RequestTimeout       time.Duration
+	DemoMode             bool
+	AuthMode             string
+	JWTIssuer            string
+	JWTAudience          string
+	JWTHMACSecret        string
+	JWTRSAPublicKey      string
+	CORSAllowedOrigins   []string
+	GitHubClientID       string
+	GitHubClientSecret   string
+	GitHubRedirectURL    string
+	GitHubFrontendURL    string
+	GitHubOperatorLogins []string
+	GitHubAdminLogins    []string
+	GitHubDefaultRole    string
+	GitHubAuthorizeURL   string
+	GitHubTokenURL       string
+	GitHubUserURL        string
 }
 
 // ConfigFromEnv loads API configuration from environment variables.
 func ConfigFromEnv() (Config, error) {
 	cfg := Config{
-		DatabaseURL:    strings.TrimSpace(os.Getenv("TRANCHE_DATABASE_URL")),
-		SimDatabaseURL: strings.TrimSpace(os.Getenv("TRANCHE_SIM_DATABASE_URL")),
-		GRPCAddr:       envOrDefault("TRANCHE_GRPC_ADDR", ":50051"),
-		HTTPAddr:       envOrDefault("TRANCHE_HTTP_ADDR", ":8080"),
-		RequestTimeout: 15 * time.Second,
+		DatabaseURL:          strings.TrimSpace(os.Getenv("TRANCHE_DATABASE_URL")),
+		SimDatabaseURL:       strings.TrimSpace(os.Getenv("TRANCHE_SIM_DATABASE_URL")),
+		GRPCAddr:             envOrDefault("TRANCHE_GRPC_ADDR", ":50051"),
+		HTTPAddr:             envOrDefault("TRANCHE_HTTP_ADDR", ":8080"),
+		RequestTimeout:       15 * time.Second,
+		GitHubClientID:       strings.TrimSpace(os.Getenv("TRANCHE_GITHUB_CLIENT_ID")),
+		GitHubClientSecret:   strings.TrimSpace(os.Getenv("TRANCHE_GITHUB_CLIENT_SECRET")),
+		GitHubRedirectURL:    strings.TrimSpace(os.Getenv("TRANCHE_GITHUB_REDIRECT_URL")),
+		GitHubFrontendURL:    strings.TrimSpace(os.Getenv("TRANCHE_GITHUB_FRONTEND_URL")),
+		GitHubOperatorLogins: parseLoginList(os.Getenv("TRANCHE_GITHUB_OPERATOR_LOGINS")),
+		GitHubAdminLogins:    parseLoginList(os.Getenv("TRANCHE_GITHUB_ADMIN_LOGINS")),
+		GitHubDefaultRole:    strings.ToLower(envOrDefault("TRANCHE_GITHUB_DEFAULT_ROLE", string(RoleMember))),
 	}
 	if cfg.DatabaseURL == "" {
 		return Config{}, fmt.Errorf("api: TRANCHE_DATABASE_URL is required")
@@ -78,7 +95,24 @@ func ConfigFromEnv() (Config, error) {
 			)
 		}
 	}
+	if _, err := newGitHubOAuthSettings(cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func parseLoginList(raw string) []string {
+	seen := make(map[string]bool)
+	logins := make([]string, 0)
+	for _, part := range strings.Split(raw, ",") {
+		login := strings.ToLower(strings.TrimSpace(part))
+		if login == "" || seen[login] {
+			continue
+		}
+		seen[login] = true
+		logins = append(logins, login)
+	}
+	return logins
 }
 
 func envOrDefault(key, fallback string) string {

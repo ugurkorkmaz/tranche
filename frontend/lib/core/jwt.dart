@@ -57,10 +57,17 @@ bool roleAllows(Role? actual, Role required) {
 }
 
 class JwtClaims {
-  const JwtClaims({required this.subject, required this.roles});
+  const JwtClaims({
+    required this.subject,
+    required this.roles,
+    this.name = '',
+    this.avatarUrl = '',
+  });
 
   final String subject;
   final List<Role> roles;
+  final String name;
+  final String avatarUrl;
 
   Role? get highest => highestRole(roles);
 }
@@ -105,5 +112,7 @@ JwtClaims decodeJwtClaims(String token) {
   return JwtClaims(
     subject: subject.isEmpty ? 'unknown' : subject,
     roles: roles,
+    name: (decoded['name'] ?? '').toString().trim(),
+    avatarUrl: (decoded['avatar_url'] ?? '').toString().trim(),
   );
 }

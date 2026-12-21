@@ -8,6 +8,7 @@ import '../core/ids.dart';
 import '../core/jwt.dart';
 import '../core/models.dart';
 import '../core/money.dart';
+import '../core/session_store.dart';
 
 typedef ApiClientFactory = ApiClient Function(String baseUrl, String? token);
 
@@ -55,7 +56,10 @@ class DemoSummary {
 class AppController extends ChangeNotifier {
   AppController({String? initialBaseUrl, ApiClientFactory? clientFactory})
     : baseUrl = initialBaseUrl ?? AppConfig.apiBaseUrl,
-      _clientFactory = clientFactory ?? _defaultClientFactory;
+      _clientFactory = clientFactory ?? _defaultClientFactory {
+    _languageCode = defaultLanguageCode();
+    setFormattingLanguage(_languageCode);
+  }
 
   static ApiClient _defaultClientFactory(String baseUrl, String? token) {
     return ApiClient(baseUrl: baseUrl, token: token);
@@ -66,14 +70,19 @@ class AppController extends ChangeNotifier {
   String baseUrl;
   String? _token;
   ClientConfig? _config;
+  ClientConfig? _probeConfig;
   ApiClient? _api;
   Role _previewRole = Role.operator;
   List<Role> _tokenRoles = const <Role>[];
   String? _subject;
+  String? _displayName;
+  String? _avatarUrl;
   bool _connecting = false;
   String? _connectionError;
+  String? _connectionErrorCode;
   bool _demoBusy = false;
   DemoSummary? _demoSummary;
+  String _languageCode = 'tr';
 
   final List<RecentRef> recentSimRuns = <RecentRef>[];
   final Map<String, String> participantNames = <String, String>{};
@@ -95,15 +104,32 @@ class AppController extends ChangeNotifier {
 
   ApiClient? get api => _api;
   ClientConfig? get config => _config;
+  ClientConfig? get probeConfig => _probeConfig;
   bool get connected => _api != null && _config != null;
   bool get isConnecting => _connecting;
   String? get connectionError => _connectionError;
+  String? get connectionErrorCode => _connectionErrorCode;
   String? get token => _token;
   String? get subject => _subject;
+  String get displayName => (_displayName != null && _displayName!.isNotEmpty)
+      ? _displayName!
+      : (_subject ?? 'Kullanıcı');
+  String? get avatarUrl => _avatarUrl;
   Role get previewRole => _previewRole;
   List<Role> get tokenRoles => _tokenRoles;
   bool get demoBusy => _demoBusy;
   DemoSummary? get demoSummary => _demoSummary;
+  String get languageCode => _languageCode;
+
+  void setLanguage(String code) {
+    final normalized = code == 'en' ? 'en' : 'tr';
+    if (normalized == _languageCode) return;
+    _languageCode = normalized;
+    writeLanguageCode(normalized);
+    setFormattingLanguage(normalized);
+    notifyListeners();
+  }
+
   bool get listsBusy => _listsBusy;
   Object? get listsError => _listsError;
 
@@ -146,6 +172,7 @@ class AppController extends ChangeNotifier {
   }) async {
     _connecting = true;
     _connectionError = null;
+    _connectionErrorCode = null;
     notifyListeners();
     final candidateBase = baseUrl != null && baseUrl.trim().isNotEmpty
         ? baseUrl.trim()
@@ -158,6 +185,8 @@ class AppController extends ChangeNotifier {
       final cfg = await client.fetchClientConfig();
       var roles = const <Role>[];
       String? subject;
+      String? displayName;
+      String? avatarUrl;
       if (cfg.authJwt) {
         if (candidateToken == null) {
           throw const FormatException('Bu sunucu için bearer token gerekli.');
@@ -170,15 +199,23 @@ class AppController extends ChangeNotifier {
         }
         roles = claims.roles;
         subject = claims.subject;
+        displayName = claims.name;
+        avatarUrl = claims.avatarUrl;
         await client.getVirtualClock();
       }
       final changedServer = client.baseUrl != this.baseUrl;
       this.baseUrl = client.baseUrl;
       _token = candidateToken;
       _config = cfg;
+      _probeConfig = cfg;
       _api = client;
       _tokenRoles = roles;
       _subject = subject;
+      _displayName = displayName;
+      _avatarUrl = avatarUrl;
+      if (candidateToken != null) {
+        writeSessionToken(candidateToken);
+      }
       if (previewRole != null) {
         _previewRole = previewRole;
       }
@@ -186,20 +223,81 @@ class AppController extends ChangeNotifier {
         _clearWorkspace();
       }
       _connectionError = null;
+      _connectionErrorCode = null;
       _connecting = false;
       notifyListeners();
       return true;
     } on ApiException catch (error) {
+      _connectionErrorCode = error.code;
       _connectionError =
           '${reasonLabel(error.reasonCode ?? error.code)}: ${error.message}';
     } on FormatException catch (error) {
+      _connectionErrorCode = 'INVALID_TOKEN';
       _connectionError = error.message;
     } on Exception catch (error) {
+      _connectionErrorCode = 'NETWORK_ERROR';
       _connectionError = 'Bağlantı kurulamadı: $error';
     }
     _connecting = false;
     notifyListeners();
     return false;
+  }
+
+  Future<ClientConfig?> probeServerConfig(String baseUrl) async {
+    try {
+      final cfg = await _clientFactory(baseUrl, null).fetchClientConfig();
+      _probeConfig = cfg;
+      notifyListeners();
+      return cfg;
+    } on Exception {
+      return null;
+    }
+  }
+
+  /// Restores a GitHub OAuth redirect token or saved browser session, or
+  /// connects directly when auth is disabled.
+  Future<void> restoreSession() async {
+    final redirect = takeAuthRedirect();
+    final saved = readSessionToken();
+    final token = redirect.token ?? saved;
+    if (token != null && token.trim().isNotEmpty) {
+      final ok = await connect(token: token);
+      if (ok) {
+        writeSessionToken(token);
+        return;
+      }
+      final code = _connectionErrorCode;
+      if (code == 'UNAUTHENTICATED' || code == 'INVALID_TOKEN') {
+        writeSessionToken(null);
+      }
+      if (redirect.error != null) {
+        _connectionError = redirect.error;
+        notifyListeners();
+      }
+      return;
+    }
+    if (redirect.error != null) {
+      _connectionError = redirect.error;
+      notifyListeners();
+      return;
+    }
+    await connect();
+  }
+
+  void disconnect() {
+    writeSessionToken(null);
+    _api = null;
+    _config = null;
+    _probeConfig = null;
+    _token = null;
+    _tokenRoles = const <Role>[];
+    _subject = null;
+    _displayName = null;
+    _avatarUrl = null;
+    _connectionError = null;
+    _connectionErrorCode = null;
+    _clearWorkspace();
+    notifyListeners();
   }
 
   void setPreviewRole(Role role) {

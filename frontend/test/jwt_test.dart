@@ -23,6 +23,19 @@ void main() {
     expect(claims.highest, Role.operator);
   });
 
+  test('decodes optional display name and avatar from OAuth tokens', () {
+    final claims = decodeJwtClaims(
+      fakeJwt(<String, dynamic>{
+        'sub': 'octo-member',
+        'roles': <String>['member'],
+        'name': 'Octo Member',
+        'avatar_url': 'https://avatars.example/octo-member',
+      }),
+    );
+    expect(claims.name, 'Octo Member');
+    expect(claims.avatarUrl, 'https://avatars.example/octo-member');
+  });
+
   test('accepts singular role claim and ignores unknown roles', () {
     final claims = decodeJwtClaims(
       fakeJwt(<String, dynamic>{

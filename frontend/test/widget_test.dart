@@ -581,14 +581,49 @@ void main() {
     );
     await tester.pumpWidget(TrancheApp(controller: controller));
     await tester.pumpAndSettle();
-    expect(find.text('API’ye bağlanın'), findsOneWidget);
-    await tester.ensureVisible(find.text('Bağlan'));
+    expect(find.text('Tranche’a giriş yapın'), findsOneWidget);
+    await tester.ensureVisible(find.text('Demo’yu başlat'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bağlan'));
+    await tester.tap(find.text('Demo’yu başlat'));
     await tester.pumpAndSettle();
     expect(controller.connected, isTrue);
     expect(find.text('Tasarruf havuzunuzu anlayın ve yönetin'), findsOneWidget);
     expect(find.text('Demo havuzunu oluştur'), findsOneWidget);
+  });
+
+  testWidgets('Connection screen promotes GitHub login when OAuth is enabled', (
+    tester,
+  ) async {
+    final controller = AppController(
+      initialBaseUrl: 'http://localhost:8080',
+      clientFactory: (baseUrl, token) {
+        return ApiClient(
+          baseUrl: baseUrl,
+          token: token,
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/v1/client-config') {
+              return jsonResponse(<String, dynamic>{
+                'api_version': 'v1',
+                'auth_mode': 'jwt',
+                'demo_mode': false,
+                'github_oauth_enabled': true,
+                'github_login_url': '/v1/auth/github/login',
+              });
+            }
+            return jsonResponse(<String, dynamic>{
+              'code': 'NOT_FOUND',
+              'message': 'missing',
+            }, status: 404);
+          }),
+        );
+      },
+    );
+    await tester.pumpWidget(TrancheApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(find.text('Tranche’a giriş yapın'), findsOneWidget);
+    expect(find.text('GitHub ile giriş yap'), findsOneWidget);
+    expect(find.text('Geliştirici bağlantısı'), findsOneWidget);
+    controller.setLanguage('en');
   });
 
   testWidgets(

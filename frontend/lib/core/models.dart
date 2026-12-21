@@ -35,11 +35,15 @@ class ClientConfig {
     required this.apiVersion,
     required this.authMode,
     required this.demoMode,
+    this.githubOAuthEnabled = false,
+    this.githubLoginUrl = '',
   });
 
   final String apiVersion;
   final String authMode;
   final bool demoMode;
+  final bool githubOAuthEnabled;
+  final String githubLoginUrl;
 
   bool get authDisabled => authMode != 'jwt';
   bool get authJwt => authMode == 'jwt';
@@ -49,6 +53,8 @@ class ClientConfig {
       apiVersion: stringFrom(json['api_version']),
       authMode: stringFrom(json['auth_mode']),
       demoMode: boolFrom(json['demo_mode']),
+      githubOAuthEnabled: boolFrom(json['github_oauth_enabled']),
+      githubLoginUrl: stringFrom(json['github_login_url']),
     );
   }
 }
