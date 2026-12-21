@@ -29,12 +29,13 @@ The maintainer sets `priority:*`, `area:*`, and the project fields. If you are t
 Run this once after clone:
 
 ```sh
-git clone git@github.com:ugurkorkmaz/tranche.git
+git clone https://github.com/ugurkorkmaz/tranche.git
 cd tranche
-git config core.hooksPath .githooks
+make setup
 ```
 
-The local hooks block accidental commits and pushes to `main`.
+`make setup` sets the local Git hooks. The hooks block accidental commits and
+pushes to `main`.
 
 ## 3. Create a branch
 
@@ -109,19 +110,23 @@ Use **Squash and merge**. Merge commits and rebase merge are disabled on this re
 
 ## Local checks
 
-Before you push, run:
+Start the local database once, then run the checks before you push:
 
 ```sh
-python3 scripts/check_rfc.py
-go vet ./...
-go test -race ./...
+make db-up
+make check
 ```
 
-Database integration tests need `TRANCHE_TEST_DATABASE_URL`. See
-[docs/database.md](./docs/database.md) for the local PostgreSQL setup.
+`make check` runs the RFC check, `gofmt` check, `go mod verify`, `go vet`,
+`go build`, and `go test -race`. `make migrate` applies the migrations.
+`make db-down` stops the database. Run `make help` for all targets.
 
-CI runs the same checks, applies the database migrations, and runs the
-PostgreSQL integration tests.
+To use another PostgreSQL server, set `TEST_DATABASE_URL` or
+`TRANCHE_TEST_DATABASE_URL`. See [docs/database.md](./docs/database.md) for
+details.
+
+CI runs `make check` and `make migrate` once per pull request. The `main` guard
+runs once after merge.
 
 ## RFC-0001 rules to remember
 
@@ -134,14 +139,17 @@ PostgreSQL integration tests.
 - Side effects go through `runtime` outbox rows in the same transaction.
 - Read `RFC.md` for the full design. `RFC.md` stays in Turkish.
 
-## Direct push guard
+## Main branch protection
 
-`main` has no GitHub branch protection because this is a private repository on GitHub Free. We use two best-effort guards instead:
+`main` has an active GitHub ruleset. It requires a pull request and a green `ci`
+check, and it blocks force pushes and branch deletion.
+
+Local hooks also guard the branch:
 
 - `.githooks/pre-commit` and `.githooks/pre-push` block accidental local changes to `main`.
 - `.github/workflows/main-guard.yml` checks each push to `main` and opens a `governance` issue if a commit did not come from a merged PR.
 
-These guards do not replace the rule. Do not use `--no-verify` or bypass them. If a change reaches `main` without a PR, open an issue and revert it with a PR.
+Do not use `--no-verify` or bypass these guards. If a change reaches `main` without a PR, open an issue and revert it with a PR.
 
 ## RFC changes
 
@@ -152,3 +160,8 @@ These guards do not replace the rule. Do not use `--no-verify` or bypass them. I
 3. List which invariants, schemas, contracts, or modules change.
 
 Use simple English in everything except `RFC.md`. `RFC.md` stays in Turkish.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the
+[Apache License 2.0](./LICENSE).

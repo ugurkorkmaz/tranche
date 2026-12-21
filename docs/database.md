@@ -48,12 +48,17 @@ The SQL files live in `internal/database/migrations/` and are embedded in the
 binary. The test suite proves that they apply cleanly from an empty database and
 that a second run is a no-op.
 
-Run migrations with a database owner or admin connection:
+Start the local database and run migrations with a database owner or admin
+connection:
 
 ```sh
-TRANCHE_MIGRATION_DATABASE_URL='postgres://postgres:postgres@localhost:5432/tranche?sslmode=disable' \
-  go run ./cmd/tranche migrate
+make db-up
+make migrate
 ```
+
+`make migrate` uses `TRANCHE_MIGRATION_DATABASE_URL` when it is set. Otherwise
+it uses `MIGRATION_DATABASE_URL`, which defaults to
+`postgres://postgres:postgres@localhost:5432/tranche?sslmode=disable`.
 
 The first run also needs `CREATEROLE` to create the capability roles. If a role
 already exists, the migration keeps it. In local and CI setups the migration
@@ -93,25 +98,27 @@ another module's data through its Go interface, not with SQL.
 
 ## Tests
 
+Start the local database and run the checks:
+
+```sh
+make db-up
+make check
+make db-down
+```
+
 The PostgreSQL integration tests create and drop a temporary database. The test
-login needs `CREATEDB` (local and CI setups use a superuser). They skip when the
-environment variable is not set.
+login needs `CREATEDB` (local and CI setups use a superuser). They skip when
+`TRANCHE_TEST_DATABASE_URL` is not set, so a plain `go test ./...` works without
+PostgreSQL.
 
-```sh
-TRANCHE_TEST_DATABASE_URL='postgres://postgres:postgres@localhost:5432/tranche_test?sslmode=disable' \
-  go test -race ./...
-```
+`make test` uses `TRANCHE_TEST_DATABASE_URL` when it is set. Otherwise it uses
+`TEST_DATABASE_URL`, which defaults to
+`postgres://postgres:postgres@localhost:5432/tranche_test?sslmode=disable`.
 
-For a local PostgreSQL 17 container:
+`make db-up` starts a `postgres:17-alpine` container on port 5432 and creates
+the `tranche` and `tranche_test` databases. Override `POSTGRES_PORT`,
+`POSTGRES_CONTAINER`, or `POSTGRES_IMAGE` to change it.
 
-```sh
-docker run --rm -d --name tranche-pg-test \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=tranche_test \
-  -p 5432:5432 \
-  postgres:17-alpine
-```
-
-CI runs the same tests against a `postgres:17-alpine` service and runs the
-migration command twice against the service database.
+CI runs `make check` and `make migrate` once per pull request against a
+`postgres:17-alpine` service. It does not run again when the pull request is
+merged. The `main` guard runs once after merge.
