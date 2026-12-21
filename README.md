@@ -13,9 +13,10 @@ reconciliation, snapshots, versioned CEL policies, signed snapshots, evaluation
 traces, runtime limits, pool lifecycle, quotas, installment schedules,
 allocation plans, seeded lottery draws, sequential/split planning, accelerated
 policy delivery, immutable quota revisions, early-exit plans, quota transfers
-with a collateral gate port, liquidity primitives, and the period-close
-waterfall with repayment priority and conservation checks. The remaining
-modules (collateral, runtime, API, simulator) are next.
+with a collateral gate port, liquidity primitives, the period-close waterfall
+with repayment priority and conservation checks, and collateral, valuation, and
+lien primitives. Default escalation, the real collateral gate, runtime, API,
+and simulator are next.
 
 ## Development
 
@@ -37,8 +38,9 @@ roles, grants, and the `SET LOCAL search_path` rule,
 [docs/ledger.md](./docs/ledger.md) for the ledger core API,
 [docs/policy.md](./docs/policy.md) for the policy engine, limits, signed
 activation, and evaluation traces, [docs/pool.md](./docs/pool.md) for the pool
-and quota foundation, and [docs/liquidity.md](./docs/liquidity.md) for the
-liquidity primitives and waterfall.
+and quota foundation, [docs/liquidity.md](./docs/liquidity.md) for the
+liquidity primitives and waterfall, and [docs/collateral.md](./docs/collateral.md)
+for collateral primitives.
 
 ## How we work
 
