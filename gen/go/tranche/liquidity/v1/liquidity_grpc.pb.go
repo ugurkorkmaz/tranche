@@ -25,6 +25,8 @@ const (
 	LiquidityService_OpenBridgeTranche_FullMethodName    = "/tranche.liquidity.v1.LiquidityService/OpenBridgeTranche"
 	LiquidityService_RepayBridgeTranche_FullMethodName   = "/tranche.liquidity.v1.LiquidityService/RepayBridgeTranche"
 	LiquidityService_RecordSlip_FullMethodName           = "/tranche.liquidity.v1.LiquidityService/RecordSlip"
+	LiquidityService_DrawBridgeTranche_FullMethodName    = "/tranche.liquidity.v1.LiquidityService/DrawBridgeTranche"
+	LiquidityService_ClosePeriod_FullMethodName          = "/tranche.liquidity.v1.LiquidityService/ClosePeriod"
 )
 
 // LiquidityServiceClient is the client API for LiquidityService service.
@@ -37,6 +39,8 @@ type LiquidityServiceClient interface {
 	OpenBridgeTranche(ctx context.Context, in *OpenBridgeTrancheRequest, opts ...grpc.CallOption) (*OpenBridgeTrancheResponse, error)
 	RepayBridgeTranche(ctx context.Context, in *RepayBridgeTrancheRequest, opts ...grpc.CallOption) (*RepayBridgeTrancheResponse, error)
 	RecordSlip(ctx context.Context, in *RecordSlipRequest, opts ...grpc.CallOption) (*RecordSlipResponse, error)
+	DrawBridgeTranche(ctx context.Context, in *DrawBridgeTrancheRequest, opts ...grpc.CallOption) (*DrawBridgeTrancheResponse, error)
+	ClosePeriod(ctx context.Context, in *ClosePeriodRequest, opts ...grpc.CallOption) (*ClosePeriodResponse, error)
 }
 
 type liquidityServiceClient struct {
@@ -107,6 +111,26 @@ func (c *liquidityServiceClient) RecordSlip(ctx context.Context, in *RecordSlipR
 	return out, nil
 }
 
+func (c *liquidityServiceClient) DrawBridgeTranche(ctx context.Context, in *DrawBridgeTrancheRequest, opts ...grpc.CallOption) (*DrawBridgeTrancheResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DrawBridgeTrancheResponse)
+	err := c.cc.Invoke(ctx, LiquidityService_DrawBridgeTranche_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *liquidityServiceClient) ClosePeriod(ctx context.Context, in *ClosePeriodRequest, opts ...grpc.CallOption) (*ClosePeriodResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClosePeriodResponse)
+	err := c.cc.Invoke(ctx, LiquidityService_ClosePeriod_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // LiquidityServiceServer is the server API for LiquidityService service.
 // All implementations must embed UnimplementedLiquidityServiceServer
 // for forward compatibility.
@@ -117,6 +141,8 @@ type LiquidityServiceServer interface {
 	OpenBridgeTranche(context.Context, *OpenBridgeTrancheRequest) (*OpenBridgeTrancheResponse, error)
 	RepayBridgeTranche(context.Context, *RepayBridgeTrancheRequest) (*RepayBridgeTrancheResponse, error)
 	RecordSlip(context.Context, *RecordSlipRequest) (*RecordSlipResponse, error)
+	DrawBridgeTranche(context.Context, *DrawBridgeTrancheRequest) (*DrawBridgeTrancheResponse, error)
+	ClosePeriod(context.Context, *ClosePeriodRequest) (*ClosePeriodResponse, error)
 	mustEmbedUnimplementedLiquidityServiceServer()
 }
 
@@ -144,6 +170,12 @@ func (UnimplementedLiquidityServiceServer) RepayBridgeTranche(context.Context, *
 }
 func (UnimplementedLiquidityServiceServer) RecordSlip(context.Context, *RecordSlipRequest) (*RecordSlipResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecordSlip not implemented")
+}
+func (UnimplementedLiquidityServiceServer) DrawBridgeTranche(context.Context, *DrawBridgeTrancheRequest) (*DrawBridgeTrancheResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DrawBridgeTranche not implemented")
+}
+func (UnimplementedLiquidityServiceServer) ClosePeriod(context.Context, *ClosePeriodRequest) (*ClosePeriodResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClosePeriod not implemented")
 }
 func (UnimplementedLiquidityServiceServer) mustEmbedUnimplementedLiquidityServiceServer() {}
 func (UnimplementedLiquidityServiceServer) testEmbeddedByValue()                          {}
@@ -274,6 +306,42 @@ func _LiquidityService_RecordSlip_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LiquidityService_DrawBridgeTranche_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DrawBridgeTrancheRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LiquidityServiceServer).DrawBridgeTranche(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LiquidityService_DrawBridgeTranche_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LiquidityServiceServer).DrawBridgeTranche(ctx, req.(*DrawBridgeTrancheRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LiquidityService_ClosePeriod_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClosePeriodRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LiquidityServiceServer).ClosePeriod(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LiquidityService_ClosePeriod_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LiquidityServiceServer).ClosePeriod(ctx, req.(*ClosePeriodRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // LiquidityService_ServiceDesc is the grpc.ServiceDesc for LiquidityService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -304,6 +372,14 @@ var LiquidityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RecordSlip",
 			Handler:    _LiquidityService_RecordSlip_Handler,
+		},
+		{
+			MethodName: "DrawBridgeTranche",
+			Handler:    _LiquidityService_DrawBridgeTranche_Handler,
+		},
+		{
+			MethodName: "ClosePeriod",
+			Handler:    _LiquidityService_ClosePeriod_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

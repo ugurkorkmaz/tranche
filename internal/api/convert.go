@@ -135,6 +135,45 @@ func poolStatusToProto(value string) poolv1.PoolStatus {
 	}
 }
 
+func quotaStateFromProto(value poolv1.QuotaState) string {
+	switch value {
+	case poolv1.QuotaState_QUOTA_STATE_PENDING:
+		return pool.QuotaStatePending
+	case poolv1.QuotaState_QUOTA_STATE_ACTIVE:
+		return pool.QuotaStateActive
+	case poolv1.QuotaState_QUOTA_STATE_DELINQUENT:
+		return pool.QuotaStateDelinquent
+	case poolv1.QuotaState_QUOTA_STATE_ELIGIBLE:
+		return pool.QuotaStateEligible
+	case poolv1.QuotaState_QUOTA_STATE_SCHEDULED:
+		return pool.QuotaStateScheduled
+	case poolv1.QuotaState_QUOTA_STATE_DELIVERED:
+		return pool.QuotaStateDelivered
+	case poolv1.QuotaState_QUOTA_STATE_RESCHEDULED:
+		return pool.QuotaStateRescheduled
+	case poolv1.QuotaState_QUOTA_STATE_EARLY_EXIT_SETTLED:
+		return pool.QuotaStateEarlyExitSettled
+	case poolv1.QuotaState_QUOTA_STATE_TRANSFERRED:
+		return pool.QuotaStateTransferred
+	case poolv1.QuotaState_QUOTA_STATE_COLLATERAL_DEFAULT:
+		return pool.QuotaStateCollateralDefault
+	default:
+		return ""
+	}
+}
+
+func toProtoSchedule(item pool.Schedule) *poolv1.Schedule {
+	return &poolv1.Schedule{
+		Id:       item.ID,
+		QuotaId:  item.QuotaID,
+		PeriodNo: item.PeriodNo,
+		DueOn:    item.DueOn,
+		Amount:   protoMoney(item.Currency, item.Scale, item.Amount),
+		Status:   item.Status,
+		PaidAt:   protoTimestampPtr(item.PaidAt),
+	}
+}
+
 func quotaStateToProto(value string) poolv1.QuotaState {
 	switch value {
 	case pool.QuotaStatePending:

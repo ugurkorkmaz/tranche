@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
@@ -77,4 +78,94 @@ func (h *RuntimeHandler) ListBranches(ctx context.Context, _ *runtimev1.ListBran
 		response.Branches = append(response.Branches, toProtoBranch(branch))
 	}
 	return response, nil
+}
+
+func (h *RuntimeHandler) CreateSimRun(ctx context.Context, req *runtimev1.CreateSimRunRequest) (*runtimev1.CreateSimRunResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	run, err := runtimepkg.CreateSimRun(ctx, tx, runtimepkg.CreateSimRunInput{
+		IdempotencyKey: req.IdempotencyKey,
+		Name:           req.Name,
+		Seed:           req.Seed,
+		Scenario:       req.Scenario,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.CreateSimRunResponse{SimRun: toProtoSimRun(run)}, nil
+}
+
+func (h *RuntimeHandler) StartSimRun(ctx context.Context, req *runtimev1.StartSimRunRequest) (*runtimev1.StartSimRunResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	run, err := runtimepkg.StartSimRun(ctx, tx, runtimepkg.StartSimRunInput{
+		IdempotencyKey: req.IdempotencyKey,
+		SimRunID:       req.SimRunId,
+		ClockAt:        timeFromProto(req.ClockAt),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.StartSimRunResponse{SimRun: toProtoSimRun(run)}, nil
+}
+
+func (h *RuntimeHandler) FinishSimRun(ctx context.Context, req *runtimev1.FinishSimRunRequest) (*runtimev1.FinishSimRunResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	run, err := runtimepkg.FinishSimRun(ctx, tx, runtimepkg.FinishSimRunInput{
+		IdempotencyKey:  req.IdempotencyKey,
+		SimRunID:        req.SimRunId,
+		Status:          simRunStatusFromProto(req.Status),
+		InvariantReport: json.RawMessage(req.InvariantReport),
+		ClockAt:         timeFromProto(req.ClockAt),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.FinishSimRunResponse{SimRun: toProtoSimRun(run)}, nil
+}
+
+func (h *RuntimeHandler) GetSimRun(ctx context.Context, req *runtimev1.GetSimRunRequest) (*runtimev1.GetSimRunResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	run, err := runtimepkg.GetSimRun(ctx, tx, req.SimRunId)
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.GetSimRunResponse{SimRun: toProtoSimRun(run)}, nil
+}
+
+func (h *RuntimeHandler) GetOutboxEvent(ctx context.Context, req *runtimev1.GetOutboxEventRequest) (*runtimev1.GetOutboxEventResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	event, err := runtimepkg.GetOutboxEvent(ctx, tx, req.EventId)
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.GetOutboxEventResponse{Event: toProtoOutboxEvent(event)}, nil
+}
+
+func (h *RuntimeHandler) ReplayOutboxEvent(ctx context.Context, req *runtimev1.ReplayOutboxEventRequest) (*runtimev1.ReplayOutboxEventResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	event, err := runtimepkg.ReplayOutboxEvent(ctx, tx, runtimepkg.ReplayOutboxInput{
+		IdempotencyKey: req.IdempotencyKey,
+		EventID:        req.EventId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.ReplayOutboxEventResponse{Event: toProtoOutboxEvent(event)}, nil
 }

@@ -50,6 +50,20 @@ service LiquidityService {
       body: "*"
     };
   }
+
+  rpc DrawBridgeTranche(DrawBridgeTrancheRequest) returns (DrawBridgeTrancheResponse) {
+    option (google.api.http) = {
+      post: "/v1/bridge-tranches/{tranche_id}/draw"
+      body: "*"
+    };
+  }
+
+  rpc ClosePeriod(ClosePeriodRequest) returns (ClosePeriodResponse) {
+    option (google.api.http) = {
+      post: "/v1/pools/{pool_id}/period-closes"
+      body: "*"
+    };
+  }
 }
 
 enum BridgeFacilityStatus {
@@ -189,4 +203,68 @@ message RecordSlipRequest {
 
 message RecordSlipResponse {
   SlipEvent slip_event = 1;
+}
+
+message ConservationReport {
+  string pool_id = 1;
+  int32 period = 2;
+  tranche.common.v1.CurrencySpec currency = 3;
+  int64 opening_cash = 4;
+  int64 cash_in = 5;
+  int64 reserve_used = 6;
+  int64 bridge_drawn = 7;
+  int64 exits_paid = 8;
+  int64 payouts = 9;
+  int64 bridge_repaid = 10;
+  int64 bridge_fees_paid = 11;
+  int64 reserve_refilled = 12;
+  int64 closing_cash = 13;
+  int64 difference = 14;
+  bool balanced = 15;
+}
+
+message DrawBridgeTrancheRequest {
+  string tranche_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message DrawBridgeTrancheResponse {
+  BridgeTranche tranche = 1;
+}
+
+message ClosePeriodRequest {
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  int32 period = 3 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.CurrencySpec currency = 4 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 5 [(google.api.field_behavior) = REQUIRED];
+  int64 opening_cash = 6;
+  int64 cash_in = 7;
+  int64 exits_paid = 8;
+  int32 slip_delta_periods = 9;
+  int32 max_slip_count = 10;
+  string facility_id = 11;
+  int32 max_bridge_fee_bps = 12;
+  string bridge_due_on = 13;
+}
+
+message ClosePeriodResponse {
+  string pool_id = 1;
+  int32 period = 2;
+  tranche.common.v1.CurrencySpec currency = 3;
+  string policy_version = 4;
+  int64 reserve_used = 5;
+  int64 reserve_refilled = 6;
+  int64 bridge_drawn = 7;
+  int64 bridge_repaid = 8;
+  int64 bridge_fees_paid = 9;
+  int64 payouts = 10;
+  int64 closing_cash = 11;
+  repeated string funded_allocation_ids = 12;
+  repeated string rebalanced_allocation_ids = 13;
+  repeated string slipped_allocation_ids = 14;
+  repeated string held_allocation_ids = 15;
+  repeated string slip_event_ids = 16;
+  repeated string bridge_tranche_ids = 17;
+  ConservationReport conservation = 18;
 }

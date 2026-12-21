@@ -252,3 +252,29 @@ func toProtoCollateralDefault(item collateral.Default) *collateralv1.CollateralD
 		Actions:       actions,
 	}
 }
+
+func lienStatusToProto(value string) collateralv1.LienStatus {
+	switch value {
+	case collateral.LienStatusActive:
+		return collateralv1.LienStatus_LIEN_STATUS_ACTIVE
+	case collateral.LienStatusReleased:
+		return collateralv1.LienStatus_LIEN_STATUS_RELEASED
+	case collateral.LienStatusEnforced:
+		return collateralv1.LienStatus_LIEN_STATUS_ENFORCED
+	default:
+		return collateralv1.LienStatus_LIEN_STATUS_UNSPECIFIED
+	}
+}
+
+func toProtoLien(item collateral.Lien) *collateralv1.Lien {
+	return &collateralv1.Lien{
+		Id:           item.ID,
+		CollateralId: item.CollateralID,
+		PoolId:       item.PoolID,
+		Priority:     item.Priority,
+		Amount:       protoMoney(item.Currency, item.Scale, item.Amount),
+		Status:       lienStatusToProto(item.Status),
+		CreatedAt:    protoTimestamp(item.CreatedAt),
+		ReleasedAt:   protoTimestampPtr(item.ReleasedAt),
+	}
+}

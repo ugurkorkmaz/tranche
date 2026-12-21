@@ -43,6 +43,39 @@ service CollateralService {
       body: "*"
     };
   }
+
+  rpc CreateLien(CreateLienRequest) returns (CreateLienResponse) {
+    option (google.api.http) = {
+      post: "/v1/collaterals/{collateral_id}/liens"
+      body: "*"
+    };
+  }
+
+  rpc ListLiens(ListLiensRequest) returns (ListLiensResponse) {
+    option (google.api.http) = {
+      get: "/v1/collaterals/{collateral_id}/liens"
+    };
+  }
+
+  rpc ReleaseLien(ReleaseLienRequest) returns (ReleaseLienResponse) {
+    option (google.api.http) = {
+      post: "/v1/liens/{lien_id}/release"
+      body: "*"
+    };
+  }
+
+  rpc ReleaseCollateral(ReleaseCollateralRequest) returns (ReleaseCollateralResponse) {
+    option (google.api.http) = {
+      post: "/v1/collaterals/{collateral_id}/release"
+      body: "*"
+    };
+  }
+
+  rpc GetDefault(GetDefaultRequest) returns (GetDefaultResponse) {
+    option (google.api.http) = {
+      get: "/v1/defaults/{default_id}"
+    };
+  }
 }
 
 enum CollateralState {
@@ -194,4 +227,68 @@ message RecordDefaultActionRequest {
 
 message RecordDefaultActionResponse {
   CollateralAction action = 1;
+}
+
+enum LienStatus {
+  LIEN_STATUS_UNSPECIFIED = 0;
+  LIEN_STATUS_ACTIVE = 1;
+  LIEN_STATUS_RELEASED = 2;
+  LIEN_STATUS_ENFORCED = 3;
+}
+
+message Lien {
+  string id = 1;
+  string collateral_id = 2;
+  string pool_id = 3;
+  int32 priority = 4;
+  tranche.common.v1.Money amount = 5;
+  LienStatus status = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp released_at = 8;
+}
+
+message CreateLienRequest {
+  string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  string pool_id = 3 [(google.api.field_behavior) = REQUIRED];
+  int32 priority = 4 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money amount = 5 [(google.api.field_behavior) = REQUIRED];
+}
+
+message CreateLienResponse {
+  Lien lien = 1;
+}
+
+message ListLiensRequest {
+  string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ListLiensResponse {
+  repeated Lien liens = 1;
+}
+
+message ReleaseLienRequest {
+  string lien_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ReleaseLienResponse {
+  Lien lien = 1;
+}
+
+message ReleaseCollateralRequest {
+  string collateral_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ReleaseCollateralResponse {
+  Collateral collateral = 1;
+}
+
+message GetDefaultRequest {
+  string default_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetDefaultResponse {
+  CollateralDefault default_record = 1;
 }

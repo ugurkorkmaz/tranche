@@ -25,6 +25,113 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type SimRunStatus int32
+
+const (
+	SimRunStatus_SIM_RUN_STATUS_UNSPECIFIED SimRunStatus = 0
+	SimRunStatus_SIM_RUN_STATUS_PENDING     SimRunStatus = 1
+	SimRunStatus_SIM_RUN_STATUS_RUNNING     SimRunStatus = 2
+	SimRunStatus_SIM_RUN_STATUS_COMPLETED   SimRunStatus = 3
+	SimRunStatus_SIM_RUN_STATUS_FAILED      SimRunStatus = 4
+)
+
+// Enum value maps for SimRunStatus.
+var (
+	SimRunStatus_name = map[int32]string{
+		0: "SIM_RUN_STATUS_UNSPECIFIED",
+		1: "SIM_RUN_STATUS_PENDING",
+		2: "SIM_RUN_STATUS_RUNNING",
+		3: "SIM_RUN_STATUS_COMPLETED",
+		4: "SIM_RUN_STATUS_FAILED",
+	}
+	SimRunStatus_value = map[string]int32{
+		"SIM_RUN_STATUS_UNSPECIFIED": 0,
+		"SIM_RUN_STATUS_PENDING":     1,
+		"SIM_RUN_STATUS_RUNNING":     2,
+		"SIM_RUN_STATUS_COMPLETED":   3,
+		"SIM_RUN_STATUS_FAILED":      4,
+	}
+)
+
+func (x SimRunStatus) Enum() *SimRunStatus {
+	p := new(SimRunStatus)
+	*p = x
+	return p
+}
+
+func (x SimRunStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SimRunStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_tranche_runtime_v1_runtime_proto_enumTypes[0].Descriptor()
+}
+
+func (SimRunStatus) Type() protoreflect.EnumType {
+	return &file_tranche_runtime_v1_runtime_proto_enumTypes[0]
+}
+
+func (x SimRunStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SimRunStatus.Descriptor instead.
+func (SimRunStatus) EnumDescriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{0}
+}
+
+type OutboxStatus int32
+
+const (
+	OutboxStatus_OUTBOX_STATUS_UNSPECIFIED OutboxStatus = 0
+	OutboxStatus_OUTBOX_STATUS_PENDING     OutboxStatus = 1
+	OutboxStatus_OUTBOX_STATUS_PUBLISHED   OutboxStatus = 2
+	OutboxStatus_OUTBOX_STATUS_FAILED      OutboxStatus = 3
+)
+
+// Enum value maps for OutboxStatus.
+var (
+	OutboxStatus_name = map[int32]string{
+		0: "OUTBOX_STATUS_UNSPECIFIED",
+		1: "OUTBOX_STATUS_PENDING",
+		2: "OUTBOX_STATUS_PUBLISHED",
+		3: "OUTBOX_STATUS_FAILED",
+	}
+	OutboxStatus_value = map[string]int32{
+		"OUTBOX_STATUS_UNSPECIFIED": 0,
+		"OUTBOX_STATUS_PENDING":     1,
+		"OUTBOX_STATUS_PUBLISHED":   2,
+		"OUTBOX_STATUS_FAILED":      3,
+	}
+)
+
+func (x OutboxStatus) Enum() *OutboxStatus {
+	p := new(OutboxStatus)
+	*p = x
+	return p
+}
+
+func (x OutboxStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OutboxStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_tranche_runtime_v1_runtime_proto_enumTypes[1].Descriptor()
+}
+
+func (OutboxStatus) Type() protoreflect.EnumType {
+	return &file_tranche_runtime_v1_runtime_proto_enumTypes[1]
+}
+
+func (x OutboxStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OutboxStatus.Descriptor instead.
+func (OutboxStatus) EnumDescriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{1}
+}
+
 type VirtualClock struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NowAt         *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=now_at,json=nowAt,proto3" json:"now_at,omitempty"`
@@ -545,6 +652,902 @@ func (x *ListBranchesResponse) GetPage() *v1.PageResponse {
 	return nil
 }
 
+type SimRun struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Seed            int64                  `protobuf:"varint,3,opt,name=seed,proto3" json:"seed,omitempty"`
+	Scenario        string                 `protobuf:"bytes,4,opt,name=scenario,proto3" json:"scenario,omitempty"`
+	Status          SimRunStatus           `protobuf:"varint,5,opt,name=status,proto3,enum=tranche.runtime.v1.SimRunStatus" json:"status,omitempty"`
+	ClockAt         *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=clock_at,json=clockAt,proto3" json:"clock_at,omitempty"`
+	InvariantReport string                 `protobuf:"bytes,7,opt,name=invariant_report,json=invariantReport,proto3" json:"invariant_report,omitempty"`
+	StartedAt       *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	FinishedAt      *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=finished_at,json=finishedAt,proto3" json:"finished_at,omitempty"`
+	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt       *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SimRun) Reset() {
+	*x = SimRun{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SimRun) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SimRun) ProtoMessage() {}
+
+func (x *SimRun) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SimRun.ProtoReflect.Descriptor instead.
+func (*SimRun) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SimRun) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SimRun) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *SimRun) GetSeed() int64 {
+	if x != nil {
+		return x.Seed
+	}
+	return 0
+}
+
+func (x *SimRun) GetScenario() string {
+	if x != nil {
+		return x.Scenario
+	}
+	return ""
+}
+
+func (x *SimRun) GetStatus() SimRunStatus {
+	if x != nil {
+		return x.Status
+	}
+	return SimRunStatus_SIM_RUN_STATUS_UNSPECIFIED
+}
+
+func (x *SimRun) GetClockAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ClockAt
+	}
+	return nil
+}
+
+func (x *SimRun) GetInvariantReport() string {
+	if x != nil {
+		return x.InvariantReport
+	}
+	return ""
+}
+
+func (x *SimRun) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *SimRun) GetFinishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FinishedAt
+	}
+	return nil
+}
+
+func (x *SimRun) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *SimRun) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+type CreateSimRunRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	IdempotencyKey string                 `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Seed           int64                  `protobuf:"varint,3,opt,name=seed,proto3" json:"seed,omitempty"`
+	Scenario       string                 `protobuf:"bytes,4,opt,name=scenario,proto3" json:"scenario,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CreateSimRunRequest) Reset() {
+	*x = CreateSimRunRequest{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateSimRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateSimRunRequest) ProtoMessage() {}
+
+func (x *CreateSimRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateSimRunRequest.ProtoReflect.Descriptor instead.
+func (*CreateSimRunRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CreateSimRunRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *CreateSimRunRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateSimRunRequest) GetSeed() int64 {
+	if x != nil {
+		return x.Seed
+	}
+	return 0
+}
+
+func (x *CreateSimRunRequest) GetScenario() string {
+	if x != nil {
+		return x.Scenario
+	}
+	return ""
+}
+
+type CreateSimRunResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SimRun        *SimRun                `protobuf:"bytes,1,opt,name=sim_run,json=simRun,proto3" json:"sim_run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateSimRunResponse) Reset() {
+	*x = CreateSimRunResponse{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateSimRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateSimRunResponse) ProtoMessage() {}
+
+func (x *CreateSimRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateSimRunResponse.ProtoReflect.Descriptor instead.
+func (*CreateSimRunResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *CreateSimRunResponse) GetSimRun() *SimRun {
+	if x != nil {
+		return x.SimRun
+	}
+	return nil
+}
+
+type StartSimRunRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SimRunId       string                 `protobuf:"bytes,1,opt,name=sim_run_id,json=simRunId,proto3" json:"sim_run_id,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	ClockAt        *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=clock_at,json=clockAt,proto3" json:"clock_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *StartSimRunRequest) Reset() {
+	*x = StartSimRunRequest{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartSimRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartSimRunRequest) ProtoMessage() {}
+
+func (x *StartSimRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartSimRunRequest.ProtoReflect.Descriptor instead.
+func (*StartSimRunRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *StartSimRunRequest) GetSimRunId() string {
+	if x != nil {
+		return x.SimRunId
+	}
+	return ""
+}
+
+func (x *StartSimRunRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *StartSimRunRequest) GetClockAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ClockAt
+	}
+	return nil
+}
+
+type StartSimRunResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SimRun        *SimRun                `protobuf:"bytes,1,opt,name=sim_run,json=simRun,proto3" json:"sim_run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartSimRunResponse) Reset() {
+	*x = StartSimRunResponse{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartSimRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartSimRunResponse) ProtoMessage() {}
+
+func (x *StartSimRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartSimRunResponse.ProtoReflect.Descriptor instead.
+func (*StartSimRunResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *StartSimRunResponse) GetSimRun() *SimRun {
+	if x != nil {
+		return x.SimRun
+	}
+	return nil
+}
+
+type FinishSimRunRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	SimRunId        string                 `protobuf:"bytes,1,opt,name=sim_run_id,json=simRunId,proto3" json:"sim_run_id,omitempty"`
+	IdempotencyKey  string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	Status          SimRunStatus           `protobuf:"varint,3,opt,name=status,proto3,enum=tranche.runtime.v1.SimRunStatus" json:"status,omitempty"`
+	InvariantReport string                 `protobuf:"bytes,4,opt,name=invariant_report,json=invariantReport,proto3" json:"invariant_report,omitempty"`
+	ClockAt         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=clock_at,json=clockAt,proto3" json:"clock_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *FinishSimRunRequest) Reset() {
+	*x = FinishSimRunRequest{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishSimRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishSimRunRequest) ProtoMessage() {}
+
+func (x *FinishSimRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishSimRunRequest.ProtoReflect.Descriptor instead.
+func (*FinishSimRunRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *FinishSimRunRequest) GetSimRunId() string {
+	if x != nil {
+		return x.SimRunId
+	}
+	return ""
+}
+
+func (x *FinishSimRunRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *FinishSimRunRequest) GetStatus() SimRunStatus {
+	if x != nil {
+		return x.Status
+	}
+	return SimRunStatus_SIM_RUN_STATUS_UNSPECIFIED
+}
+
+func (x *FinishSimRunRequest) GetInvariantReport() string {
+	if x != nil {
+		return x.InvariantReport
+	}
+	return ""
+}
+
+func (x *FinishSimRunRequest) GetClockAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ClockAt
+	}
+	return nil
+}
+
+type FinishSimRunResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SimRun        *SimRun                `protobuf:"bytes,1,opt,name=sim_run,json=simRun,proto3" json:"sim_run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FinishSimRunResponse) Reset() {
+	*x = FinishSimRunResponse{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FinishSimRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FinishSimRunResponse) ProtoMessage() {}
+
+func (x *FinishSimRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FinishSimRunResponse.ProtoReflect.Descriptor instead.
+func (*FinishSimRunResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *FinishSimRunResponse) GetSimRun() *SimRun {
+	if x != nil {
+		return x.SimRun
+	}
+	return nil
+}
+
+type GetSimRunRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SimRunId      string                 `protobuf:"bytes,1,opt,name=sim_run_id,json=simRunId,proto3" json:"sim_run_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSimRunRequest) Reset() {
+	*x = GetSimRunRequest{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSimRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSimRunRequest) ProtoMessage() {}
+
+func (x *GetSimRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSimRunRequest.ProtoReflect.Descriptor instead.
+func (*GetSimRunRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GetSimRunRequest) GetSimRunId() string {
+	if x != nil {
+		return x.SimRunId
+	}
+	return ""
+}
+
+type GetSimRunResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SimRun        *SimRun                `protobuf:"bytes,1,opt,name=sim_run,json=simRun,proto3" json:"sim_run,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSimRunResponse) Reset() {
+	*x = GetSimRunResponse{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSimRunResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSimRunResponse) ProtoMessage() {}
+
+func (x *GetSimRunResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSimRunResponse.ProtoReflect.Descriptor instead.
+func (*GetSimRunResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GetSimRunResponse) GetSimRun() *SimRun {
+	if x != nil {
+		return x.SimRun
+	}
+	return nil
+}
+
+type OutboxEvent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	EventId       string                 `protobuf:"bytes,2,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	AggregateType string                 `protobuf:"bytes,3,opt,name=aggregate_type,json=aggregateType,proto3" json:"aggregate_type,omitempty"`
+	AggregateId   string                 `protobuf:"bytes,4,opt,name=aggregate_id,json=aggregateId,proto3" json:"aggregate_id,omitempty"`
+	EventType     string                 `protobuf:"bytes,5,opt,name=event_type,json=eventType,proto3" json:"event_type,omitempty"`
+	DedupeKey     string                 `protobuf:"bytes,6,opt,name=dedupe_key,json=dedupeKey,proto3" json:"dedupe_key,omitempty"`
+	Payload       string                 `protobuf:"bytes,7,opt,name=payload,proto3" json:"payload,omitempty"`
+	Status        OutboxStatus           `protobuf:"varint,8,opt,name=status,proto3,enum=tranche.runtime.v1.OutboxStatus" json:"status,omitempty"`
+	Attempts      int32                  `protobuf:"varint,9,opt,name=attempts,proto3" json:"attempts,omitempty"`
+	AvailableAt   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=available_at,json=availableAt,proto3" json:"available_at,omitempty"`
+	ClaimedBy     string                 `protobuf:"bytes,11,opt,name=claimed_by,json=claimedBy,proto3" json:"claimed_by,omitempty"`
+	ClaimedUntil  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=claimed_until,json=claimedUntil,proto3" json:"claimed_until,omitempty"`
+	LastAttemptAt *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=last_attempt_at,json=lastAttemptAt,proto3" json:"last_attempt_at,omitempty"`
+	PublishedAt   *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=published_at,json=publishedAt,proto3" json:"published_at,omitempty"`
+	LastError     string                 `protobuf:"bytes,15,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OutboxEvent) Reset() {
+	*x = OutboxEvent{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OutboxEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OutboxEvent) ProtoMessage() {}
+
+func (x *OutboxEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OutboxEvent.ProtoReflect.Descriptor instead.
+func (*OutboxEvent) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *OutboxEvent) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *OutboxEvent) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *OutboxEvent) GetAggregateType() string {
+	if x != nil {
+		return x.AggregateType
+	}
+	return ""
+}
+
+func (x *OutboxEvent) GetAggregateId() string {
+	if x != nil {
+		return x.AggregateId
+	}
+	return ""
+}
+
+func (x *OutboxEvent) GetEventType() string {
+	if x != nil {
+		return x.EventType
+	}
+	return ""
+}
+
+func (x *OutboxEvent) GetDedupeKey() string {
+	if x != nil {
+		return x.DedupeKey
+	}
+	return ""
+}
+
+func (x *OutboxEvent) GetPayload() string {
+	if x != nil {
+		return x.Payload
+	}
+	return ""
+}
+
+func (x *OutboxEvent) GetStatus() OutboxStatus {
+	if x != nil {
+		return x.Status
+	}
+	return OutboxStatus_OUTBOX_STATUS_UNSPECIFIED
+}
+
+func (x *OutboxEvent) GetAttempts() int32 {
+	if x != nil {
+		return x.Attempts
+	}
+	return 0
+}
+
+func (x *OutboxEvent) GetAvailableAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.AvailableAt
+	}
+	return nil
+}
+
+func (x *OutboxEvent) GetClaimedBy() string {
+	if x != nil {
+		return x.ClaimedBy
+	}
+	return ""
+}
+
+func (x *OutboxEvent) GetClaimedUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ClaimedUntil
+	}
+	return nil
+}
+
+func (x *OutboxEvent) GetLastAttemptAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastAttemptAt
+	}
+	return nil
+}
+
+func (x *OutboxEvent) GetPublishedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PublishedAt
+	}
+	return nil
+}
+
+func (x *OutboxEvent) GetLastError() string {
+	if x != nil {
+		return x.LastError
+	}
+	return ""
+}
+
+func (x *OutboxEvent) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+type GetOutboxEventRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	EventId       string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOutboxEventRequest) Reset() {
+	*x = GetOutboxEventRequest{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOutboxEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOutboxEventRequest) ProtoMessage() {}
+
+func (x *GetOutboxEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOutboxEventRequest.ProtoReflect.Descriptor instead.
+func (*GetOutboxEventRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *GetOutboxEventRequest) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+type GetOutboxEventResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Event         *OutboxEvent           `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOutboxEventResponse) Reset() {
+	*x = GetOutboxEventResponse{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOutboxEventResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOutboxEventResponse) ProtoMessage() {}
+
+func (x *GetOutboxEventResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOutboxEventResponse.ProtoReflect.Descriptor instead.
+func (*GetOutboxEventResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *GetOutboxEventResponse) GetEvent() *OutboxEvent {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+type ReplayOutboxEventRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	EventId        string                 `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ReplayOutboxEventRequest) Reset() {
+	*x = ReplayOutboxEventRequest{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplayOutboxEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplayOutboxEventRequest) ProtoMessage() {}
+
+func (x *ReplayOutboxEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplayOutboxEventRequest.ProtoReflect.Descriptor instead.
+func (*ReplayOutboxEventRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *ReplayOutboxEventRequest) GetEventId() string {
+	if x != nil {
+		return x.EventId
+	}
+	return ""
+}
+
+func (x *ReplayOutboxEventRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+type ReplayOutboxEventResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Event         *OutboxEvent           `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReplayOutboxEventResponse) Reset() {
+	*x = ReplayOutboxEventResponse{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReplayOutboxEventResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReplayOutboxEventResponse) ProtoMessage() {}
+
+func (x *ReplayOutboxEventResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReplayOutboxEventResponse.ProtoReflect.Descriptor instead.
+func (*ReplayOutboxEventResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *ReplayOutboxEventResponse) GetEvent() *OutboxEvent {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
 var File_tranche_runtime_v1_runtime_proto protoreflect.FileDescriptor
 
 const file_tranche_runtime_v1_runtime_proto_rawDesc = "" +
@@ -583,12 +1586,107 @@ const file_tranche_runtime_v1_runtime_proto_rawDesc = "" +
 	"\x04page\x18\x01 \x01(\v2\x1e.tranche.common.v1.PageRequestR\x04page\"\x83\x01\n" +
 	"\x14ListBranchesResponse\x126\n" +
 	"\bbranches\x18\x01 \x03(\v2\x1a.tranche.runtime.v1.BranchR\bbranches\x123\n" +
-	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page2\xac\x04\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page\"\xe6\x03\n" +
+	"\x06SimRun\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04seed\x18\x03 \x01(\x03R\x04seed\x12\x1a\n" +
+	"\bscenario\x18\x04 \x01(\tR\bscenario\x128\n" +
+	"\x06status\x18\x05 \x01(\x0e2 .tranche.runtime.v1.SimRunStatusR\x06status\x125\n" +
+	"\bclock_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\aclockAt\x12)\n" +
+	"\x10invariant_report\x18\a \x01(\tR\x0finvariantReport\x129\n" +
+	"\n" +
+	"started_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x12;\n" +
+	"\vfinished_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"finishedAt\x129\n" +
+	"\n" +
+	"created_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\x94\x01\n" +
+	"\x13CreateSimRunRequest\x12-\n" +
+	"\x0fidempotency_key\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12\x18\n" +
+	"\x04name\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04name\x12\x12\n" +
+	"\x04seed\x18\x03 \x01(\x03R\x04seed\x12 \n" +
+	"\bscenario\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\bscenario\"K\n" +
+	"\x14CreateSimRunResponse\x123\n" +
+	"\asim_run\x18\x01 \x01(\v2\x1a.tranche.runtime.v1.SimRunR\x06simRun\"\x9e\x01\n" +
+	"\x12StartSimRunRequest\x12\"\n" +
+	"\n" +
+	"sim_run_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\bsimRunId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x125\n" +
+	"\bclock_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aclockAt\"J\n" +
+	"\x13StartSimRunResponse\x123\n" +
+	"\asim_run\x18\x01 \x01(\v2\x1a.tranche.runtime.v1.SimRunR\x06simRun\"\x8a\x02\n" +
+	"\x13FinishSimRunRequest\x12\"\n" +
+	"\n" +
+	"sim_run_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\bsimRunId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12>\n" +
+	"\x06status\x18\x03 \x01(\x0e2 .tranche.runtime.v1.SimRunStatusB\x04\xe2A\x01\x02R\x06status\x12)\n" +
+	"\x10invariant_report\x18\x04 \x01(\tR\x0finvariantReport\x125\n" +
+	"\bclock_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\aclockAt\"K\n" +
+	"\x14FinishSimRunResponse\x123\n" +
+	"\asim_run\x18\x01 \x01(\v2\x1a.tranche.runtime.v1.SimRunR\x06simRun\"6\n" +
+	"\x10GetSimRunRequest\x12\"\n" +
+	"\n" +
+	"sim_run_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\bsimRunId\"H\n" +
+	"\x11GetSimRunResponse\x123\n" +
+	"\asim_run\x18\x01 \x01(\v2\x1a.tranche.runtime.v1.SimRunR\x06simRun\"\xac\x05\n" +
+	"\vOutboxEvent\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x19\n" +
+	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12%\n" +
+	"\x0eaggregate_type\x18\x03 \x01(\tR\raggregateType\x12!\n" +
+	"\faggregate_id\x18\x04 \x01(\tR\vaggregateId\x12\x1d\n" +
+	"\n" +
+	"event_type\x18\x05 \x01(\tR\teventType\x12\x1d\n" +
+	"\n" +
+	"dedupe_key\x18\x06 \x01(\tR\tdedupeKey\x12\x18\n" +
+	"\apayload\x18\a \x01(\tR\apayload\x128\n" +
+	"\x06status\x18\b \x01(\x0e2 .tranche.runtime.v1.OutboxStatusR\x06status\x12\x1a\n" +
+	"\battempts\x18\t \x01(\x05R\battempts\x12=\n" +
+	"\favailable_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\vavailableAt\x12\x1d\n" +
+	"\n" +
+	"claimed_by\x18\v \x01(\tR\tclaimedBy\x12?\n" +
+	"\rclaimed_until\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\fclaimedUntil\x12B\n" +
+	"\x0flast_attempt_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\rlastAttemptAt\x12=\n" +
+	"\fpublished_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\vpublishedAt\x12\x1d\n" +
+	"\n" +
+	"last_error\x18\x0f \x01(\tR\tlastError\x129\n" +
+	"\n" +
+	"created_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"8\n" +
+	"\x15GetOutboxEventRequest\x12\x1f\n" +
+	"\bevent_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\aeventId\"O\n" +
+	"\x16GetOutboxEventResponse\x125\n" +
+	"\x05event\x18\x01 \x01(\v2\x1f.tranche.runtime.v1.OutboxEventR\x05event\"j\n" +
+	"\x18ReplayOutboxEventRequest\x12\x1f\n" +
+	"\bevent_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\aeventId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\"R\n" +
+	"\x19ReplayOutboxEventResponse\x125\n" +
+	"\x05event\x18\x01 \x01(\v2\x1f.tranche.runtime.v1.OutboxEventR\x05event*\x9f\x01\n" +
+	"\fSimRunStatus\x12\x1e\n" +
+	"\x1aSIM_RUN_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16SIM_RUN_STATUS_PENDING\x10\x01\x12\x1a\n" +
+	"\x16SIM_RUN_STATUS_RUNNING\x10\x02\x12\x1c\n" +
+	"\x18SIM_RUN_STATUS_COMPLETED\x10\x03\x12\x19\n" +
+	"\x15SIM_RUN_STATUS_FAILED\x10\x04*\x7f\n" +
+	"\fOutboxStatus\x12\x1d\n" +
+	"\x19OUTBOX_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15OUTBOX_STATUS_PENDING\x10\x01\x12\x1b\n" +
+	"\x17OUTBOX_STATUS_PUBLISHED\x10\x02\x12\x18\n" +
+	"\x14OUTBOX_STATUS_FAILED\x10\x032\xf6\n" +
+	"\n" +
 	"\x0eRuntimeService\x12\x85\x01\n" +
 	"\x0fGetVirtualClock\x12*.tranche.runtime.v1.GetVirtualClockRequest\x1a+.tranche.runtime.v1.GetVirtualClockResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/runtime/clock\x12\x9c\x01\n" +
 	"\x13AdvanceVirtualClock\x12..tranche.runtime.v1.AdvanceVirtualClockRequest\x1a/.tranche.runtime.v1.AdvanceVirtualClockResponse\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/runtime/clock/advance\x12z\n" +
 	"\fCreateBranch\x12'.tranche.runtime.v1.CreateBranchRequest\x1a(.tranche.runtime.v1.CreateBranchResponse\"\x17\x82\xd3\xe4\x93\x02\x11:\x01*\"\f/v1/branches\x12w\n" +
-	"\fListBranches\x12'.tranche.runtime.v1.ListBranchesRequest\x1a(.tranche.runtime.v1.ListBranchesResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/branchesBDZBgithub.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1;runtimev1b\x06proto3"
+	"\fListBranches\x12'.tranche.runtime.v1.ListBranchesRequest\x1a(.tranche.runtime.v1.ListBranchesResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/branches\x12z\n" +
+	"\fCreateSimRun\x12'.tranche.runtime.v1.CreateSimRunRequest\x1a(.tranche.runtime.v1.CreateSimRunResponse\"\x17\x82\xd3\xe4\x93\x02\x11:\x01*\"\f/v1/sim-runs\x12\x8a\x01\n" +
+	"\vStartSimRun\x12&.tranche.runtime.v1.StartSimRunRequest\x1a'.tranche.runtime.v1.StartSimRunResponse\"*\x82\xd3\xe4\x93\x02$:\x01*\"\x1f/v1/sim-runs/{sim_run_id}/start\x12\x8e\x01\n" +
+	"\fFinishSimRun\x12'.tranche.runtime.v1.FinishSimRunRequest\x1a(.tranche.runtime.v1.FinishSimRunResponse\"+\x82\xd3\xe4\x93\x02%:\x01*\" /v1/sim-runs/{sim_run_id}/finish\x12{\n" +
+	"\tGetSimRun\x12$.tranche.runtime.v1.GetSimRunRequest\x1a%.tranche.runtime.v1.GetSimRunResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/sim-runs/{sim_run_id}\x12\x8d\x01\n" +
+	"\x0eGetOutboxEvent\x12).tranche.runtime.v1.GetOutboxEventRequest\x1a*.tranche.runtime.v1.GetOutboxEventResponse\"$\x82\xd3\xe4\x93\x02\x1e\x12\x1c/v1/outbox-events/{event_id}\x12\xa0\x01\n" +
+	"\x11ReplayOutboxEvent\x12,.tranche.runtime.v1.ReplayOutboxEventRequest\x1a-.tranche.runtime.v1.ReplayOutboxEventResponse\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/outbox-events/{event_id}/replayBDZBgithub.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_tranche_runtime_v1_runtime_proto_rawDescOnce sync.Once
@@ -602,48 +1700,98 @@ func file_tranche_runtime_v1_runtime_proto_rawDescGZIP() []byte {
 	return file_tranche_runtime_v1_runtime_proto_rawDescData
 }
 
-var file_tranche_runtime_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_tranche_runtime_v1_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_tranche_runtime_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_tranche_runtime_v1_runtime_proto_goTypes = []any{
-	(*VirtualClock)(nil),                // 0: tranche.runtime.v1.VirtualClock
-	(*Branch)(nil),                      // 1: tranche.runtime.v1.Branch
-	(*GetVirtualClockRequest)(nil),      // 2: tranche.runtime.v1.GetVirtualClockRequest
-	(*GetVirtualClockResponse)(nil),     // 3: tranche.runtime.v1.GetVirtualClockResponse
-	(*AdvanceVirtualClockRequest)(nil),  // 4: tranche.runtime.v1.AdvanceVirtualClockRequest
-	(*AdvanceVirtualClockResponse)(nil), // 5: tranche.runtime.v1.AdvanceVirtualClockResponse
-	(*CreateBranchRequest)(nil),         // 6: tranche.runtime.v1.CreateBranchRequest
-	(*CreateBranchResponse)(nil),        // 7: tranche.runtime.v1.CreateBranchResponse
-	(*ListBranchesRequest)(nil),         // 8: tranche.runtime.v1.ListBranchesRequest
-	(*ListBranchesResponse)(nil),        // 9: tranche.runtime.v1.ListBranchesResponse
-	(*timestamppb.Timestamp)(nil),       // 10: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),         // 11: google.protobuf.Duration
-	(*v1.PageRequest)(nil),              // 12: tranche.common.v1.PageRequest
-	(*v1.PageResponse)(nil),             // 13: tranche.common.v1.PageResponse
+	(SimRunStatus)(0),                   // 0: tranche.runtime.v1.SimRunStatus
+	(OutboxStatus)(0),                   // 1: tranche.runtime.v1.OutboxStatus
+	(*VirtualClock)(nil),                // 2: tranche.runtime.v1.VirtualClock
+	(*Branch)(nil),                      // 3: tranche.runtime.v1.Branch
+	(*GetVirtualClockRequest)(nil),      // 4: tranche.runtime.v1.GetVirtualClockRequest
+	(*GetVirtualClockResponse)(nil),     // 5: tranche.runtime.v1.GetVirtualClockResponse
+	(*AdvanceVirtualClockRequest)(nil),  // 6: tranche.runtime.v1.AdvanceVirtualClockRequest
+	(*AdvanceVirtualClockResponse)(nil), // 7: tranche.runtime.v1.AdvanceVirtualClockResponse
+	(*CreateBranchRequest)(nil),         // 8: tranche.runtime.v1.CreateBranchRequest
+	(*CreateBranchResponse)(nil),        // 9: tranche.runtime.v1.CreateBranchResponse
+	(*ListBranchesRequest)(nil),         // 10: tranche.runtime.v1.ListBranchesRequest
+	(*ListBranchesResponse)(nil),        // 11: tranche.runtime.v1.ListBranchesResponse
+	(*SimRun)(nil),                      // 12: tranche.runtime.v1.SimRun
+	(*CreateSimRunRequest)(nil),         // 13: tranche.runtime.v1.CreateSimRunRequest
+	(*CreateSimRunResponse)(nil),        // 14: tranche.runtime.v1.CreateSimRunResponse
+	(*StartSimRunRequest)(nil),          // 15: tranche.runtime.v1.StartSimRunRequest
+	(*StartSimRunResponse)(nil),         // 16: tranche.runtime.v1.StartSimRunResponse
+	(*FinishSimRunRequest)(nil),         // 17: tranche.runtime.v1.FinishSimRunRequest
+	(*FinishSimRunResponse)(nil),        // 18: tranche.runtime.v1.FinishSimRunResponse
+	(*GetSimRunRequest)(nil),            // 19: tranche.runtime.v1.GetSimRunRequest
+	(*GetSimRunResponse)(nil),           // 20: tranche.runtime.v1.GetSimRunResponse
+	(*OutboxEvent)(nil),                 // 21: tranche.runtime.v1.OutboxEvent
+	(*GetOutboxEventRequest)(nil),       // 22: tranche.runtime.v1.GetOutboxEventRequest
+	(*GetOutboxEventResponse)(nil),      // 23: tranche.runtime.v1.GetOutboxEventResponse
+	(*ReplayOutboxEventRequest)(nil),    // 24: tranche.runtime.v1.ReplayOutboxEventRequest
+	(*ReplayOutboxEventResponse)(nil),   // 25: tranche.runtime.v1.ReplayOutboxEventResponse
+	(*timestamppb.Timestamp)(nil),       // 26: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),         // 27: google.protobuf.Duration
+	(*v1.PageRequest)(nil),              // 28: tranche.common.v1.PageRequest
+	(*v1.PageResponse)(nil),             // 29: tranche.common.v1.PageResponse
 }
 var file_tranche_runtime_v1_runtime_proto_depIdxs = []int32{
-	10, // 0: tranche.runtime.v1.VirtualClock.now_at:type_name -> google.protobuf.Timestamp
-	10, // 1: tranche.runtime.v1.VirtualClock.updated_at:type_name -> google.protobuf.Timestamp
-	10, // 2: tranche.runtime.v1.Branch.created_at:type_name -> google.protobuf.Timestamp
-	10, // 3: tranche.runtime.v1.Branch.updated_at:type_name -> google.protobuf.Timestamp
-	0,  // 4: tranche.runtime.v1.GetVirtualClockResponse.clock:type_name -> tranche.runtime.v1.VirtualClock
-	11, // 5: tranche.runtime.v1.AdvanceVirtualClockRequest.advance_by:type_name -> google.protobuf.Duration
-	0,  // 6: tranche.runtime.v1.AdvanceVirtualClockResponse.clock:type_name -> tranche.runtime.v1.VirtualClock
-	1,  // 7: tranche.runtime.v1.CreateBranchResponse.branch:type_name -> tranche.runtime.v1.Branch
-	12, // 8: tranche.runtime.v1.ListBranchesRequest.page:type_name -> tranche.common.v1.PageRequest
-	1,  // 9: tranche.runtime.v1.ListBranchesResponse.branches:type_name -> tranche.runtime.v1.Branch
-	13, // 10: tranche.runtime.v1.ListBranchesResponse.page:type_name -> tranche.common.v1.PageResponse
-	2,  // 11: tranche.runtime.v1.RuntimeService.GetVirtualClock:input_type -> tranche.runtime.v1.GetVirtualClockRequest
-	4,  // 12: tranche.runtime.v1.RuntimeService.AdvanceVirtualClock:input_type -> tranche.runtime.v1.AdvanceVirtualClockRequest
-	6,  // 13: tranche.runtime.v1.RuntimeService.CreateBranch:input_type -> tranche.runtime.v1.CreateBranchRequest
-	8,  // 14: tranche.runtime.v1.RuntimeService.ListBranches:input_type -> tranche.runtime.v1.ListBranchesRequest
-	3,  // 15: tranche.runtime.v1.RuntimeService.GetVirtualClock:output_type -> tranche.runtime.v1.GetVirtualClockResponse
-	5,  // 16: tranche.runtime.v1.RuntimeService.AdvanceVirtualClock:output_type -> tranche.runtime.v1.AdvanceVirtualClockResponse
-	7,  // 17: tranche.runtime.v1.RuntimeService.CreateBranch:output_type -> tranche.runtime.v1.CreateBranchResponse
-	9,  // 18: tranche.runtime.v1.RuntimeService.ListBranches:output_type -> tranche.runtime.v1.ListBranchesResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	26, // 0: tranche.runtime.v1.VirtualClock.now_at:type_name -> google.protobuf.Timestamp
+	26, // 1: tranche.runtime.v1.VirtualClock.updated_at:type_name -> google.protobuf.Timestamp
+	26, // 2: tranche.runtime.v1.Branch.created_at:type_name -> google.protobuf.Timestamp
+	26, // 3: tranche.runtime.v1.Branch.updated_at:type_name -> google.protobuf.Timestamp
+	2,  // 4: tranche.runtime.v1.GetVirtualClockResponse.clock:type_name -> tranche.runtime.v1.VirtualClock
+	27, // 5: tranche.runtime.v1.AdvanceVirtualClockRequest.advance_by:type_name -> google.protobuf.Duration
+	2,  // 6: tranche.runtime.v1.AdvanceVirtualClockResponse.clock:type_name -> tranche.runtime.v1.VirtualClock
+	3,  // 7: tranche.runtime.v1.CreateBranchResponse.branch:type_name -> tranche.runtime.v1.Branch
+	28, // 8: tranche.runtime.v1.ListBranchesRequest.page:type_name -> tranche.common.v1.PageRequest
+	3,  // 9: tranche.runtime.v1.ListBranchesResponse.branches:type_name -> tranche.runtime.v1.Branch
+	29, // 10: tranche.runtime.v1.ListBranchesResponse.page:type_name -> tranche.common.v1.PageResponse
+	0,  // 11: tranche.runtime.v1.SimRun.status:type_name -> tranche.runtime.v1.SimRunStatus
+	26, // 12: tranche.runtime.v1.SimRun.clock_at:type_name -> google.protobuf.Timestamp
+	26, // 13: tranche.runtime.v1.SimRun.started_at:type_name -> google.protobuf.Timestamp
+	26, // 14: tranche.runtime.v1.SimRun.finished_at:type_name -> google.protobuf.Timestamp
+	26, // 15: tranche.runtime.v1.SimRun.created_at:type_name -> google.protobuf.Timestamp
+	26, // 16: tranche.runtime.v1.SimRun.updated_at:type_name -> google.protobuf.Timestamp
+	12, // 17: tranche.runtime.v1.CreateSimRunResponse.sim_run:type_name -> tranche.runtime.v1.SimRun
+	26, // 18: tranche.runtime.v1.StartSimRunRequest.clock_at:type_name -> google.protobuf.Timestamp
+	12, // 19: tranche.runtime.v1.StartSimRunResponse.sim_run:type_name -> tranche.runtime.v1.SimRun
+	0,  // 20: tranche.runtime.v1.FinishSimRunRequest.status:type_name -> tranche.runtime.v1.SimRunStatus
+	26, // 21: tranche.runtime.v1.FinishSimRunRequest.clock_at:type_name -> google.protobuf.Timestamp
+	12, // 22: tranche.runtime.v1.FinishSimRunResponse.sim_run:type_name -> tranche.runtime.v1.SimRun
+	12, // 23: tranche.runtime.v1.GetSimRunResponse.sim_run:type_name -> tranche.runtime.v1.SimRun
+	1,  // 24: tranche.runtime.v1.OutboxEvent.status:type_name -> tranche.runtime.v1.OutboxStatus
+	26, // 25: tranche.runtime.v1.OutboxEvent.available_at:type_name -> google.protobuf.Timestamp
+	26, // 26: tranche.runtime.v1.OutboxEvent.claimed_until:type_name -> google.protobuf.Timestamp
+	26, // 27: tranche.runtime.v1.OutboxEvent.last_attempt_at:type_name -> google.protobuf.Timestamp
+	26, // 28: tranche.runtime.v1.OutboxEvent.published_at:type_name -> google.protobuf.Timestamp
+	26, // 29: tranche.runtime.v1.OutboxEvent.created_at:type_name -> google.protobuf.Timestamp
+	21, // 30: tranche.runtime.v1.GetOutboxEventResponse.event:type_name -> tranche.runtime.v1.OutboxEvent
+	21, // 31: tranche.runtime.v1.ReplayOutboxEventResponse.event:type_name -> tranche.runtime.v1.OutboxEvent
+	4,  // 32: tranche.runtime.v1.RuntimeService.GetVirtualClock:input_type -> tranche.runtime.v1.GetVirtualClockRequest
+	6,  // 33: tranche.runtime.v1.RuntimeService.AdvanceVirtualClock:input_type -> tranche.runtime.v1.AdvanceVirtualClockRequest
+	8,  // 34: tranche.runtime.v1.RuntimeService.CreateBranch:input_type -> tranche.runtime.v1.CreateBranchRequest
+	10, // 35: tranche.runtime.v1.RuntimeService.ListBranches:input_type -> tranche.runtime.v1.ListBranchesRequest
+	13, // 36: tranche.runtime.v1.RuntimeService.CreateSimRun:input_type -> tranche.runtime.v1.CreateSimRunRequest
+	15, // 37: tranche.runtime.v1.RuntimeService.StartSimRun:input_type -> tranche.runtime.v1.StartSimRunRequest
+	17, // 38: tranche.runtime.v1.RuntimeService.FinishSimRun:input_type -> tranche.runtime.v1.FinishSimRunRequest
+	19, // 39: tranche.runtime.v1.RuntimeService.GetSimRun:input_type -> tranche.runtime.v1.GetSimRunRequest
+	22, // 40: tranche.runtime.v1.RuntimeService.GetOutboxEvent:input_type -> tranche.runtime.v1.GetOutboxEventRequest
+	24, // 41: tranche.runtime.v1.RuntimeService.ReplayOutboxEvent:input_type -> tranche.runtime.v1.ReplayOutboxEventRequest
+	5,  // 42: tranche.runtime.v1.RuntimeService.GetVirtualClock:output_type -> tranche.runtime.v1.GetVirtualClockResponse
+	7,  // 43: tranche.runtime.v1.RuntimeService.AdvanceVirtualClock:output_type -> tranche.runtime.v1.AdvanceVirtualClockResponse
+	9,  // 44: tranche.runtime.v1.RuntimeService.CreateBranch:output_type -> tranche.runtime.v1.CreateBranchResponse
+	11, // 45: tranche.runtime.v1.RuntimeService.ListBranches:output_type -> tranche.runtime.v1.ListBranchesResponse
+	14, // 46: tranche.runtime.v1.RuntimeService.CreateSimRun:output_type -> tranche.runtime.v1.CreateSimRunResponse
+	16, // 47: tranche.runtime.v1.RuntimeService.StartSimRun:output_type -> tranche.runtime.v1.StartSimRunResponse
+	18, // 48: tranche.runtime.v1.RuntimeService.FinishSimRun:output_type -> tranche.runtime.v1.FinishSimRunResponse
+	20, // 49: tranche.runtime.v1.RuntimeService.GetSimRun:output_type -> tranche.runtime.v1.GetSimRunResponse
+	23, // 50: tranche.runtime.v1.RuntimeService.GetOutboxEvent:output_type -> tranche.runtime.v1.GetOutboxEventResponse
+	25, // 51: tranche.runtime.v1.RuntimeService.ReplayOutboxEvent:output_type -> tranche.runtime.v1.ReplayOutboxEventResponse
+	42, // [42:52] is the sub-list for method output_type
+	32, // [32:42] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_tranche_runtime_v1_runtime_proto_init() }
@@ -656,13 +1804,14 @@ func file_tranche_runtime_v1_runtime_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tranche_runtime_v1_runtime_proto_rawDesc), len(file_tranche_runtime_v1_runtime_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   10,
+			NumEnums:      2,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_tranche_runtime_v1_runtime_proto_goTypes,
 		DependencyIndexes: file_tranche_runtime_v1_runtime_proto_depIdxs,
+		EnumInfos:         file_tranche_runtime_v1_runtime_proto_enumTypes,
 		MessageInfos:      file_tranche_runtime_v1_runtime_proto_msgTypes,
 	}.Build()
 	File_tranche_runtime_v1_runtime_proto = out.File

@@ -29,12 +29,21 @@ var readOnlyMethods = map[string]bool{
 	"/tranche.ledger.v1.LedgerService/ListAccounts":               true,
 	"/tranche.pool.v1.PoolService/GetPool":                        true,
 	"/tranche.pool.v1.PoolService/GetQuota":                       true,
+	"/tranche.pool.v1.PoolService/ListSchedules":                  true,
+	"/tranche.pool.v1.PoolService/GetDraw":                        true,
+	"/tranche.pool.v1.PoolService/GetAllocation":                  true,
+	"/tranche.pool.v1.PoolService/GetExit":                        true,
+	"/tranche.pool.v1.PoolService/GetTransfer":                    true,
 	"/tranche.liquidity.v1.LiquidityService/GetLiquidityPosition": true,
 	"/tranche.collateral.v1.CollateralService/GetCollateral":      true,
+	"/tranche.collateral.v1.CollateralService/ListLiens":          true,
+	"/tranche.collateral.v1.CollateralService/GetDefault":         true,
 	"/tranche.policy.v1.PolicyService/ListSigningKeys":            true,
 	"/tranche.policy.v1.PolicyService/GetPolicy":                  true,
 	"/tranche.runtime.v1.RuntimeService/GetVirtualClock":          true,
 	"/tranche.runtime.v1.RuntimeService/ListBranches":             true,
+	"/tranche.runtime.v1.RuntimeService/GetSimRun":                true,
+	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":           true,
 }
 
 // IsMutationMethod reports whether a full gRPC method name is a mutation and

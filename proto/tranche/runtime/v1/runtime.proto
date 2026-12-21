@@ -36,6 +36,46 @@ service RuntimeService {
       get: "/v1/branches"
     };
   }
+
+  rpc CreateSimRun(CreateSimRunRequest) returns (CreateSimRunResponse) {
+    option (google.api.http) = {
+      post: "/v1/sim-runs"
+      body: "*"
+    };
+  }
+
+  rpc StartSimRun(StartSimRunRequest) returns (StartSimRunResponse) {
+    option (google.api.http) = {
+      post: "/v1/sim-runs/{sim_run_id}/start"
+      body: "*"
+    };
+  }
+
+  rpc FinishSimRun(FinishSimRunRequest) returns (FinishSimRunResponse) {
+    option (google.api.http) = {
+      post: "/v1/sim-runs/{sim_run_id}/finish"
+      body: "*"
+    };
+  }
+
+  rpc GetSimRun(GetSimRunRequest) returns (GetSimRunResponse) {
+    option (google.api.http) = {
+      get: "/v1/sim-runs/{sim_run_id}"
+    };
+  }
+
+  rpc GetOutboxEvent(GetOutboxEventRequest) returns (GetOutboxEventResponse) {
+    option (google.api.http) = {
+      get: "/v1/outbox-events/{event_id}"
+    };
+  }
+
+  rpc ReplayOutboxEvent(ReplayOutboxEventRequest) returns (ReplayOutboxEventResponse) {
+    option (google.api.http) = {
+      post: "/v1/outbox-events/{event_id}/replay"
+      body: "*"
+    };
+  }
 }
 
 message VirtualClock {
@@ -85,4 +125,110 @@ message ListBranchesRequest {
 message ListBranchesResponse {
   repeated Branch branches = 1;
   tranche.common.v1.PageResponse page = 2;
+}
+
+enum SimRunStatus {
+  SIM_RUN_STATUS_UNSPECIFIED = 0;
+  SIM_RUN_STATUS_PENDING = 1;
+  SIM_RUN_STATUS_RUNNING = 2;
+  SIM_RUN_STATUS_COMPLETED = 3;
+  SIM_RUN_STATUS_FAILED = 4;
+}
+
+enum OutboxStatus {
+  OUTBOX_STATUS_UNSPECIFIED = 0;
+  OUTBOX_STATUS_PENDING = 1;
+  OUTBOX_STATUS_PUBLISHED = 2;
+  OUTBOX_STATUS_FAILED = 3;
+}
+
+message SimRun {
+  string id = 1;
+  string name = 2;
+  int64 seed = 3;
+  string scenario = 4;
+  SimRunStatus status = 5;
+  google.protobuf.Timestamp clock_at = 6;
+  string invariant_report = 7;
+  google.protobuf.Timestamp started_at = 8;
+  google.protobuf.Timestamp finished_at = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message CreateSimRunRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string name = 2 [(google.api.field_behavior) = REQUIRED];
+  int64 seed = 3;
+  string scenario = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message CreateSimRunResponse {
+  SimRun sim_run = 1;
+}
+
+message StartSimRunRequest {
+  string sim_run_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.Timestamp clock_at = 3;
+}
+
+message StartSimRunResponse {
+  SimRun sim_run = 1;
+}
+
+message FinishSimRunRequest {
+  string sim_run_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  SimRunStatus status = 3 [(google.api.field_behavior) = REQUIRED];
+  string invariant_report = 4;
+  google.protobuf.Timestamp clock_at = 5;
+}
+
+message FinishSimRunResponse {
+  SimRun sim_run = 1;
+}
+
+message GetSimRunRequest {
+  string sim_run_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetSimRunResponse {
+  SimRun sim_run = 1;
+}
+
+message OutboxEvent {
+  int64 id = 1;
+  string event_id = 2;
+  string aggregate_type = 3;
+  string aggregate_id = 4;
+  string event_type = 5;
+  string dedupe_key = 6;
+  string payload = 7;
+  OutboxStatus status = 8;
+  int32 attempts = 9;
+  google.protobuf.Timestamp available_at = 10;
+  string claimed_by = 11;
+  google.protobuf.Timestamp claimed_until = 12;
+  google.protobuf.Timestamp last_attempt_at = 13;
+  google.protobuf.Timestamp published_at = 14;
+  string last_error = 15;
+  google.protobuf.Timestamp created_at = 16;
+}
+
+message GetOutboxEventRequest {
+  string event_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetOutboxEventResponse {
+  OutboxEvent event = 1;
+}
+
+message ReplayOutboxEventRequest {
+  string event_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ReplayOutboxEventResponse {
+  OutboxEvent event = 1;
 }

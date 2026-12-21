@@ -133,3 +133,83 @@ func (h *CollateralHandler) RecordDefaultAction(ctx context.Context, req *collat
 	}
 	return &collateralv1.RecordDefaultActionResponse{Action: toProtoCollateralAction(action)}, nil
 }
+
+func (h *CollateralHandler) CreateLien(ctx context.Context, req *collateralv1.CreateLienRequest) (*collateralv1.CreateLienResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	amount, _, _, err := requireMoney("amount", req.Amount)
+	if err != nil {
+		return nil, err
+	}
+	lien, err := collateral.CreateLien(ctx, tx, collateral.CreateLienInput{
+		IdempotencyKey: req.IdempotencyKey,
+		CollateralID:   req.CollateralId,
+		PoolID:         req.PoolId,
+		Priority:       req.Priority,
+		Amount:         amount,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &collateralv1.CreateLienResponse{Lien: toProtoLien(lien)}, nil
+}
+
+func (h *CollateralHandler) ListLiens(ctx context.Context, req *collateralv1.ListLiensRequest) (*collateralv1.ListLiensResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := collateral.ListLiens(ctx, tx, req.CollateralId)
+	if err != nil {
+		return nil, err
+	}
+	response := &collateralv1.ListLiensResponse{Liens: make([]*collateralv1.Lien, 0, len(items))}
+	for _, item := range items {
+		response.Liens = append(response.Liens, toProtoLien(item))
+	}
+	return response, nil
+}
+
+func (h *CollateralHandler) ReleaseLien(ctx context.Context, req *collateralv1.ReleaseLienRequest) (*collateralv1.ReleaseLienResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lien, err := collateral.ReleaseLien(ctx, tx, collateral.ReleaseLienInput{
+		IdempotencyKey: req.IdempotencyKey,
+		LienID:         req.LienId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &collateralv1.ReleaseLienResponse{Lien: toProtoLien(lien)}, nil
+}
+
+func (h *CollateralHandler) ReleaseCollateral(ctx context.Context, req *collateralv1.ReleaseCollateralRequest) (*collateralv1.ReleaseCollateralResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := collateral.ReleaseCollateral(ctx, tx, collateral.ReleaseCollateralInput{
+		IdempotencyKey: req.IdempotencyKey,
+		CollateralID:   req.CollateralId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &collateralv1.ReleaseCollateralResponse{Collateral: toProtoCollateral(item)}, nil
+}
+
+func (h *CollateralHandler) GetDefault(ctx context.Context, req *collateralv1.GetDefaultRequest) (*collateralv1.GetDefaultResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := collateral.GetDefault(ctx, tx, req.DefaultId)
+	if err != nil {
+		return nil, err
+	}
+	return &collateralv1.GetDefaultResponse{DefaultRecord: toProtoCollateralDefault(item)}, nil
+}
