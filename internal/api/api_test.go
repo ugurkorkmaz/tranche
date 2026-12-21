@@ -40,12 +40,18 @@ func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("TRANCHE_HTTP_ADDR", "")
 	t.Setenv("TRANCHE_REQUEST_TIMEOUT", "")
 	t.Setenv("TRANCHE_DEMO_MODE", "")
+	t.Setenv("TRANCHE_AUTH_MODE", "")
+	t.Setenv("TRANCHE_JWT_ISSUER", "")
+	t.Setenv("TRANCHE_JWT_AUDIENCE", "")
+	t.Setenv("TRANCHE_JWT_HMAC_SECRET", "")
+	t.Setenv("TRANCHE_JWT_PUBLIC_KEY_PEM", "")
 	cfg, err := api.ConfigFromEnv()
 	if err != nil {
 		t.Fatalf("config from env: %v", err)
 	}
 	if cfg.GRPCAddr != ":50051" || cfg.HTTPAddr != ":8080" ||
-		cfg.RequestTimeout != 15*time.Second || cfg.DemoMode {
+		cfg.RequestTimeout != 15*time.Second || cfg.DemoMode ||
+		cfg.AuthMode != api.AuthModeDisabled {
 		t.Errorf("default config = %+v", cfg)
 	}
 

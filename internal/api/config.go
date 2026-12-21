@@ -10,11 +10,16 @@ import (
 
 // Config controls the API server process.
 type Config struct {
-	DatabaseURL    string
-	GRPCAddr       string
-	HTTPAddr       string
-	RequestTimeout time.Duration
-	DemoMode       bool
+	DatabaseURL     string
+	GRPCAddr        string
+	HTTPAddr        string
+	RequestTimeout  time.Duration
+	DemoMode        bool
+	AuthMode        string
+	JWTIssuer       string
+	JWTAudience     string
+	JWTHMACSecret   string
+	JWTRSAPublicKey string
 }
 
 // ConfigFromEnv loads API configuration from environment variables.
@@ -41,6 +46,26 @@ func ConfigFromEnv() (Config, error) {
 			return Config{}, fmt.Errorf("api: invalid TRANCHE_DEMO_MODE %q", value)
 		}
 		cfg.DemoMode = demo
+	}
+	cfg.AuthMode = strings.ToLower(envOrDefault("TRANCHE_AUTH_MODE", AuthModeDisabled))
+	if cfg.AuthMode != AuthModeDisabled && cfg.AuthMode != AuthModeJWT {
+		return Config{}, fmt.Errorf("api: invalid TRANCHE_AUTH_MODE %q", cfg.AuthMode)
+	}
+	if cfg.AuthMode == AuthModeJWT {
+		cfg.JWTIssuer = strings.TrimSpace(os.Getenv("TRANCHE_JWT_ISSUER"))
+		cfg.JWTAudience = strings.TrimSpace(os.Getenv("TRANCHE_JWT_AUDIENCE"))
+		cfg.JWTHMACSecret = strings.TrimSpace(os.Getenv("TRANCHE_JWT_HMAC_SECRET"))
+		cfg.JWTRSAPublicKey = strings.ReplaceAll(
+			strings.TrimSpace(os.Getenv("TRANCHE_JWT_PUBLIC_KEY_PEM")), `\n`, "\n",
+		)
+		if cfg.JWTIssuer == "" || cfg.JWTAudience == "" {
+			return Config{}, fmt.Errorf("api: TRANCHE_JWT_ISSUER and TRANCHE_JWT_AUDIENCE are required for jwt auth")
+		}
+		if (cfg.JWTHMACSecret == "") == (cfg.JWTRSAPublicKey == "") {
+			return Config{}, fmt.Errorf(
+				"api: set exactly one of TRANCHE_JWT_HMAC_SECRET or TRANCHE_JWT_PUBLIC_KEY_PEM for jwt auth",
+			)
+		}
 	}
 	return cfg, nil
 }

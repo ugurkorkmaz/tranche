@@ -130,6 +130,12 @@ func classifyError(err error) mappedError {
 		return mappedError{codes.Canceled, "CANCELED", "request canceled", commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
 	case errors.Is(err, context.DeadlineExceeded):
 		return mappedError{codes.DeadlineExceeded, "DEADLINE_EXCEEDED", "request deadline exceeded", commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
+	case errors.Is(err, ErrUnauthenticated):
+		return mappedError{codes.Unauthenticated, "UNAUTHENTICATED", err.Error(), commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
+	case errors.Is(err, ErrDemoDisabled):
+		return mappedError{codes.PermissionDenied, "DEMO_MODE_DISABLED", "demo mode is disabled", commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
+	case errors.Is(err, ErrPermissionDenied):
+		return mappedError{codes.PermissionDenied, "PERMISSION_DENIED", err.Error(), commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
 	case errors.Is(err, ledger.ErrIdempotencyConflict):
 		return mappedError{
 			codes.AlreadyExists,
