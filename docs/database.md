@@ -58,6 +58,11 @@ Installment exits keep rows in `pool.exit_installments` whose amounts must sum t
 `settlement_amount`; lump-sum exits must not have installment rows. Deferred
 triggers check these rules at commit.
 
+`liquidity.bridge_tranches` enforces lifecycle field consistency: `AVAILABLE`
+has zero outstanding and no timestamps, `DRAWN` has full principal outstanding
+and `opened_at`, `PARTIALLY_REPAID` has a positive outstanding below principal,
+and `REPAID` has zero outstanding with `repaid_at` set.
+
 `policy.signing_keys` stores public keys only; private keys stay outside the
 database and repo. Key material is immutable, and a retired key cannot become
 active again. `policy.policy_snapshots` stores the canonical signed payload,
