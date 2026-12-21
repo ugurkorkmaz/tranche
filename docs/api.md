@@ -75,11 +75,11 @@ role checks for local development.
 
 ## Implemented services
 
-`LedgerService`, `PoolService`, `PolicyService`, and `RuntimeService` are
-registered on both gRPC and the Gateway. Gateway routes call the gRPC server
-through an in-process client connection, so auth, RBAC, demo gating,
-idempotency guard, transaction handling, and error mapping apply equally to
-gRPC and REST requests.
+All six proto services (`LedgerService`, `PoolService`, `LiquidityService`,
+`CollateralService`, `PolicyService`, `RuntimeService`) are registered on both
+gRPC and the Gateway. Gateway routes call the gRPC server through an in-process
+client connection, so auth, RBAC, demo gating, idempotency guard, transaction
+handling, and error mapping apply equally to gRPC and REST requests.
 
 - Ledger: post/replay/conflict transactions, get transaction, list accounts.
 - Pool: create/get pool, create/get quota, lottery draw, allocation plan
@@ -88,9 +88,15 @@ gRPC and REST requests.
 - Policy: signing keys (register/list), policies, versions, signed activation,
   and evaluation.
 - Runtime: virtual clock (read/advance), branches (create/list).
+- Liquidity: liquidity position, reserve configuration, bridge facilities,
+  tranche open/repay, and slip recording.
+- Collateral: collateral create/get, valuations, default opening, and audited
+  default actions.
 
-`LiquidityService` and `CollateralService` handlers are added in the next API
-slice, along with proto RPCs for commands that are still internal-only.
+Some internal commands are not yet exposed as proto RPCs (pool activate/close,
+quota state transitions, liquidity `ClosePeriod`, collateral release and lien
+management, runtime outbox/worker/sim-run controls). They are planned for a
+follow-up API expansion, alongside the Flutter client.
 
 ## Layout
 
