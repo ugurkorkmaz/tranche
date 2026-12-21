@@ -27,6 +27,8 @@ class _MemberViewState extends State<MemberView> {
   PoolInfo? _pool;
   List<ScheduleInfo> _schedules = const <ScheduleInfo>[];
   QuotaExitInfo? _exit;
+  int? _settlingInstallmentNo;
+  Object? _exitActionError;
 
   @override
   void initState() {
@@ -49,7 +51,10 @@ class _MemberViewState extends State<MemberView> {
     super.dispose();
   }
 
-  Future<void> _loadQuota([String? explicitId]) async {
+  Future<void> _loadQuota([
+    String? explicitId,
+    bool preserveExit = false,
+  ]) async {
     final quotaId = (explicitId ?? _quotaIdController.text).trim();
     _quotaIdController.text = quotaId;
     if (quotaId.isEmpty) {
@@ -67,7 +72,8 @@ class _MemberViewState extends State<MemberView> {
     setState(() {
       _loading = true;
       _error = null;
-      _exit = null;
+      _exitActionError = null;
+      if (!preserveExit) _exit = null;
     });
     try {
       final quota = await api.getQuota(quotaId);
@@ -101,7 +107,10 @@ class _MemberViewState extends State<MemberView> {
       builder: (context) => _EarlyExitDialog(api: api, quota: quota),
     );
     if (!mounted || result == null) return;
-    setState(() => _exit = result);
+    setState(() {
+      _exit = result;
+      _exitActionError = null;
+    });
   }
 
   Future<void> _recordPayment(ScheduleInfo schedule) async {
@@ -123,6 +132,43 @@ class _MemberViewState extends State<MemberView> {
     await _loadQuota(quota.id);
     if (!mounted) return;
     await widget.controller.refreshLists();
+  }
+
+  Future<void> _settleExitInstallment(ExitInstallmentInfo installment) async {
+    final exit = _exit;
+    final quota = _quota;
+    final api = widget.controller.api;
+    if (exit == null || api == null) return;
+    setState(() {
+      _settlingInstallmentNo = installment.installmentNo;
+      _exitActionError = null;
+    });
+    try {
+      final updated = await api.settleExitInstallment(
+        exitId: exit.id,
+        installmentNo: installment.installmentNo,
+      );
+      if (!mounted) return;
+      setState(() {
+        _exit = updated;
+        _settlingInstallmentNo = null;
+      });
+      showMessage(
+        context,
+        'Erken çıkış taksidi kaydedildi: ${formatMoney(installment.amount)}',
+      );
+      if (quota != null) {
+        await _loadQuota(quota.id, true);
+        if (!mounted) return;
+      }
+      await widget.controller.refreshLists();
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _settlingInstallmentNo = null;
+        _exitActionError = error;
+      });
+    }
   }
 
   @override
@@ -294,7 +340,16 @@ class _MemberViewState extends State<MemberView> {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                _ExitDetails(exit: exit),
+                _ExitDetails(
+                  exit: exit,
+                  controller: controller,
+                  onSettle: _settleExitInstallment,
+                  settlingNo: _settlingInstallmentNo,
+                ),
+                if (_exitActionError != null) ...<Widget>[
+                  const SizedBox(height: 12),
+                  ApiErrorPanel(error: _exitActionError!),
+                ],
                 const SizedBox(height: 14),
                 OutlinedButton.icon(
                   onPressed: () => setState(() => _exit = null),
@@ -494,12 +549,21 @@ class _ScheduleCard extends StatelessWidget {
 }
 
 class _ExitDetails extends StatelessWidget {
-  const _ExitDetails({required this.exit});
+  const _ExitDetails({
+    required this.exit,
+    required this.controller,
+    required this.onSettle,
+    required this.settlingNo,
+  });
 
   final QuotaExitInfo exit;
+  final AppController controller;
+  final ValueChanged<ExitInstallmentInfo> onSettle;
+  final int? settlingNo;
 
   @override
   Widget build(BuildContext context) {
+    final canSettle = controller.allows(Role.operator);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -547,30 +611,54 @@ class _ExitDetails extends StatelessWidget {
           const SizedBox(height: 12),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowHeight: 38,
-              dataRowMinHeight: 42,
-              dataRowMaxHeight: 48,
-              columnSpacing: 22,
-              columns: const <DataColumn>[
-                DataColumn(label: Text('No')),
-                DataColumn(label: Text('Tutar')),
-                DataColumn(label: Text('Vade')),
-                DataColumn(label: Text('Durum')),
-                DataColumn(label: Text('Ödeme zamanı')),
-              ],
-              rows: <DataRow>[
-                for (final item in exit.installments)
-                  DataRow(
-                    cells: <DataCell>[
-                      DataCell(Text('${item.installmentNo}')),
-                      DataCell(Text(formatMoney(item.amount))),
-                      DataCell(Text(formatDateOnly(item.dueOn))),
-                      DataCell(StatusChip(label: item.status)),
-                      DataCell(Text(formatTimestamp(item.paidAt))),
-                    ],
-                  ),
-              ],
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: canSettle ? 700 : 520),
+              child: DataTable(
+                headingRowHeight: 38,
+                dataRowMinHeight: 42,
+                dataRowMaxHeight: 48,
+                columnSpacing: 22,
+                columns: <DataColumn>[
+                  const DataColumn(label: Text('No')),
+                  const DataColumn(label: Text('Tutar')),
+                  const DataColumn(label: Text('Vade')),
+                  const DataColumn(label: Text('Durum')),
+                  const DataColumn(label: Text('Ödeme zamanı')),
+                  if (canSettle) const DataColumn(label: Text('İşlem')),
+                ],
+                rows: <DataRow>[
+                  for (final item in exit.installments)
+                    DataRow(
+                      cells: <DataCell>[
+                        DataCell(Text('${item.installmentNo}')),
+                        DataCell(Text(formatMoney(item.amount))),
+                        DataCell(Text(formatDateOnly(item.dueOn))),
+                        DataCell(StatusChip(label: item.status)),
+                        DataCell(Text(formatTimestamp(item.paidAt))),
+                        if (canSettle)
+                          DataCell(
+                            item.status == 'INSTALLMENT_STATUS_PLANNED' ||
+                                    item.status == 'INSTALLMENT_STATUS_DUE' ||
+                                    item.status == 'PLANNED' ||
+                                    item.status == 'DUE'
+                                ? TextButton.icon(
+                                    onPressed: settlingNo == null
+                                        ? () => onSettle(item)
+                                        : null,
+                                    icon: settlingNo == item.installmentNo
+                                        ? const InlineSpinner(size: 14)
+                                        : const Icon(
+                                            Icons.payments_outlined,
+                                            size: 16,
+                                          ),
+                                    label: const Text('Taksiti öde'),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
         ] else ...<Widget>[

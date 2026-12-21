@@ -334,6 +334,19 @@ class ApiClient {
     return QuotaRevisionResult.fromJson(json);
   }
 
+  Future<QuotaExitInfo> settleExitInstallment({
+    required String exitId,
+    required int installmentNo,
+  }) async {
+    final json = await _post(
+      '/v1/exits/${Uri.encodeComponent(exitId)}/installments/$installmentNo/settle',
+      <String, dynamic>{
+        'idempotency_key': idempotencyKey('settle-exit-installment'),
+      },
+    );
+    return QuotaExitInfo.fromJson(mapFrom(json['exit']));
+  }
+
   Future<QuotaTransferResult> transferQuota({
     required String quotaId,
     required String toParticipantId,

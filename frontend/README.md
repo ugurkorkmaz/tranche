@@ -121,9 +121,11 @@ cards at the top of the page link directly to the relevant operator tabs.
   request an early exit from real paid-in principal. Operators see a
   **Tahsilat kaydet** action on every `PLANNED` or `DUE` installment that
   records the payment with an optional reference, updates the schedule and
-  paid amount, and posts the ledger transaction. Exit forms show Turkish
-  reason labels with the raw `reason_code`, `policy_version`, and full API
-  error details.
+  paid amount, and posts the ledger transaction. For installment-based exit
+  plans, operators can settle each `PLANNED`/`DUE` exit installment with
+  **Taksiti öde**; the plan and quota state refresh from the API response. Exit
+  forms show Turkish reason labels with the raw `reason_code`,
+  `policy_version`, and full API error details.
 - **Operatör (Operator)**
   - **Havuzlar & Katılımcılar**: create, activate, and close pools; select
     live pools and quotas from dropdowns (advanced UUID lookup stays
@@ -187,8 +189,6 @@ make web-check
 
 ## Known gaps
 
-- Settling individual installments of an installment-based early-exit plan is
-  available through the API but has no web action yet.
 - Cursor pagination is not in the public list APIs yet, so list selectors show
   every matching record returned by the server.
 - No token persistence, refresh flow, or login screen yet.

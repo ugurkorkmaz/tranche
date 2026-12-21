@@ -81,6 +81,7 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
   final schedulesByQuota = <String, List<Map<String, dynamic>>>{};
   final collaterals = <Map<String, dynamic>>[];
   final defaults = <Map<String, dynamic>>[];
+  final exits = <String, Map<String, dynamic>>{};
   List<Map<String, dynamic>> schedulesFor(String quotaId) {
     return schedulesByQuota.putIfAbsent(quotaId, () {
       final quota = quotas[quotaId];
@@ -225,26 +226,82 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
         if (exitMatch != null && request.method == 'POST') {
           final quotaId = exitMatch.group(1)!;
           final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final exitId = 'exit-$quotaId';
+          final maxMonths = (body['max_months'] as int?) ?? 0;
+          final installments = <Map<String, dynamic>>[];
+          if (body['settlement_mode'] == 'SETTLEMENT_MODE_INSTALLMENTS' &&
+              maxMonths > 0) {
+            final settlement = mapMoney(body['settlement_amount']);
+            final total = int.tryParse('${settlement['amount']}') ?? 0;
+            final base = total ~/ maxMonths;
+            final remainder = total % maxMonths;
+            for (var no = 1; no <= maxMonths; no++) {
+              final amount = base + (no == maxMonths ? remainder : 0);
+              installments.add(<String, dynamic>{
+                'id': 'exit-installment-$quotaId-$no',
+                'exit_id': exitId,
+                'installment_no': no,
+                'amount': moneyJson('TRY', '$amount'),
+                'due_on': '2030-03-01',
+                'status': 'INSTALLMENT_STATUS_PLANNED',
+              });
+            }
+          }
+          final exitRecord = <String, dynamic>{
+            'id': exitId,
+            'quota_id': quotaId,
+            'settlement_mode': body['settlement_mode'],
+            'installment_trigger':
+                body['installment_trigger'] ??
+                'INSTALLMENT_TRIGGER_UNSPECIFIED',
+            'max_months': maxMonths,
+            'principal_base': body['principal_base'],
+            'withheld_amount': body['withheld_amount'],
+            'settlement_amount': body['settlement_amount'],
+            'paid_amount': moneyJson('TRY', '0'),
+            'state': 'EXIT_STATE_REQUESTED',
+            'policy_version': body['policy_version'],
+            'reason_code': 'REASON_CODE_EARLY_EXIT',
+            'installments': installments,
+            'created_at': '2030-02-06T09:30:00Z',
+          };
+          exits[exitId] = exitRecord;
           return jsonResponse(<String, dynamic>{
-            'exit': <String, dynamic>{
-              'id': 'exit-$quotaId',
-              'quota_id': quotaId,
-              'settlement_mode': body['settlement_mode'],
-              'installment_trigger':
-                  body['installment_trigger'] ??
-                  'INSTALLMENT_TRIGGER_UNSPECIFIED',
-              'max_months': body['max_months'] ?? 0,
-              'principal_base': body['principal_base'],
-              'withheld_amount': body['withheld_amount'],
-              'settlement_amount': body['settlement_amount'],
-              'paid_amount': moneyJson('TRY', '0'),
-              'state': 'EXIT_STATE_REQUESTED',
-              'policy_version': body['policy_version'],
-              'reason_code': 'REASON_CODE_EARLY_EXIT',
-              'installments': <Map<String, dynamic>>[],
-              'created_at': '2030-02-06T09:30:00Z',
-            },
+            'exit': exitRecord,
           }, status: 201);
+        }
+        final settleMatch = RegExp(
+          r'^/v1/exits/([^/]+)/installments/(\d+)/settle$',
+        ).firstMatch(path);
+        if (settleMatch != null && request.method == 'POST') {
+          final exitId = settleMatch.group(1)!;
+          final installmentNo = int.parse(settleMatch.group(2)!);
+          final exitRecord = exits[exitId]!;
+          final installments = exitRecord['installments'] as List<dynamic>;
+          var paidTotal = 0;
+          var allPaid = true;
+          for (final raw in installments) {
+            final item = raw as Map<String, dynamic>;
+            if (item['installment_no'] == installmentNo) {
+              item['status'] = 'INSTALLMENT_STATUS_PAID';
+              item['paid_at'] = '2030-03-05T09:30:00Z';
+            }
+            if (item['status'] == 'INSTALLMENT_STATUS_PAID') {
+              final amount = mapMoney(item['amount']);
+              paidTotal += int.tryParse('${amount['amount']}') ?? 0;
+            } else {
+              allPaid = false;
+            }
+          }
+          exitRecord['paid_amount'] = moneyJson('TRY', '$paidTotal');
+          if (allPaid) {
+            exitRecord['state'] = 'EXIT_STATE_SETTLED';
+            final quotaId = exitRecord['quota_id'] as String;
+            final quota = Map<String, dynamic>.from(quotas[quotaId]!);
+            quota['state'] = 'QUOTA_STATE_EARLY_EXIT_SETTLED';
+            quotas[quotaId] = quota;
+          }
+          return jsonResponse(<String, dynamic>{'exit': exitRecord});
         }
         if (path.startsWith('/v1/quotas/') && path.endsWith('/schedules')) {
           final quotaId = path.split('/')[3];
@@ -635,6 +692,22 @@ void main() {
       );
       expect(find.text('Erken çıkış planı'), findsOneWidget);
       expect(find.text('Talep edildi'), findsWidgets);
+      expect(find.text('Taksiti öde'), findsOneWidget);
+      await tester.ensureVisible(find.text('Taksiti öde'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Taksiti öde'));
+      await tester.pumpAndSettle();
+      expect(
+        capturedPosts.any(
+          (entry) =>
+              entry['path'] ==
+              '/v1/exits/exit-quota-K-101/installments/1/settle',
+        ),
+        isTrue,
+      );
+      expect(find.text('Taksiti öde'), findsNothing);
+      expect(find.text('Kapandı'), findsWidgets);
+      expect(find.text('Erken çıkışla kapandı'), findsWidgets);
     },
   );
 }
