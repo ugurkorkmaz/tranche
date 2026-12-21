@@ -54,6 +54,10 @@ Map<String, dynamic> moneyJson(String currency, String amount) {
   return <String, dynamic>{'currency': currency, 'amount': amount, 'scale': 2};
 }
 
+Map<String, dynamic> mapMoney(Object? value) {
+  return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+}
+
 Map<String, dynamic> poolJson(String status) {
   return <String, dynamic>{
     'id': 'pool-1',
@@ -67,15 +71,47 @@ Map<String, dynamic> poolJson(String status) {
   };
 }
 
-ApiClientFactory demoApiFactory() {
+ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
   final quotas = <String, Map<String, dynamic>>{};
   final quotaOrder = <String>[];
+  final pools = <String, Map<String, dynamic>>{};
+  final poolOrder = <String>[];
+  final allocations = <Map<String, dynamic>>[];
+  final facilities = <Map<String, dynamic>>[];
+  final schedulesByQuota = <String, List<Map<String, dynamic>>>{};
+  final collaterals = <Map<String, dynamic>>[];
+  final defaults = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> schedulesFor(String quotaId) {
+    return schedulesByQuota.putIfAbsent(quotaId, () {
+      final quota = quotas[quotaId];
+      final count = quota?['installment_count'] as int? ?? 12;
+      return <Map<String, dynamic>>[
+        for (var period = 1; period <= count; period++)
+          <String, dynamic>{
+            'id': 'schedule-$quotaId-$period',
+            'quota_id': quotaId,
+            'period_no': period,
+            'due_on': '2030-${period.toString().padLeft(2, '0')}-28',
+            'amount':
+                quota?['installment_amount'] ?? moneyJson('TRY', '100000'),
+            'status': 'PLANNED',
+          },
+      ];
+    });
+  }
+
   return (baseUrl, token) {
     return ApiClient(
       baseUrl: baseUrl,
       token: token,
       httpClient: MockClient((request) async {
         final path = request.url.path;
+        if (request.method == 'POST' && capturedPosts != null) {
+          capturedPosts.add(<String, dynamic>{
+            'path': path,
+            'body': jsonDecode(request.body) as Map<String, dynamic>,
+          });
+        }
         if (path == '/v1/client-config') {
           return jsonResponse(<String, dynamic>{
             'api_version': 'v1',
@@ -83,19 +119,34 @@ ApiClientFactory demoApiFactory() {
             'demo_mode': false,
           });
         }
-        if (path == '/v1/pools' && request.method == 'POST') {
+        if (path == '/v1/pools' && request.method == 'GET') {
           return jsonResponse(<String, dynamic>{
-            'pool': poolJson('POOL_STATUS_DRAFT'),
-          }, status: 201);
+            'pools': <Map<String, dynamic>>[
+              for (final id in poolOrder.reversed) pools[id]!,
+            ],
+          });
+        }
+        if (path == '/v1/pools' && request.method == 'POST') {
+          final pool = poolJson('POOL_STATUS_DRAFT');
+          pools['pool-1'] = pool;
+          poolOrder.add('pool-1');
+          return jsonResponse(<String, dynamic>{'pool': pool}, status: 201);
         }
         if (path == '/v1/pools/pool-1/activate') {
-          return jsonResponse(<String, dynamic>{
-            'pool': poolJson('POOL_STATUS_ACTIVE'),
-          });
+          final pool = poolJson('POOL_STATUS_ACTIVE');
+          pools['pool-1'] = pool;
+          return jsonResponse(<String, dynamic>{'pool': pool});
         }
         if (path == '/v1/pools/pool-1' && request.method == 'GET') {
           return jsonResponse(<String, dynamic>{
-            'pool': poolJson('POOL_STATUS_ACTIVE'),
+            'pool': pools['pool-1'] ?? poolJson('POOL_STATUS_ACTIVE'),
+          });
+        }
+        if (path == '/v1/quotas' && request.method == 'GET') {
+          return jsonResponse(<String, dynamic>{
+            'quotas': <Map<String, dynamic>>[
+              for (final id in quotaOrder.reversed) quotas[id]!,
+            ],
           });
         }
         if (path == '/v1/pools/pool-1/quotas' && request.method == 'POST') {
@@ -128,18 +179,77 @@ ApiClientFactory demoApiFactory() {
           quotas[id] = quota;
           return jsonResponse(<String, dynamic>{'quota': quota});
         }
-        if (path.startsWith('/v1/quotas/') && path.endsWith('/schedules')) {
+        final paymentMatch = RegExp(r'^/v1/quotas/([^/]+)/payments$')
+            .firstMatch(path);
+        if (paymentMatch != null && request.method == 'POST') {
+          final quotaId = paymentMatch.group(1)!;
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final periodNo = body['period_no'] as int;
+          final schedules = schedulesFor(quotaId);
+          final schedule = schedules.firstWhere(
+            (item) => item['period_no'] == periodNo,
+          );
+          schedule['status'] = 'PAID';
+          schedule['paid_at'] = '2030-02-05T09:30:00Z';
+          final quota = Map<String, dynamic>.from(quotas[quotaId]!);
+          final paidBefore =
+              int.tryParse((mapMoney(quota['paid_amount'])['amount']) ?? '0') ??
+              0;
+          final amount = mapMoney(schedule['amount']);
+          final amountMinor = int.tryParse(amount['amount'] ?? '0') ?? 0;
+          quota['paid_amount'] = moneyJson(
+            'TRY',
+            '${paidBefore + amountMinor}',
+          );
+          quotas[quotaId] = quota;
           return jsonResponse(<String, dynamic>{
-            'schedules': <Map<String, dynamic>>[
-              <String, dynamic>{
-                'id': 'schedule-1',
-                'quota_id': 'quota-K-101',
-                'period_no': 1,
-                'due_on': '2030-01-31',
-                'amount': moneyJson('TRY', '100000'),
-                'status': 'PLANNED',
-              },
-            ],
+            'payment': <String, dynamic>{
+              'id': 'payment-$quotaId-$periodNo',
+              'quota_id': quotaId,
+              'schedule_id': schedule['id'],
+              'period_no': periodNo,
+              'amount': schedule['amount'],
+              'paid_at': schedule['paid_at'],
+              'policy_version':
+                  body['policy_version'] ?? quota['policy_version'],
+              'reason_code': 'REASON_CODE_QUOTA_PAYMENT',
+              'reference': body['reference'] ?? '',
+              'ledger_transaction_id': 'ledger-tx-$quotaId-$periodNo',
+            },
+            'quota': quota,
+            'schedule': schedule,
+          });
+        }
+        final exitMatch = RegExp(r'^/v1/quotas/([^/]+)/exits$')
+            .firstMatch(path);
+        if (exitMatch != null && request.method == 'POST') {
+          final quotaId = exitMatch.group(1)!;
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return jsonResponse(<String, dynamic>{
+            'exit': <String, dynamic>{
+              'id': 'exit-$quotaId',
+              'quota_id': quotaId,
+              'settlement_mode': body['settlement_mode'],
+              'installment_trigger':
+                  body['installment_trigger'] ??
+                  'INSTALLMENT_TRIGGER_UNSPECIFIED',
+              'max_months': body['max_months'] ?? 0,
+              'principal_base': body['principal_base'],
+              'withheld_amount': body['withheld_amount'],
+              'settlement_amount': body['settlement_amount'],
+              'paid_amount': moneyJson('TRY', '0'),
+              'state': 'EXIT_STATE_REQUESTED',
+              'policy_version': body['policy_version'],
+              'reason_code': 'REASON_CODE_EARLY_EXIT',
+              'installments': <Map<String, dynamic>>[],
+              'created_at': '2030-02-06T09:30:00Z',
+            },
+          }, status: 201);
+        }
+        if (path.startsWith('/v1/quotas/') && path.endsWith('/schedules')) {
+          final quotaId = path.split('/')[3];
+          return jsonResponse(<String, dynamic>{
+            'schedules': schedulesFor(quotaId),
           });
         }
         final quotaMatch = RegExp(r'^/v1/quotas/([^/]+)$').firstMatch(path);
@@ -187,34 +297,50 @@ ApiClientFactory demoApiFactory() {
             },
           });
         }
-        if (path == '/v1/bridge-facilities') {
+        if (path == '/v1/bridge-facilities' && request.method == 'GET') {
+          return jsonResponse(<String, dynamic>{'facilities': facilities});
+        }
+        if (path == '/v1/bridge-facilities' && request.method == 'POST') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final facility = <String, dynamic>{
+            'id': 'facility-${facilities.length + 1}',
+            'code': body['code'],
+            'provider_name': body['provider_name'],
+            'cap_amount': body['cap_amount'],
+            'fee_bps': body['fee_bps'],
+            'status': 'BRIDGE_FACILITY_STATUS_ACTIVE',
+            'policy_version': 'v1',
+          };
+          facilities.add(facility);
           return jsonResponse(<String, dynamic>{
-            'facility': <String, dynamic>{
-              'id': 'facility-1',
-              'code': body['code'],
-              'provider_name': body['provider_name'],
-              'cap_amount': body['cap_amount'],
-              'fee_bps': body['fee_bps'],
-              'status': 'BRIDGE_FACILITY_STATUS_ACTIVE',
-              'policy_version': 'v1',
-            },
+            'facility': facility,
           }, status: 201);
         }
-        if (path == '/v1/allocations') {
+        if (path == '/v1/allocations' && request.method == 'GET') {
+          return jsonResponse(<String, dynamic>{'allocations': allocations});
+        }
+        if (path == '/v1/allocations' && request.method == 'POST') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           final plan = body['plan'] as Map<String, dynamic>;
+          final allocation = <String, dynamic>{
+            'id': 'alloc-${allocations.length + 1}',
+            'quota_id': plan['quota_id'],
+            'pool_id': 'pool-1',
+            'plan': plan,
+            'state': 'ALLOCATION_STATE_DRAFT',
+            'reason_code': plan['reason_code'],
+            'draw_entry_id': body['draw_entry_id'] ?? '',
+          };
+          allocations.add(allocation);
           return jsonResponse(<String, dynamic>{
-            'allocation': <String, dynamic>{
-              'id': 'alloc-1',
-              'quota_id': plan['quota_id'],
-              'pool_id': 'pool-1',
-              'plan': plan,
-              'state': 'ALLOCATION_STATE_DRAFT',
-              'reason_code': plan['reason_code'],
-              'draw_entry_id': body['draw_entry_id'],
-            },
+            'allocation': allocation,
           }, status: 201);
+        }
+        if (path == '/v1/collaterals' && request.method == 'GET') {
+          return jsonResponse(<String, dynamic>{'collaterals': collaterals});
+        }
+        if (path == '/v1/defaults' && request.method == 'GET') {
+          return jsonResponse(<String, dynamic>{'defaults': defaults});
         }
         if (path == '/v1/pools/pool-1/period-closes') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -426,6 +552,11 @@ void main() {
 
       expect(find.textContaining('Demo hazır'), findsOneWidget);
       expect(find.text('Teslimat nasıl finanse edildi?'), findsOneWidget);
+      expect(find.text('Kayıtlı çalışma alanı'), findsOneWidget);
+      expect(find.text('Havuz: 1'), findsOneWidget);
+      expect(find.text('Kota: 4'), findsOneWidget);
+      expect(find.text('Teslimat planı: 1'), findsOneWidget);
+      expect(find.text('Teslimat planları (1)'), findsOneWidget);
       expect(find.text('Koruma raporu'), findsOneWidget);
       expect(find.textContaining('Dengede'), findsWidgets);
       expect(find.text('12.000,00 TRY'), findsWidgets);
@@ -438,6 +569,72 @@ void main() {
       expect(find.text('Katılımcı görünümü'), findsOneWidget);
       expect(find.textContaining('Ayşe Yılmaz'), findsWidgets);
       expect(find.text('Taksit planı ve ödemeler'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'Operator records a payment and requests early exit in Member view',
+    (tester) async {
+      final capturedPosts = <Map<String, dynamic>>[];
+      final controller = AppController(
+        initialBaseUrl: 'http://localhost:8080',
+        clientFactory: demoApiFactory(capturedPosts: capturedPosts),
+      );
+      await controller.connect(previewRole: Role.operator);
+      await controller.createDemoWorkspace();
+      await tester.pumpWidget(TrancheApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Kotayı aç').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kotayı aç').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Katılımcı görünümü'), findsOneWidget);
+      expect(find.text('Tahsilat kaydet'), findsWidgets);
+
+      await tester.ensureVisible(find.text('Tahsilat kaydet').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tahsilat kaydet').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tahsilat kaydet · K-101'), findsOneWidget);
+      final referenceField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText ==
+                'Banka makbuz / referans (isteğe bağlı)',
+      );
+      await tester.enterText(referenceField, 'BANK-TEST-1');
+      await tester.tap(find.text('Tahsilatı kaydet'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Tahsilat kaydedildi'), findsOneWidget);
+      final paymentPosts = capturedPosts
+          .where((entry) => entry['path'] == '/v1/quotas/quota-K-101/payments')
+          .toList();
+      expect(paymentPosts, hasLength(1));
+      expect(
+        (paymentPosts.single['body'] as Map<String, dynamic>)['reference'],
+        'BANK-TEST-1',
+      );
+      expect(
+        (paymentPosts.single['body'] as Map<String, dynamic>)['period_no'],
+        1,
+      );
+
+      await tester.ensureVisible(find.text('Erken çıkış talebi oluştur'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Erken çıkış talebi oluştur'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Erken çıkış talebi · K-101'), findsOneWidget);
+      await tester.tap(find.text('Talebi gönder'));
+      await tester.pumpAndSettle();
+      expect(
+        capturedPosts.any(
+          (entry) => entry['path'] == '/v1/quotas/quota-K-101/exits',
+        ),
+        isTrue,
+      );
+      expect(find.text('Erken çıkış planı'), findsOneWidget);
+      expect(find.text('Talep edildi'), findsWidgets);
     },
   );
 }

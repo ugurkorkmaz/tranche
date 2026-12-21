@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api_client.dart';
 import '../../core/api_exception.dart';
 import '../../core/formatting.dart';
 import '../../core/models.dart';
@@ -23,6 +24,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
   bool _positionBusy = false;
   Object? _positionError;
   LiquidityPosition? _position;
+  String? _drawingTrancheId;
+  Object? _trancheActionError;
 
   final _reserveTarget = TextEditingController(text: '50000.00');
   final _reserveCurrency = TextEditingController(text: 'TRY');
@@ -48,12 +51,38 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
   Object? _closeError;
   ClosePeriodResult? _closeResult;
 
+  final _facCode = TextEditingController();
+  final _facProvider = TextEditingController(text: 'Demo Köprü Bankası');
+  final _facCap = TextEditingController(text: '50000.00');
+  final _facCurrency = TextEditingController(text: 'TRY');
+  final _facScale = TextEditingController(text: '2');
+  final _facFeeBps = TextEditingController(text: '150');
+  final _facPolicy = TextEditingController(text: 'v1');
+  bool _facBusy = false;
+  Object? _facError;
+  BridgeFacilityInfo? _createdFacility;
+
+  String? _trancheFacilityId;
+  late final TextEditingController _tranchePoolId;
+  final _tranchePrincipal = TextEditingController(text: '10000.00');
+  final _trancheDueOn = TextEditingController();
+  final _tranchePolicy = TextEditingController(text: 'v1');
+  bool _trancheBusy = false;
+  Object? _trancheError;
+  BridgeTrancheInfo? _openedTranche;
+
   @override
   void initState() {
     super.initState();
     _poolId = TextEditingController(
       text: widget.controller.selectedPoolId ?? '',
     );
+    _tranchePoolId = TextEditingController(
+      text: widget.controller.selectedPoolId ?? '',
+    );
+    if (widget.controller.bridgeFacilities.isNotEmpty) {
+      _trancheFacilityId = widget.controller.bridgeFacilities.first.id;
+    }
     if (_poolId.text.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadPosition();
@@ -81,6 +110,17 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
       _maxBridgeFeeBps,
       _facilityId,
       _bridgeDueOn,
+      _facCode,
+      _facProvider,
+      _facCap,
+      _facCurrency,
+      _facScale,
+      _facFeeBps,
+      _facPolicy,
+      _tranchePoolId,
+      _tranchePrincipal,
+      _trancheDueOn,
+      _tranchePolicy,
     ]) {
       controller.dispose();
     }
@@ -91,15 +131,46 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     return ApiException(statusCode: null, code: code, message: message);
   }
 
-  Future<void> _loadPosition() async {
+  PoolInfo? _findPool(String id) {
+    for (final pool in widget.controller.pools) {
+      if (pool.id == id) return pool;
+    }
+    return null;
+  }
+
+  void _applyPoolDefaults(PoolInfo pool) {
+    _reserveCurrency.text = pool.currency;
+    _reserveScale.text = '${pool.scale}';
+    _reservePolicy.text = pool.policyVersion;
+    _closeCurrency.text = pool.currency;
+    _closeScale.text = '${pool.scale}';
+    _closePolicy.text = pool.policyVersion;
+    _tranchePrincipal.text = majorInputFromMoney(
+      Money(currency: pool.currency, amount: 1000000, scale: pool.scale),
+    );
+    _tranchePolicy.text = pool.policyVersion;
+    _facCurrency.text = pool.currency;
+    _facScale.text = '${pool.scale}';
+    _facPolicy.text = pool.policyVersion;
+  }
+
+  void _selectPoolId(String poolId) {
+    _poolId.text = poolId;
+    widget.controller.selectPool(poolId);
+    final pool = _findPool(poolId);
+    if (pool != null) _applyPoolDefaults(pool);
+  }
+
+  Future<void> _loadPosition([String? explicitId]) async {
     final api = widget.controller.api;
     if (api == null) return;
-    final poolId = _poolId.text.trim();
+    final poolId = (explicitId ?? _poolId.text).trim();
+    _poolId.text = poolId;
     if (poolId.isEmpty) {
       setState(
         () => _positionError = _localError(
           'REQUEST_VALIDATION_FAILED',
-          'Bir havuz kimliği girin.',
+          'Bir havuz seçin veya havuz kimliği girin.',
         ),
       );
       return;
@@ -107,6 +178,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     setState(() {
       _positionBusy = true;
       _positionError = null;
+      _trancheActionError = null;
     });
     try {
       final position = await api.getLiquidityPosition(poolId);
@@ -114,8 +186,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
       setState(() {
         _positionBusy = false;
         _position = position;
+        _selectPoolId(poolId);
       });
-      widget.controller.selectPool(poolId);
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -128,6 +200,15 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
   Future<void> _configureReserve() async {
     final api = widget.controller.api;
     if (api == null) return;
+    if (_poolId.text.trim().isEmpty) {
+      setState(
+        () => _reserveError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Önce bir havuz seçin.',
+        ),
+      );
+      return;
+    }
     final scale = int.tryParse(_reserveScale.text.trim());
     if (scale == null || scale < 0 || scale > 9) {
       setState(
@@ -169,6 +250,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
         _reserveBusy = false;
         _reserve = reserve;
       });
+      await _loadPosition(_poolId.text.trim());
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -178,9 +260,210 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     }
   }
 
+  Future<void> _createFacility() async {
+    final api = widget.controller.api;
+    if (api == null) return;
+    final scale = int.tryParse(_facScale.text.trim());
+    if (scale == null || scale < 0 || scale > 9) {
+      setState(
+        () => _facError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Basamak 0 ile 9 arasında bir tam sayı olmalıdır.',
+        ),
+      );
+      return;
+    }
+    final feeBps = int.tryParse(_facFeeBps.text.trim());
+    if (feeBps == null || feeBps < 0 || feeBps > 100000) {
+      setState(
+        () => _facError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Köprü ücreti 0 ile 100000 baz puan arasında olmalıdır.',
+        ),
+      );
+      return;
+    }
+    int cap;
+    try {
+      cap = parseMajorToMinor(_facCap.text, scale);
+    } on FormatException catch (error) {
+      setState(
+        () =>
+            _facError = _localError('REQUEST_VALIDATION_FAILED', error.message),
+      );
+      return;
+    }
+    setState(() {
+      _facBusy = true;
+      _facError = null;
+    });
+    try {
+      final facility = await api.createBridgeFacility(
+        code: _facCode.text.trim(),
+        providerName: _facProvider.text.trim(),
+        capAmount: Money(
+          currency: _facCurrency.text.trim().toUpperCase(),
+          amount: cap,
+          scale: scale,
+        ),
+        feeBps: feeBps,
+        policyVersion: _facPolicy.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _facBusy = false;
+        _createdFacility = facility;
+        _trancheFacilityId = facility.id;
+        _facCode.clear();
+      });
+      await widget.controller.refreshLists();
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _facBusy = false;
+        _facError = error;
+      });
+    }
+  }
+
+  Future<void> _openTranche() async {
+    final api = widget.controller.api;
+    if (api == null) return;
+    final facilityId = _trancheFacilityId;
+    if (facilityId == null || facilityId.trim().isEmpty) {
+      setState(
+        () => _trancheError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Bir köprü tesisi seçin veya önce tesis oluşturun.',
+        ),
+      );
+      return;
+    }
+    final poolId = _tranchePoolId.text.trim();
+    if (poolId.isEmpty) {
+      setState(
+        () => _trancheError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Bir havuz seçin.',
+        ),
+      );
+      return;
+    }
+    final pool = _findPool(poolId);
+    final scale = pool?.scale ?? int.tryParse(_facScale.text.trim()) ?? 2;
+    final currency = pool?.currency ?? _facCurrency.text.trim().toUpperCase();
+    int principal;
+    try {
+      principal = parseMajorToMinor(_tranchePrincipal.text, scale);
+    } on FormatException catch (error) {
+      setState(
+        () => _trancheError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          error.message,
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _trancheBusy = true;
+      _trancheError = null;
+    });
+    try {
+      final tranche = await api.openBridgeTranche(
+        facilityId: facilityId,
+        poolId: poolId,
+        principalAmount: Money(
+          currency: currency,
+          amount: principal,
+          scale: scale,
+        ),
+        policyVersion: _tranchePolicy.text.trim(),
+        dueOn: _trancheDueOn.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _trancheBusy = false;
+        _openedTranche = tranche;
+        _poolId.text = poolId;
+        _tranchePoolId.text = poolId;
+      });
+      widget.controller.selectPool(poolId);
+      await widget.controller.refreshLists();
+      if (!mounted) return;
+      await _loadPosition(poolId);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _trancheBusy = false;
+        _trancheError = error;
+      });
+    }
+  }
+
+  Future<void> _drawTranche(BridgeTrancheInfo tranche) async {
+    final api = widget.controller.api;
+    if (api == null) return;
+    setState(() {
+      _drawingTrancheId = tranche.id;
+      _trancheActionError = null;
+    });
+    try {
+      final updated = await api.drawBridgeTranche(tranche.id);
+      if (!mounted) return;
+      setState(() {
+        _drawingTrancheId = null;
+        _openedTranche = updated;
+      });
+      showMessage(
+        context,
+        'Köprü kullanımı çekildi: ${formatMoney(updated.outstandingAmount)}',
+      );
+      await widget.controller.refreshLists();
+      if (!mounted) return;
+      await _loadPosition(_poolId.text.trim());
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _drawingTrancheId = null;
+        _trancheActionError = error;
+      });
+    }
+  }
+
+  Future<void> _repayTranche(BridgeTrancheInfo tranche) async {
+    final api = widget.controller.api;
+    if (api == null) return;
+    final updated = await showDialog<BridgeTrancheInfo>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _RepayTrancheDialog(api: api, tranche: tranche),
+    );
+    if (!mounted || updated == null) return;
+    setState(() {
+      _openedTranche = updated;
+      _trancheActionError = null;
+    });
+    showMessage(
+      context,
+      'Köprü geri ödemesi kaydedildi: kalan ${formatMoney(updated.outstandingAmount)}',
+    );
+    await widget.controller.refreshLists();
+    if (!mounted) return;
+    await _loadPosition(_poolId.text.trim());
+  }
+
   Future<void> _closePeriodNow() async {
     final api = widget.controller.api;
     if (api == null) return;
+    if (_poolId.text.trim().isEmpty) {
+      setState(
+        () => _closeError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Önce bir havuz seçin.',
+        ),
+      );
+      return;
+    }
     final period = int.tryParse(_closePeriod.text.trim());
     final scale = int.tryParse(_closeScale.text.trim());
     final slipDelta = int.tryParse(_slipDelta.text.trim());
@@ -273,6 +556,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
         _closeResult = result;
       });
       widget.controller.selectPool(_poolId.text.trim());
+      await _loadPosition(_poolId.text.trim());
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -284,6 +568,10 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    if (_trancheFacilityId == null && controller.bridgeFacilities.isNotEmpty) {
+      _trancheFacilityId = controller.bridgeFacilities.first.id;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -291,62 +579,110 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
         const SizedBox(height: 16),
         _buildReserveCard(),
         const SizedBox(height: 16),
+        _buildFacilitiesCard(),
+        const SizedBox(height: 16),
+        _buildOpenTrancheCard(),
+        const SizedBox(height: 16),
         _buildClosePeriodCard(),
       ],
     );
   }
 
+  Widget _refreshButton() {
+    final controller = widget.controller;
+    return OutlinedButton.icon(
+      onPressed: controller.listsBusy ? null : controller.refreshLists,
+      icon: controller.listsBusy
+          ? const InlineSpinner(size: 14)
+          : const Icon(Icons.refresh_rounded, size: 16),
+      label: const Text('Listeyi yenile'),
+    );
+  }
+
   Widget _buildPositionCard() {
+    final controller = widget.controller;
     final position = _position;
+    final selectedPoolId =
+        controller.pools.any((pool) => pool.id == _poolId.text.trim())
+        ? _poolId.text.trim()
+        : null;
     return SectionCard(
       title: 'Likidite durumu',
-      subtitle: 'Havuzun rezervini ve köprü kullanımlarını görün. Demo havuzu seçiliyse bilgiler otomatik yüklenir.',
+      subtitle: 'Havuzun rezervini ve köprü kullanımlarını görün. Kayıtlı havuzlardan seçin; demo havuzu seçiliyse bilgiler otomatik yüklenir.',
+      trailing: _refreshButton(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (widget.controller.recentPools.isNotEmpty) ...<Widget>[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final ref in widget.controller.recentPools)
-                  ActionChip(
-                    avatar: const Icon(Icons.history_rounded, size: 16),
-                    label: Text(ref.label),
-                    onPressed: _positionBusy
-                        ? null
-                        : () {
-                            _poolId.text = ref.id;
-                            _loadPosition();
-                          },
+          if (controller.pools.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Henüz kayıtlı havuz yok. Önce Havuzlar sekmesinden bir havuz oluşturun veya demo başlatın.',
+            )
+          else
+            SelectField<String>(
+              label: 'Kayıtlı havuz',
+              value: selectedPoolId,
+              enabled: !_positionBusy,
+              options: <SelectOption<String>>[
+                for (final pool in controller.pools)
+                  SelectOption<String>(
+                    value: pool.id,
+                    label:
+                        '${pool.code} · ${pool.name} · ${enumLabel(pool.status)}',
                   ),
               ],
+              prefixIcon: const Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 18,
+              ),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() {
+                  _poolId.text = value;
+                  _tranchePoolId.text = value;
+                  final pool = _findPool(value);
+                  if (pool != null) _applyPoolDefaults(pool);
+                });
+                _loadPosition(value);
+              },
             ),
-            const SizedBox(height: 14),
-          ],
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _poolId,
-                  enabled: !_positionBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Havuz kimliği (gelişmiş)',
-                    prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
-                  ),
-                  onSubmitted: (_) => _loadPosition(),
+          const SizedBox(height: 10),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(top: 8),
+              title: const Text(
+                'Gelişmiş: havuz kimliği ile yükle',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _poolId,
+                        enabled: !_positionBusy,
+                        decoration: const InputDecoration(
+                          labelText: 'Havuz kimliği (UUID)',
+                          prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
+                        ),
+                        onSubmitted: (_) => _loadPosition(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton.icon(
+                      onPressed: _positionBusy ? null : _loadPosition,
+                      icon: _positionBusy
+                          ? const InlineSpinner(size: 16)
+                          : const Icon(Icons.search_rounded, size: 18),
+                      label: const Text('Durumu yükle'),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              FilledButton.icon(
-                onPressed: _positionBusy ? null : _loadPosition,
-                icon: _positionBusy
-                    ? const InlineSpinner(size: 16)
-                    : const Icon(Icons.search_rounded, size: 18),
-                label: const Text('Durumu yükle'),
-              ),
-            ],
+              ],
+            ),
           ),
           if (_positionError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -357,7 +693,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             const EmptyState(
               icon: Icons.waterfall_chart_rounded,
               title: 'Henüz likidite durumu yüklenmedi',
-              message: 'Bir havuz seçin veya bu oturumdaki havuzlardan birine dokunun.',
+              message: 'Bir havuz seçin; rezerv ve köprü kullanımları burada görünür.',
             )
           else ...<Widget>[
             if (position.reserve == null)
@@ -412,7 +748,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             const SizedBox(height: 8),
             if (position.bridgeTranches.isEmpty)
               Text(
-                'Bu havuz için henüz köprü kullanımı açılmadı.',
+                'Bu havuz için henüz köprü kullanımı açılmadı. Aşağıdaki “Köprü kullanımı aç” formuyla kullanım açabilirsiniz.',
                 style: Theme.of(context).textTheme.bodySmall,
               )
             else
@@ -421,7 +757,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                 child: DataTable(
                   headingRowHeight: 38,
                   dataRowMinHeight: 44,
-                  dataRowMaxHeight: 54,
+                  dataRowMaxHeight: 58,
                   columnSpacing: 22,
                   columns: const <DataColumn>[
                     DataColumn(label: Text('Kullanım')),
@@ -430,6 +766,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                     DataColumn(label: Text('Durum')),
                     DataColumn(label: Text('Vade')),
                     DataColumn(label: Text('Karar')),
+                    DataColumn(label: Text('İşlem')),
                   ],
                   rows: <DataRow>[
                     for (final tranche in position.bridgeTranches)
@@ -455,21 +792,53 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                               style: const TextStyle(fontSize: 11.5),
                             ),
                           ),
+                          DataCell(_trancheActions(tranche)),
                         ],
                       ),
                   ],
                 ),
               ),
+            if (_trancheActionError != null) ...<Widget>[
+              const SizedBox(height: 12),
+              ApiErrorPanel(error: _trancheActionError!),
+            ],
           ],
         ],
       ),
     );
   }
 
+  Widget _trancheActions(BridgeTrancheInfo tranche) {
+    final drawing = _drawingTrancheId == tranche.id;
+    if (tranche.state == 'BRIDGE_TRANCHE_STATE_AVAILABLE') {
+      return TextButton.icon(
+        onPressed: _drawingTrancheId != null
+            ? null
+            : () => _drawTranche(tranche),
+        icon: drawing
+            ? const InlineSpinner(size: 14)
+            : const Icon(Icons.download_rounded, size: 16),
+        label: Text(drawing ? 'Çekiliyor' : 'Kullan'),
+      );
+    }
+    if (tranche.state == 'BRIDGE_TRANCHE_STATE_DRAWN' ||
+        tranche.state == 'BRIDGE_TRANCHE_STATE_PARTIALLY_REPAID' ||
+        tranche.state == 'BRIDGE_TRANCHE_STATE_OVERDUE_ESCALATED') {
+      return TextButton.icon(
+        onPressed: _drawingTrancheId != null
+            ? null
+            : () => _repayTranche(tranche),
+        icon: const Icon(Icons.undo_rounded, size: 16),
+        label: const Text('Geri öde'),
+      );
+    }
+    return const Text('—');
+  }
+
   Widget _buildReserveCard() {
     return SectionCard(
       title: 'Rezerv hedefi',
-      subtitle: 'Havuzun rezerv hedefini belirleyin. Güncelleme mevcut rezerv bakiyesini korur.',
+      subtitle: 'Havuzun rezerv hedefini belirleyin. Güncelleme mevcut rezerv bakiyesini korur; form değerleri seçili havuzdan doldurulur.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -558,14 +927,386 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     );
   }
 
+  Widget _buildFacilitiesCard() {
+    final controller = widget.controller;
+    return SectionCard(
+      title: 'Köprü tesisleri',
+      subtitle: 'Kayıtlı köprü limitlerini görün ve yeni bir tesis kaydedin. Tesis limiti açılan kullanımların toplamını sınırlar.',
+      trailing: _refreshButton(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Kayıtlı tesisler (${controller.bridgeFacilities.length})',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (controller.bridgeFacilities.isEmpty)
+            Text(
+              'Henüz köprü tesisi yok.',
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 38,
+                dataRowMinHeight: 44,
+                dataRowMaxHeight: 54,
+                columnSpacing: 20,
+                columns: const <DataColumn>[
+                  DataColumn(label: Text('Kod')),
+                  DataColumn(label: Text('Sağlayıcı')),
+                  DataColumn(label: Text('Limit')),
+                  DataColumn(label: Text('Ücret (bps)')),
+                  DataColumn(label: Text('Durum')),
+                  DataColumn(label: Text('Tesis kimliği')),
+                ],
+                rows: <DataRow>[
+                  for (final facility in controller.bridgeFacilities)
+                    DataRow(
+                      cells: <DataCell>[
+                        DataCell(Text(facility.code)),
+                        DataCell(Text(facility.providerName)),
+                        DataCell(Text(formatMoney(facility.capAmount))),
+                        DataCell(Text('${facility.feeBps}')),
+                        DataCell(StatusChip(label: facility.status)),
+                        DataCell(
+                          CodeBadge(
+                            value: facility.id,
+                            copyable: true,
+                            label: 'Tesis',
+                            copyLabel: 'Tesis kimliği',
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: <Widget>[
+              _field(
+                180,
+                TextField(
+                  controller: _facCode,
+                  enabled: !_facBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Tesis kodu',
+                    hintText: 'BRIDGE-1',
+                  ),
+                ),
+              ),
+              _field(
+                220,
+                TextField(
+                  controller: _facProvider,
+                  enabled: !_facBusy,
+                  decoration: const InputDecoration(labelText: 'Sağlayıcı adı'),
+                ),
+              ),
+              _field(
+                160,
+                TextField(
+                  controller: _facCap,
+                  enabled: !_facBusy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(labelText: 'Limit tutar'),
+                ),
+              ),
+              _field(
+                105,
+                TextField(
+                  controller: _facCurrency,
+                  enabled: !_facBusy,
+                  decoration: const InputDecoration(labelText: 'Para birimi'),
+                ),
+              ),
+              _field(
+                95,
+                TextField(
+                  controller: _facScale,
+                  enabled: !_facBusy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Basamak'),
+                ),
+              ),
+              _field(
+                130,
+                TextField(
+                  controller: _facFeeBps,
+                  enabled: !_facBusy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Ücret (bps)'),
+                ),
+              ),
+              _field(
+                150,
+                TextField(
+                  controller: _facPolicy,
+                  enabled: !_facBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Politika sürümü',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _facBusy ? null : _createFacility,
+            icon: _facBusy
+                ? const InlineSpinner(size: 16)
+                : const Icon(Icons.account_balance_outlined, size: 18),
+            label: Text(_facBusy ? 'Oluşturuluyor' : 'Köprü tesisi oluştur'),
+          ),
+          if (_createdFacility != null) ...<Widget>[
+            const SizedBox(height: 12),
+            InlineBanner(
+              tone: BannerTone.success,
+              icon: Icons.check_circle_outline_rounded,
+              message:
+                  'Köprü tesisi hazır: ${_createdFacility!.code} · limit ${formatMoney(_createdFacility!.capAmount)}',
+            ),
+          ],
+          if (_facError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            ApiErrorPanel(error: _facError!),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOpenTrancheCard() {
+    final controller = widget.controller;
+    final facilityId =
+        controller.bridgeFacilities.any(
+          (facility) => facility.id == _trancheFacilityId,
+        )
+        ? _trancheFacilityId
+        : null;
+    final poolId =
+        controller.pools.any((pool) => pool.id == _tranchePoolId.text.trim())
+        ? _tranchePoolId.text.trim()
+        : null;
+    final selectedPool = poolId == null ? null : _findPool(poolId);
+    final currency =
+        selectedPool?.currency ?? _facCurrency.text.trim().toUpperCase();
+    return SectionCard(
+      title: 'Köprü kullanımı aç',
+      subtitle: 'Bir tesis altında havuz için AVAILABLE durumunda köprü kullanımı açın. Kullanım “Kullan” ile çekilir, “Geri öde” ile kapatılır.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (controller.bridgeFacilities.isEmpty || controller.pools.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Köprü kullanımı açmak için en az bir tesis ve bir havuz gerekir. Önce yukarıdaki formlardan eksik olanı oluşturun.',
+            )
+          else ...<Widget>[
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: <Widget>[
+                _field(
+                  300,
+                  SelectField<String>(
+                    label: 'Köprü tesisi',
+                    value: facilityId,
+                    enabled: !_trancheBusy,
+                    options: <SelectOption<String>>[
+                      for (final facility in controller.bridgeFacilities)
+                        SelectOption<String>(
+                          value: facility.id,
+                          label:
+                              '${facility.code} · ${facility.providerName} · ${facility.feeBps} bps',
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() => _trancheFacilityId = value);
+                    },
+                  ),
+                ),
+                _field(
+                  300,
+                  SelectField<String>(
+                    label: 'Havuz',
+                    value: poolId,
+                    enabled: !_trancheBusy,
+                    options: <SelectOption<String>>[
+                      for (final pool in controller.pools)
+                        SelectOption<String>(
+                          value: pool.id,
+                          label:
+                              '${pool.code} · ${pool.name} · ${enumLabel(pool.status)}',
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() {
+                        _tranchePoolId.text = value;
+                        final pool = _findPool(value);
+                        if (pool != null) {
+                          _tranchePrincipal.text = majorInputFromMoney(
+                            Money(
+                              currency: pool.currency,
+                              amount: 1000000,
+                              scale: pool.scale,
+                            ),
+                          );
+                          _tranchePolicy.text = pool.policyVersion;
+                        }
+                      });
+                    },
+                  ),
+                ),
+                _field(
+                  160,
+                  TextField(
+                    controller: _tranchePrincipal,
+                    enabled: !_trancheBusy,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Anapara',
+                      suffixText: currency,
+                    ),
+                  ),
+                ),
+                _field(
+                  160,
+                  TextField(
+                    controller: _trancheDueOn,
+                    enabled: !_trancheBusy,
+                    decoration: const InputDecoration(
+                      labelText: 'Vade (isteğe bağlı)',
+                      hintText: 'YYYY-MM-DD',
+                    ),
+                  ),
+                ),
+                _field(
+                  150,
+                  TextField(
+                    controller: _tranchePolicy,
+                    enabled: !_trancheBusy,
+                    decoration: const InputDecoration(
+                      labelText: 'Politika sürümü',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _trancheBusy ? null : _openTranche,
+              icon: _trancheBusy
+                  ? const InlineSpinner(size: 16)
+                  : const Icon(Icons.add_card_rounded, size: 18),
+              label: Text(_trancheBusy ? 'Açılıyor' : 'Köprü kullanımı aç'),
+            ),
+          ],
+          if (_openedTranche != null) ...<Widget>[
+            const SizedBox(height: 14),
+            const Divider(),
+            const SizedBox(height: 12),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Son köprü kullanımı',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                StatusChip(label: _openedTranche!.state),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ReasonRow(
+              reasonCode: _openedTranche!.reasonCode,
+              policyVersion: _openedTranche!.policyVersion,
+            ),
+            const SizedBox(height: 10),
+            InfoGrid(
+              entries: <InfoEntry>[
+                InfoEntry(
+                  'Anapara',
+                  formatMoney(_openedTranche!.principalAmount),
+                ),
+                InfoEntry(
+                  'Kalan borç',
+                  formatMoney(_openedTranche!.outstandingAmount),
+                ),
+                InfoEntry('Vade', formatDateOnly(_openedTranche!.dueOn)),
+                InfoEntry(
+                  'Kullanım kimliği',
+                  CodeBadge(
+                    value: _openedTranche!.id,
+                    copyable: true,
+                    label: 'Kullanım',
+                    copyLabel: 'Köprü kullanım kimliği',
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (_trancheError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            ApiErrorPanel(error: _trancheError!),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildClosePeriodCard() {
+    final controller = widget.controller;
     final result = _closeResult;
+    final facilityValue =
+        controller.bridgeFacilities.any(
+          (facility) => facility.id == _facilityId.text.trim(),
+        )
+        ? _facilityId.text.trim()
+        : '';
     return SectionCard(
       title: 'Dönem kapanışı',
       subtitle: 'Önce köprü borcu ödenir; bekleyen teslimatlar fonlanır; yeni teslimatlar sırayla havuz nakdi, rezerv ve köprü ile karşılanır. Karşılanamayanlar ertelenir veya bekletilir. En sonda para girişi çıkışa tam eşit mi diye kontrol edilir.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (controller.bridgeFacilities.isNotEmpty) ...<Widget>[
+            SelectField<String>(
+              label: 'Köprü tesisi (isteğe bağlı)',
+              value: facilityValue,
+              enabled: !_closeBusy,
+              helperText: 'Boşsa en düşük ücretli uygun tesis seçilir',
+              options: <SelectOption<String>>[
+                const SelectOption<String>(
+                  value: '',
+                  label: 'Otomatik seç (en düşük ücretli uygun tesis)',
+                ),
+                for (final facility in controller.bridgeFacilities)
+                  SelectOption<String>(
+                    value: facility.id,
+                    label:
+                        '${facility.code} · ${facility.providerName} · ${facility.feeBps} bps',
+                  ),
+              ],
+              onChanged: (value) {
+                setState(() => _facilityId.text = value ?? '');
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
           Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -672,17 +1413,6 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: 'En fazla köprü ücreti (bps)',
-                  ),
-                ),
-              ),
-              _field(
-                300,
-                TextField(
-                  controller: _facilityId,
-                  enabled: !_closeBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Köprü tesisi kimliği (isteğe bağlı)',
-                    helperText: 'Boşsa en düşük ücretli uygun tesis seçilir',
                   ),
                 ),
               ),
@@ -825,6 +1555,148 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
 
   Widget _field(double width, Widget child) =>
       SizedBox(width: width, child: child);
+}
+
+class _RepayTrancheDialog extends StatefulWidget {
+  const _RepayTrancheDialog({required this.api, required this.tranche});
+
+  final ApiClient api;
+  final BridgeTrancheInfo tranche;
+
+  @override
+  State<_RepayTrancheDialog> createState() => _RepayTrancheDialogState();
+}
+
+class _RepayTrancheDialogState extends State<_RepayTrancheDialog> {
+  late final TextEditingController _amountController;
+  late final TextEditingController _policyController;
+  bool _submitting = false;
+  Object? _error;
+
+  int get _scale => widget.tranche.outstandingAmount.scale;
+  String get _currency => widget.tranche.outstandingAmount.currency;
+
+  @override
+  void initState() {
+    super.initState();
+    _amountController = TextEditingController(
+      text: majorInputFromMoney(widget.tranche.outstandingAmount),
+    );
+    _policyController = TextEditingController(
+      text: widget.tranche.policyVersion,
+    );
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _policyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    int amount;
+    try {
+      amount = parseMajorToMinor(_amountController.text, _scale);
+    } on FormatException catch (error) {
+      setState(
+        () => _error = ApiException(
+          statusCode: null,
+          code: 'REQUEST_VALIDATION_FAILED',
+          message: error.message,
+        ),
+      );
+      return;
+    }
+    final policyVersion = _policyController.text.trim();
+    if (policyVersion.isEmpty) {
+      setState(
+        () => _error = const ApiException(
+          statusCode: null,
+          code: 'REQUEST_VALIDATION_FAILED',
+          message: 'Politika sürümü gerekli.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final updated = await widget.api.repayBridgeTranche(
+        trancheId: widget.tranche.id,
+        amount: Money(currency: _currency, amount: amount, scale: _scale),
+        policyVersion: policyVersion,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(updated);
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tranche = widget.tranche;
+    return AlertDialog(
+      title: const Text('Köprü geri ödemesi'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              InlineBanner(
+                message:
+                    'Kalan borç: ${formatMoney(tranche.outstandingAmount)} · Anapara: ${formatMoney(tranche.principalAmount)}. '
+                    'Geri ödeme tutarı kalan borcu aşamaz.',
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _amountController,
+                enabled: !_submitting,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Geri ödeme tutarı',
+                  suffixText: _currency,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _policyController,
+                enabled: !_submitting,
+                decoration: const InputDecoration(labelText: 'Politika sürümü'),
+              ),
+              if (_error != null) ...<Widget>[
+                const SizedBox(height: 14),
+                ApiErrorPanel(error: _error!),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Vazgeç'),
+        ),
+        FilledButton(
+          onPressed: _submitting ? null : _submit,
+          child: _submitting
+              ? const BusyLabel(label: 'Kaydediliyor')
+              : const Text('Geri ödemeyi kaydet'),
+        ),
+      ],
+    );
+  }
 }
 
 class _ConservationPanel extends StatelessWidget {

@@ -30,9 +30,11 @@ bridge facilities, collateral, and defaults. The protobuf contracts carry full s
 for every service, RPC, message, field, and enum, and the server serves a
 generated OpenAPI 2.0 spec at `GET /openapi.json` with a Swagger UI page at
 `GET /docs`. A web-only Flutter client lives under `frontend/` with a Turkish overview that
-explains the product, a one-click guided demo story, and role-gated Member,
-Operator, and Simulation views. Native mobile platforms and more client flows
-remain open under #12.
+explains the product, a one-click guided demo story, live list-backed
+selectors, installment payment capture, and role-gated Member, Operator, and
+Simulation views with quota revision, transfer, allocation, bridge facility,
+and collateral/default forms. Native mobile platforms and remaining client
+flows remain open under #12.
 
 ## Development
 

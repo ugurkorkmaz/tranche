@@ -75,13 +75,19 @@ class AppController extends ChangeNotifier {
   bool _demoBusy = false;
   DemoSummary? _demoSummary;
 
-  final List<RecentRef> recentPools = <RecentRef>[];
-  final List<RecentRef> recentQuotas = <RecentRef>[];
-  final List<RecentRef> recentCollaterals = <RecentRef>[];
-  final List<RecentRef> recentDefaults = <RecentRef>[];
   final List<RecentRef> recentSimRuns = <RecentRef>[];
   final Map<String, String> participantNames = <String, String>{};
   final Map<String, String> quotaParticipantIds = <String, String>{};
+
+  List<PoolInfo> pools = <PoolInfo>[];
+  List<QuotaInfo> quotas = <QuotaInfo>[];
+  List<PoolAllocationInfo> allocations = <PoolAllocationInfo>[];
+  List<BridgeFacilityInfo> bridgeFacilities = <BridgeFacilityInfo>[];
+  List<CollateralInfo> collaterals = <CollateralInfo>[];
+  List<CollateralDefaultInfo> defaults = <CollateralDefaultInfo>[];
+  bool _listsBusy = false;
+  bool _listsReloadQueued = false;
+  Object? _listsError;
 
   String? selectedPoolId;
   String? selectedQuotaId;
@@ -97,6 +103,8 @@ class AppController extends ChangeNotifier {
   List<Role> get tokenRoles => _tokenRoles;
   bool get demoBusy => _demoBusy;
   DemoSummary? get demoSummary => _demoSummary;
+  bool get listsBusy => _listsBusy;
+  Object? get listsError => _listsError;
 
   bool get authJwt => _config?.authJwt ?? false;
   bool get authDisabled => _config?.authDisabled ?? true;
@@ -210,53 +218,64 @@ class AppController extends ChangeNotifier {
     final value = quotaId.trim();
     if (value.isEmpty || selectedQuotaId == value) return;
     selectedQuotaId = value;
+    for (final quota in quotas) {
+      if (quota.id == value) {
+        selectedPoolId = quota.poolId;
+        break;
+      }
+    }
     notifyListeners();
   }
 
-  void rememberPool(PoolInfo pool) {
-    _remember(
-      recentPools,
-      RecentRef(id: pool.id, label: '${pool.code} · ${pool.name}'),
-    );
-    selectedPoolId = pool.id;
+  /// Reloads every workspace list from the public API. Failures are stored in
+  /// [listsError] so views can show a clear retry banner without dropping the
+  /// connection or previously loaded data.
+  Future<void> refreshLists() async {
+    final client = _api;
+    if (client == null) return;
+    if (_listsBusy) {
+      _listsReloadQueued = true;
+      return;
+    }
+    _listsBusy = true;
+    _listsError = null;
     notifyListeners();
-  }
-
-  void rememberQuota(QuotaInfo quota) {
-    quotaParticipantIds[quota.id] = quota.participantId;
-    _remember(
-      recentQuotas,
-      RecentRef(
-        id: quota.id,
-        label: '${quota.quotaNo} · ${participantLabel(quota.participantId)}',
-      ),
-    );
-    selectedQuotaId = quota.id;
-    selectedPoolId = quota.poolId;
-    notifyListeners();
-  }
-
-  void rememberCollateral(CollateralInfo collateral) {
-    _remember(
-      recentCollaterals,
-      RecentRef(
-        id: collateral.id,
-        label: '${collateral.collateralType} · ${enumLabel(collateral.state)}',
-      ),
-    );
-    notifyListeners();
-  }
-
-  void rememberDefault(CollateralDefaultInfo record) {
-    _remember(
-      recentDefaults,
-      RecentRef(
-        id: record.id,
-        label:
-            '${enumLabel(record.state)} · ${shortId(record.quotaId, length: 8)}',
-      ),
-    );
-    notifyListeners();
+    try {
+      final results = await Future.wait<Object>(<Future<Object>>[
+        client.listPools(),
+        client.listQuotas(),
+        client.listAllocations(),
+        client.listBridgeFacilities(),
+        client.listCollaterals(),
+        client.listDefaults(),
+      ]);
+      pools = results[0] as List<PoolInfo>;
+      quotas = results[1] as List<QuotaInfo>;
+      allocations = results[2] as List<PoolAllocationInfo>;
+      bridgeFacilities = results[3] as List<BridgeFacilityInfo>;
+      collaterals = results[4] as List<CollateralInfo>;
+      defaults = results[5] as List<CollateralDefaultInfo>;
+      for (final quota in quotas) {
+        quotaParticipantIds[quota.id] = quota.participantId;
+      }
+      if (selectedPoolId != null &&
+          !pools.any((pool) => pool.id == selectedPoolId)) {
+        selectedPoolId = null;
+      }
+      if (selectedQuotaId != null &&
+          !quotas.any((quota) => quota.id == selectedQuotaId)) {
+        selectedQuotaId = null;
+      }
+    } on Exception catch (error) {
+      _listsError = error;
+    } finally {
+      _listsBusy = false;
+      notifyListeners();
+      if (_listsReloadQueued) {
+        _listsReloadQueued = false;
+        await refreshLists();
+      }
+    }
   }
 
   void rememberSimRun(SimRunInfo run) {
@@ -447,30 +466,9 @@ class AppController extends ChangeNotifier {
         cashIn: cashIn,
       );
       _demoSummary = summary;
-      _remember(
-        recentPools,
-        RecentRef(id: pool.id, label: '${pool.code} · ${pool.name}'),
-      );
-      for (final quota in quotas) {
-        _remember(
-          recentQuotas,
-          RecentRef(
-            id: quota.id,
-            label:
-                '${quota.quotaNo} · ${participantLabel(quota.participantId)}',
-          ),
-        );
-      }
-      _remember(
-        recentQuotas,
-        RecentRef(
-          id: winnerQuota.id,
-          label:
-              '${winnerQuota.quotaNo} · ${participantLabel(winnerQuota.participantId)}',
-        ),
-      );
       selectedPoolId = pool.id;
       selectedQuotaId = winnerQuota.id;
+      await refreshLists();
       return summary;
     } finally {
       _demoBusy = false;
@@ -487,11 +485,14 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearWorkspace() {
-    recentPools.clear();
-    recentQuotas.clear();
-    recentCollaterals.clear();
-    recentDefaults.clear();
     recentSimRuns.clear();
+    pools = <PoolInfo>[];
+    quotas = <QuotaInfo>[];
+    allocations = <PoolAllocationInfo>[];
+    bridgeFacilities = <BridgeFacilityInfo>[];
+    collaterals = <CollateralInfo>[];
+    defaults = <CollateralDefaultInfo>[];
+    _listsError = null;
     participantNames.clear();
     quotaParticipantIds.clear();
     selectedPoolId = null;

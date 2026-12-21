@@ -129,6 +129,42 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
     return ApiException(statusCode: null, code: code, message: message);
   }
 
+  QuotaInfo? _findQuota(String id) {
+    for (final quota in widget.controller.quotas) {
+      if (quota.id == id) return quota;
+    }
+    return null;
+  }
+
+  String _quotaLabel(String id) {
+    final quota = _findQuota(id);
+    if (quota == null) {
+      return 'Kota ${id.length > 8 ? '${id.substring(0, 8)}…' : id}';
+    }
+    return '${quota.quotaNo} · ${widget.controller.participantLabel(quota.participantId)}';
+  }
+
+  void _selectQuotaDefaults(String quotaId) {
+    _collQuotaId.text = quotaId;
+    _defaultQuotaId.text = quotaId;
+    final quota = _findQuota(quotaId);
+    if (quota == null) return;
+    _collParticipantId.text = quota.participantId;
+    _collCurrency.text = quota.targetAmount.currency;
+    _collScale.text = '${quota.targetAmount.scale}';
+    _collPolicy.text = quota.policyVersion;
+    _defaultCurrency.text = quota.targetAmount.currency;
+    _defaultScale.text = '${quota.targetAmount.scale}';
+    _defaultPolicy.text = quota.policyVersion;
+    final currentCollateral = _defaultCollateralId.text.trim();
+    if (currentCollateral.isNotEmpty) {
+      final matches = widget.controller.collaterals.any(
+        (item) => item.id == currentCollateral && item.quotaId == quotaId,
+      );
+      if (!matches) _defaultCollateralId.clear();
+    }
+  }
+
   Future<void> _createCollateral() async {
     final api = widget.controller.api;
     if (api == null) return;
@@ -172,10 +208,10 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
         policyVersion: _collPolicy.text.trim(),
       );
       if (!mounted) return;
-      widget.controller.rememberCollateral(collateral);
       await _loadCollateral(collateral.id);
       if (!mounted) return;
       setState(() => _collBusy = false);
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -229,7 +265,6 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
           _defaultScale.text = '${detail.collateral.appraisedValue.scale}';
         }
       });
-      widget.controller.rememberCollateral(detail.collateral);
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -251,7 +286,6 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
       _valuations = detail.valuations;
       _liens = liens;
     });
-    widget.controller.rememberCollateral(detail.collateral);
   }
 
   Future<void> _recordValuation() async {
@@ -304,6 +338,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
       await _refreshCollateral();
       if (!mounted) return;
       setState(() => _valuationBusy = false);
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -364,6 +399,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
       if (_lienPoolId.text.trim().isNotEmpty) {
         widget.controller.selectPool(_lienPoolId.text.trim());
       }
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -390,6 +426,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             .map((item) => item.id == updated.id ? updated : item)
             .toList(growable: false);
       });
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -414,7 +451,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
         _releaseBusy = false;
         _collateral = updated;
       });
-      widget.controller.rememberCollateral(updated);
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -471,7 +508,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
         _defaultRecord = record;
         _defaultLookup.text = record.id;
       });
-      widget.controller.rememberDefault(record);
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -481,10 +518,11 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
     }
   }
 
-  Future<void> _loadDefault() async {
+  Future<void> _loadDefault([String? explicitId]) async {
     final api = widget.controller.api;
     if (api == null) return;
-    final id = _defaultLookup.text.trim();
+    final id = (explicitId ?? _defaultLookup.text).trim();
+    _defaultLookup.text = id;
     if (id.isEmpty) {
       setState(
         () => _defaultLoadError = _localError(
@@ -511,7 +549,6 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
         }
         _defaultQuotaId.text = record.quotaId;
       });
-      widget.controller.rememberDefault(record);
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -545,7 +582,7 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
         _defaultRecord = updated;
         _actionNote.clear();
       });
-      widget.controller.rememberDefault(updated);
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -573,12 +610,80 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
 
   Widget _buildCollateralCard() {
     final collateral = _collateral;
+    final controller = widget.controller;
+    final selectedCollateralId =
+        controller.collaterals.any((item) => item.id == _collLookup.text.trim())
+        ? _collLookup.text.trim()
+        : null;
+    final selectedQuotaId =
+        controller.quotas.any((quota) => quota.id == _collQuotaId.text.trim())
+        ? _collQuotaId.text.trim()
+        : null;
     return SectionCard(
       title: 'Teminat',
       subtitle: 'Bir kota için teminat kaydedin, değerleme ekleyin, rehin oluşturun ve aktif rehin kalmadığında teminatı serbest bırakın.',
+      trailing: OutlinedButton.icon(
+        onPressed: controller.listsBusy ? null : controller.refreshLists,
+        icon: controller.listsBusy
+            ? const InlineSpinner(size: 14)
+            : const Icon(Icons.refresh_rounded, size: 16),
+        label: const Text('Listeyi yenile'),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (controller.collaterals.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Henüz kayıtlı teminat yok. Aşağıdaki formla ilk teminatı oluşturun.',
+            )
+          else
+            SelectField<String>(
+              label: 'Kayıtlı teminatlar (${controller.collaterals.length})',
+              value: selectedCollateralId,
+              enabled: !_collLoadBusy,
+              options: <SelectOption<String>>[
+                for (final item in controller.collaterals)
+                  SelectOption<String>(
+                    value: item.id,
+                    label:
+                        '${item.collateralType} · ${controller.participantLabel(item.participantId)} · ${formatMoney(item.appraisedValue)} · ${enumLabel(item.state)}',
+                  ),
+              ],
+              prefixIcon: const Icon(Icons.home_work_outlined, size: 18),
+              onChanged: (value) {
+                if (value == null) return;
+                _collLookup.text = value;
+                _loadCollateral(value);
+              },
+            ),
+          const SizedBox(height: 14),
+          const Divider(),
+          const SizedBox(height: 14),
+          if (controller.quotas.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Teminat oluşturmak için önce bir kota gerekir.',
+            )
+          else
+            SelectField<String>(
+              label: 'Kota',
+              value: selectedQuotaId,
+              enabled: !_collBusy,
+              options: <SelectOption<String>>[
+                for (final quota in controller.quotas)
+                  SelectOption<String>(
+                    value: quota.id,
+                    label:
+                        '${quota.quotaNo} · ${controller.participantLabel(quota.participantId)} · ${enumLabel(quota.state)}',
+                  ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _selectQuotaDefaults(value));
+              },
+            ),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -586,9 +691,12 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
               _field(
                 320,
                 TextField(
-                  controller: _collQuotaId,
+                  controller: _collParticipantId,
                   enabled: !_collBusy,
-                  decoration: const InputDecoration(labelText: 'Kota kimliği'),
+                  decoration: const InputDecoration(
+                    labelText: 'Katılımcı kimliği',
+                    helperText: 'Kota seçilince otomatik dolar',
+                  ),
                 ),
               ),
               _field(
@@ -677,27 +785,40 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
           const SizedBox(height: 18),
           const Divider(),
           const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _collLookup,
-                  enabled: !_collLoadBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Teminat kimliği ile yükle (gelişmiş)',
-                    prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
-                  ),
-                  onSubmitted: (_) => _loadCollateral(),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(top: 8),
+              title: const Text(
+                'Gelişmiş: teminat kimliği ile yükle',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _collLookup,
+                        enabled: !_collLoadBusy,
+                        decoration: const InputDecoration(
+                          labelText: 'Teminat kimliği (UUID)',
+                          prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
+                        ),
+                        onSubmitted: (_) => _loadCollateral(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: _collLoadBusy ? null : () => _loadCollateral(),
+                      icon: const Icon(Icons.search_rounded, size: 17),
+                      label: const Text('Teminatı yükle'),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: _collLoadBusy ? null : () => _loadCollateral(),
-                icon: const Icon(Icons.search_rounded, size: 17),
-                label: const Text('Teminatı yükle'),
-              ),
-            ],
+              ],
+            ),
           ),
           if (_collLoadError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -940,11 +1061,36 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
             children: <Widget>[
               _field(
                 320,
-                TextField(
-                  controller: _lienPoolId,
-                  enabled: !_lienBusy,
-                  decoration: const InputDecoration(labelText: 'Havuz kimliği'),
-                ),
+                widget.controller.pools.isEmpty
+                    ? TextField(
+                        controller: _lienPoolId,
+                        enabled: !_lienBusy,
+                        decoration: const InputDecoration(
+                          labelText: 'Havuz kimliği',
+                        ),
+                      )
+                    : SelectField<String>(
+                        label: 'Havuz',
+                        value:
+                            widget.controller.pools.any(
+                              (pool) => pool.id == _lienPoolId.text.trim(),
+                            )
+                            ? _lienPoolId.text.trim()
+                            : null,
+                        enabled: !_lienBusy,
+                        options: <SelectOption<String>>[
+                          for (final pool in widget.controller.pools)
+                            SelectOption<String>(
+                              value: pool.id,
+                              label:
+                                  '${pool.code} · ${pool.name} · ${enumLabel(pool.status)}',
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          setState(() => _lienPoolId.text = value);
+                        },
+                      ),
               ),
               _field(
                 120,
@@ -990,32 +1136,116 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
 
   Widget _buildDefaultsCard() {
     final record = _defaultRecord;
+    final controller = widget.controller;
+    final selectedDefaultId =
+        controller.defaults.any((item) => item.id == _defaultLookup.text.trim())
+        ? _defaultLookup.text.trim()
+        : null;
+    final selectedDefaultQuotaId =
+        controller.quotas.any(
+          (quota) => quota.id == _defaultQuotaId.text.trim(),
+        )
+        ? _defaultQuotaId.text.trim()
+        : null;
+    final collateralOptions = <SelectOption<String>>[
+      const SelectOption<String>(
+        value: '',
+        label: 'Teminat bağlama (isteğe bağlı)',
+      ),
+      for (final item in controller.collaterals)
+        if (selectedDefaultQuotaId == null ||
+            item.quotaId == selectedDefaultQuotaId)
+          SelectOption<String>(
+            value: item.id,
+            label:
+                '${item.collateralType} · ${formatMoney(item.appraisedValue)} · ${enumLabel(item.state)}',
+          ),
+    ];
+    final selectedDefaultCollateralId =
+        collateralOptions.any(
+          (option) => option.value == _defaultCollateralId.text.trim(),
+        )
+        ? _defaultCollateralId.text.trim()
+        : '';
     return SectionCard(
       title: 'Temerrüt ve takip',
       subtitle: 'Bir kota için tek bir açık temerrüt başlatın; ardından temerrüt ve teminat durumunu ilerleten denetimli adımları kaydedin.',
+      trailing: OutlinedButton.icon(
+        onPressed: controller.listsBusy ? null : controller.refreshLists,
+        icon: controller.listsBusy
+            ? const InlineSpinner(size: 14)
+            : const Icon(Icons.refresh_rounded, size: 16),
+        label: const Text('Listeyi yenile'),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (controller.defaults.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Henüz kayıtlı temerrüt yok. Aşağıdaki formla ilk temerrüdü başlatın.',
+            )
+          else
+            SelectField<String>(
+              label: 'Kayıtlı temerrütler (${controller.defaults.length})',
+              value: selectedDefaultId,
+              enabled: !_defaultLoadBusy,
+              options: <SelectOption<String>>[
+                for (final item in controller.defaults)
+                  SelectOption<String>(
+                    value: item.id,
+                    label:
+                        '${enumLabel(item.state)} · ${_quotaLabel(item.quotaId)} · ${formatMoney(item.missedAmount)}',
+                  ),
+              ],
+              prefixIcon: const Icon(Icons.report_outlined, size: 18),
+              onChanged: (value) {
+                if (value == null) return;
+                _defaultLookup.text = value;
+                _loadDefault(value);
+              },
+            ),
+          const SizedBox(height: 14),
+          const Divider(),
+          const SizedBox(height: 14),
+          if (controller.quotas.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Temerrüt başlatmak için önce bir kota gerekir.',
+            )
+          else
+            SelectField<String>(
+              label: 'Kota',
+              value: selectedDefaultQuotaId,
+              enabled: !_defaultBusy,
+              options: <SelectOption<String>>[
+                for (final quota in controller.quotas)
+                  SelectOption<String>(
+                    value: quota.id,
+                    label:
+                        '${quota.quotaNo} · ${controller.participantLabel(quota.participantId)} · ${enumLabel(quota.state)}',
+                  ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _selectQuotaDefaults(value));
+              },
+            ),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 12,
             runSpacing: 12,
             children: <Widget>[
               _field(
                 320,
-                TextField(
-                  controller: _defaultQuotaId,
+                SelectField<String>(
+                  label: 'Teminat (isteğe bağlı)',
+                  value: selectedDefaultCollateralId,
                   enabled: !_defaultBusy,
-                  decoration: const InputDecoration(labelText: 'Kota kimliği'),
-                ),
-              ),
-              _field(
-                320,
-                TextField(
-                  controller: _defaultCollateralId,
-                  enabled: !_defaultBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Teminat kimliği (isteğe bağlı)',
-                  ),
+                  options: collateralOptions,
+                  onChanged: (value) {
+                    setState(() => _defaultCollateralId.text = value ?? '');
+                  },
                 ),
               ),
               _field(
@@ -1102,27 +1332,40 @@ class _OperatorCollateralTabState extends State<OperatorCollateralTab> {
           const SizedBox(height: 18),
           const Divider(),
           const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _defaultLookup,
-                  enabled: !_defaultLoadBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Temerrüt kimliği ile yükle (gelişmiş)',
-                    prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
-                  ),
-                  onSubmitted: (_) => _loadDefault(),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(top: 8),
+              title: const Text(
+                'Gelişmiş: temerrüt kimliği ile yükle',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _defaultLookup,
+                        enabled: !_defaultLoadBusy,
+                        decoration: const InputDecoration(
+                          labelText: 'Temerrüt kimliği (UUID)',
+                          prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
+                        ),
+                        onSubmitted: (_) => _loadDefault(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: _defaultLoadBusy ? null : _loadDefault,
+                      icon: const Icon(Icons.search_rounded, size: 17),
+                      label: const Text('Temerrüdü yükle'),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: _defaultLoadBusy ? null : _loadDefault,
-                icon: const Icon(Icons.search_rounded, size: 17),
-                label: const Text('Temerrüdü yükle'),
-              ),
-            ],
+              ],
+            ),
           ),
           if (_defaultLoadError != null) ...<Widget>[
             const SizedBox(height: 12),

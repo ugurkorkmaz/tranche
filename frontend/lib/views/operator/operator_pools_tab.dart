@@ -33,7 +33,6 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
   Object? _poolActionError;
   bool _poolActionBusy = false;
   PoolInfo? _pool;
-
   late final TextEditingController _poolLookup;
 
   late final TextEditingController _quotaPoolId;
@@ -65,6 +64,34 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
   bool _drawBusy = false;
   Object? _drawError;
   LotteryDrawInfo? _draw;
+
+  String? _allocQuotaId;
+  final _allocPeriod = TextEditingController(text: '2');
+  final _allocAmount = TextEditingController(text: '12000.00');
+  final _allocPolicy = TextEditingController(text: 'v1');
+  final _allocDrawEntry = TextEditingController();
+  String _allocReason = 'REASON_CODE_LOTTERY_DRAW';
+  bool _allocBusy = false;
+  Object? _allocError;
+  PoolAllocationInfo? _createdAllocation;
+
+  final _revEffective = TextEditingController(text: '1');
+  final _revTarget = TextEditingController();
+  final _revInstallment = TextEditingController();
+  final _revTermMonths = TextEditingController(text: '12');
+  final _revPolicy = TextEditingController(text: 'v1');
+  bool _revBusy = false;
+  Object? _revError;
+  QuotaRevisionResult? _revisionResult;
+
+  final _transferName = TextEditingController(text: 'Yeni Katılımcı');
+  final _transferToId = TextEditingController();
+  final _transferFee = TextEditingController(text: '0.00');
+  final _transferPolicy = TextEditingController(text: 'v1');
+  String _transferFeePayer = 'TRANSFER_FEE_PAYER_NONE';
+  bool _transferBusy = false;
+  Object? _transferError;
+  QuotaTransferResult? _transferResult;
 
   @override
   void initState() {
@@ -117,6 +144,19 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       _drawSeed,
       _drawAlgorithm,
       _drawPolicy,
+      _allocPeriod,
+      _allocAmount,
+      _allocPolicy,
+      _allocDrawEntry,
+      _revEffective,
+      _revTarget,
+      _revInstallment,
+      _revTermMonths,
+      _revPolicy,
+      _transferName,
+      _transferToId,
+      _transferFee,
+      _transferPolicy,
     ]) {
       controller.dispose();
     }
@@ -127,7 +167,27 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     return ApiException(statusCode: null, code: code, message: message);
   }
 
-  void _applyPool(PoolInfo pool, {bool remember = true}) {
+  PoolInfo? _findPool(String id) {
+    for (final pool in widget.controller.pools) {
+      if (pool.id == id) return pool;
+    }
+    return null;
+  }
+
+  QuotaInfo? _findQuota(String id) {
+    for (final quota in widget.controller.quotas) {
+      if (quota.id == id) return quota;
+    }
+    return null;
+  }
+
+  String _quotaLabel(String id) {
+    final quota = _findQuota(id);
+    if (quota == null) return shortId(id);
+    return '${quota.quotaNo} · ${widget.controller.participantLabel(quota.participantId)}';
+  }
+
+  void _applyPool(PoolInfo pool) {
     _pool = pool;
     _poolLookup.text = pool.id;
     _quotaPoolId.text = pool.id;
@@ -136,7 +196,46 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     _quotaScale.text = '${pool.scale}';
     _quotaPolicy.text = pool.policyVersion;
     _drawPolicy.text = pool.policyVersion;
-    if (remember) widget.controller.rememberPool(pool);
+    widget.controller.selectPool(pool.id);
+  }
+
+  void _applyQuota(QuotaInfo quota) {
+    _quota = quota;
+    _quotaLookup.text = quota.id;
+    _drawPoolId.text = quota.poolId;
+    widget.controller.quotaParticipantIds[quota.id] = quota.participantId;
+    widget.controller.selectQuota(quota.id);
+    _revEffective.text = '1';
+    _revTarget.text = majorInputFromMoney(quota.targetAmount);
+    _revInstallment.text = majorInputFromMoney(quota.installmentAmount);
+    _revTermMonths.text = '${quota.installmentCount}';
+    _revPolicy.text = quota.policyVersion;
+    _transferPolicy.text = quota.policyVersion;
+    _transferFee.text = majorInputFromMoney(
+      Money(
+        currency: quota.targetAmount.currency,
+        amount: 0,
+        scale: quota.targetAmount.scale,
+      ),
+    );
+    if (_allocQuotaId == null || _allocQuotaId!.trim().isEmpty) {
+      _applyAllocQuota(quota.id);
+    }
+  }
+
+  void _applyAllocQuota(String? quotaId) {
+    _allocQuotaId = quotaId;
+    if (quotaId == null || quotaId.trim().isEmpty) return;
+    final quota = _findQuota(quotaId);
+    if (quota == null) return;
+    _allocAmount.text = majorInputFromMoney(quota.targetAmount);
+    _allocPolicy.text = quota.policyVersion;
+    _allocReason = switch (quota.deliveryStrategy) {
+      'DELIVERY_STRATEGY_SEQUENTIAL' => 'REASON_CODE_SEQUENTIAL_DELIVERY',
+      'DELIVERY_STRATEGY_SPLIT' => 'REASON_CODE_SPLIT_DELIVERY',
+      'DELIVERY_STRATEGY_ACCELERATED' => 'REASON_CODE_ACCELERATED_DELIVERY',
+      _ => 'REASON_CODE_LOTTERY_DRAW',
+    };
   }
 
   Future<void> _createPool() async {
@@ -174,6 +273,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
         _poolBusy = false;
         _applyPool(pool);
       });
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -191,7 +291,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       setState(
         () => _poolActionError = _localError(
           'REQUEST_VALIDATION_FAILED',
-          'Bir havuz kimliği girin.',
+          'Bir havuz seçin veya havuz kimliği girin.',
         ),
       );
       return;
@@ -233,6 +333,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
         _poolActionBusy = false;
         _applyPool(updated);
       });
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -245,6 +346,15 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
   Future<void> _createQuota() async {
     final api = widget.controller.api;
     if (api == null) return;
+    if (_quotaPoolId.text.trim().isEmpty) {
+      setState(
+        () => _quotaError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Bir havuz seçin.',
+        ),
+      );
+      return;
+    }
     final scale = int.tryParse(_quotaScale.text.trim());
     final count = int.tryParse(_quotaCount.text.trim());
     final targetPeriod = int.tryParse(_quotaTargetPeriod.text.trim());
@@ -292,6 +402,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       _quotaBusy = true;
       _quotaError = null;
       _transitionError = null;
+      _revisionResult = null;
+      _transferResult = null;
     });
     try {
       final quota = await api.createQuota(
@@ -314,11 +426,9 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       widget.controller.rememberParticipant(participantId, participantName);
       setState(() {
         _quotaBusy = false;
-        _quota = quota;
-        _quotaLookup.text = quota.id;
-        _drawPoolId.text = quota.poolId;
+        _applyQuota(quota);
       });
-      widget.controller.rememberQuota(quota);
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -337,7 +447,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       setState(
         () => _transitionError = _localError(
           'REQUEST_VALIDATION_FAILED',
-          'Bir kota kimliği girin.',
+          'Bir kota seçin veya kota kimliği girin.',
         ),
       );
       return;
@@ -345,16 +455,16 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     setState(() {
       _quotaBusy = true;
       _transitionError = null;
+      _revisionResult = null;
+      _transferResult = null;
     });
     try {
       final quota = await api.getQuota(id);
       if (!mounted) return;
       setState(() {
         _quotaBusy = false;
-        _quota = quota;
-        _drawPoolId.text = quota.poolId;
+        _applyQuota(quota);
       });
-      widget.controller.rememberQuota(quota);
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -380,9 +490,9 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       if (!mounted) return;
       setState(() {
         _transitionBusy = false;
-        _quota = updated;
+        _applyQuota(updated);
       });
-      widget.controller.rememberQuota(updated);
+      await widget.controller.refreshLists();
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {
@@ -392,9 +502,275 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     }
   }
 
+  Future<void> _createAllocation() async {
+    final api = widget.controller.api;
+    final quotaId = _allocQuotaId;
+    if (api == null) return;
+    if (quotaId == null || quotaId.trim().isEmpty) {
+      setState(
+        () => _allocError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Bir kota seçin.',
+        ),
+      );
+      return;
+    }
+    final quota = _findQuota(quotaId);
+    if (quota == null) {
+      setState(
+        () => _allocError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Seçili kota listede bulunamadı. Listeyi yenileyin.',
+        ),
+      );
+      return;
+    }
+    final period = int.tryParse(_allocPeriod.text.trim());
+    if (period == null || period <= 0) {
+      setState(
+        () => _allocError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Dönem pozitif bir tam sayı olmalıdır.',
+        ),
+      );
+      return;
+    }
+    final scale = quota.targetAmount.scale;
+    int amount;
+    try {
+      amount = parseMajorToMinor(_allocAmount.text, scale);
+    } on FormatException catch (error) {
+      setState(
+        () => _allocError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          error.message,
+        ),
+      );
+      return;
+    }
+    final policyVersion = _allocPolicy.text.trim();
+    if (policyVersion.isEmpty) {
+      setState(
+        () => _allocError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Politika sürümü gerekli.',
+        ),
+      );
+      return;
+    }
+    final money = Money(
+      currency: quota.targetAmount.currency,
+      amount: amount,
+      scale: scale,
+    );
+    setState(() {
+      _allocBusy = true;
+      _allocError = null;
+    });
+    try {
+      final allocation = await api.createAllocation(
+        quotaId: quota.id,
+        period: period,
+        amount: money,
+        holdAmount: money,
+        policyVersion: policyVersion,
+        reasonCode: _allocReason,
+        drawEntryId: _allocDrawEntry.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _allocBusy = false;
+        _createdAllocation = allocation;
+      });
+      await widget.controller.refreshLists();
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _allocBusy = false;
+        _allocError = error;
+      });
+    }
+  }
+
+  Future<void> _reviseQuota() async {
+    final api = widget.controller.api;
+    final quota = _quota;
+    if (api == null || quota == null) return;
+    final effectivePeriod = int.tryParse(_revEffective.text.trim());
+    final termMonths = int.tryParse(_revTermMonths.text.trim());
+    if (effectivePeriod == null ||
+        effectivePeriod <= 0 ||
+        termMonths == null ||
+        termMonths <= 0) {
+      setState(
+        () => _revError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Başlangıç dönemi ve yeni vade pozitif tam sayı olmalıdır.',
+        ),
+      );
+      return;
+    }
+    final scale = quota.targetAmount.scale;
+    int target;
+    int installment;
+    try {
+      target = parseMajorToMinor(_revTarget.text, scale);
+      installment = parseMajorToMinor(_revInstallment.text, scale);
+    } on FormatException catch (error) {
+      setState(
+        () =>
+            _revError = _localError('REQUEST_VALIDATION_FAILED', error.message),
+      );
+      return;
+    }
+    final policyVersion = _revPolicy.text.trim();
+    if (policyVersion.isEmpty) {
+      setState(
+        () => _revError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Politika sürümü gerekli.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _revBusy = true;
+      _revError = null;
+    });
+    try {
+      final result = await api.reviseQuota(
+        quotaId: quota.id,
+        effectivePeriod: effectivePeriod,
+        newTargetAmount: Money(
+          currency: quota.targetAmount.currency,
+          amount: target,
+          scale: scale,
+        ),
+        newInstallmentAmount: Money(
+          currency: quota.targetAmount.currency,
+          amount: installment,
+          scale: scale,
+        ),
+        newTermMonths: termMonths,
+        policyVersion: policyVersion,
+      );
+      if (!mounted) return;
+      setState(() {
+        _revBusy = false;
+        _revisionResult = result;
+        _applyQuota(result.quota);
+      });
+      await widget.controller.refreshLists();
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _revBusy = false;
+        _revError = error;
+      });
+    }
+  }
+
+  Future<void> _transferQuota() async {
+    final api = widget.controller.api;
+    final quota = _quota;
+    if (api == null || quota == null) return;
+    final advancedId = _transferToId.text.trim();
+    final name = _transferName.text.trim();
+    final generated = advancedId.isEmpty;
+    final toParticipantId = generated ? newUuidV4() : advancedId;
+    final scale = quota.targetAmount.scale;
+    int fee;
+    try {
+      fee = parseMajorToMinor(_transferFee.text, scale);
+    } on FormatException catch (error) {
+      setState(
+        () => _transferError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          error.message,
+        ),
+      );
+      return;
+    }
+    if (_transferFeePayer == 'TRANSFER_FEE_PAYER_NONE' && fee != 0) {
+      setState(
+        () => _transferError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Ücret ödeyicisi “Ücret yok” iken devir ücreti 0 olmalıdır.',
+        ),
+      );
+      return;
+    }
+    if (_transferFeePayer != 'TRANSFER_FEE_PAYER_NONE' && fee <= 0) {
+      setState(
+        () => _transferError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Seçilen ücret ödeyicisi için pozitif bir devir ücreti girin.',
+        ),
+      );
+      return;
+    }
+    final policyVersion = _transferPolicy.text.trim();
+    if (policyVersion.isEmpty) {
+      setState(
+        () => _transferError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Politika sürümü gerekli.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _transferBusy = true;
+      _transferError = null;
+    });
+    try {
+      final result = await api.transferQuota(
+        quotaId: quota.id,
+        toParticipantId: toParticipantId,
+        transferFee: Money(
+          currency: quota.targetAmount.currency,
+          amount: fee,
+          scale: scale,
+        ),
+        feePayer: _transferFeePayer,
+        policyVersion: policyVersion,
+      );
+      if (!mounted) return;
+      if (generated) {
+        widget.controller.rememberParticipant(
+          toParticipantId,
+          name.isEmpty ? 'Yeni Katılımcı' : name,
+        );
+      }
+      setState(() {
+        _transferBusy = false;
+        _transferResult = result;
+        _applyQuota(result.quota);
+        _transferToId.clear();
+      });
+      await widget.controller.refreshLists();
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _transferBusy = false;
+        _transferError = error;
+      });
+    }
+  }
+
   Future<void> _runDraw() async {
     final api = widget.controller.api;
     if (api == null) return;
+    final poolId = _drawPoolId.text.trim();
+    if (poolId.isEmpty) {
+      setState(
+        () => _drawError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Bir havuz seçin.',
+        ),
+      );
+      return;
+    }
     final period = int.tryParse(_drawPeriod.text.trim());
     final drawNo = int.tryParse(_drawNo.text.trim());
     if (period == null || period <= 0 || drawNo == null || drawNo <= 0) {
@@ -412,7 +788,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     });
     try {
       final draw = await api.runDraw(
-        poolId: _drawPoolId.text.trim(),
+        poolId: poolId,
         period: period,
         drawNo: drawNo,
         seed: _drawSeed.text,
@@ -435,40 +811,89 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         _buildPoolCard(),
         const SizedBox(height: 16),
         _buildQuotaCard(),
+        if (_quota != null) ...<Widget>[
+          const SizedBox(height: 16),
+          _buildRevisionCard(),
+          const SizedBox(height: 16),
+          _buildTransferCard(),
+        ],
+        const SizedBox(height: 16),
+        _buildAllocationCard(),
         const SizedBox(height: 16),
         _buildDrawCard(),
+        if (controller.listsError != null) ...<Widget>[
+          const SizedBox(height: 12),
+          InlineBanner(
+            tone: BannerTone.warning,
+            message: 'Kayıtlı listeler yenilenemedi. Bağlantıyı kontrol edip “Listeyi yenile” düğmesini kullanın.',
+          ),
+        ],
       ],
     );
   }
 
+  Widget _refreshButton() {
+    final controller = widget.controller;
+    return OutlinedButton.icon(
+      onPressed: controller.listsBusy ? null : controller.refreshLists,
+      icon: controller.listsBusy
+          ? const InlineSpinner(size: 14)
+          : const Icon(Icons.refresh_rounded, size: 16),
+      label: const Text('Listeyi yenile'),
+    );
+  }
+
   Widget _buildPoolCard() {
+    final controller = widget.controller;
+    final selectedPoolId =
+        controller.pools.any((pool) => pool.id == _poolLookup.text.trim())
+        ? _poolLookup.text.trim()
+        : null;
     return SectionCard(
       title: 'Havuzlar',
       subtitle: 'Havuz oluşturun, aktive edin veya kapatın; kayıtlı havuzlardan seçin.',
+      trailing: _refreshButton(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (widget.controller.recentPools.isNotEmpty) ...<Widget>[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final ref in widget.controller.recentPools)
-                  ActionChip(
-                    avatar: const Icon(Icons.history_rounded, size: 16),
-                    label: Text(ref.label),
-                    onPressed: _poolActionBusy ? null : () => _loadPool(ref.id),
+          if (controller.pools.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Henüz kayıtlı havuz yok. Aşağıdaki formla ilk havuzu oluşturun veya Genel Bakış’tan demo havuzunu başlatın.',
+            )
+          else
+            SelectField<String>(
+              label: 'Kayıtlı havuz',
+              value: selectedPoolId,
+              options: <SelectOption<String>>[
+                for (final pool in controller.pools)
+                  SelectOption<String>(
+                    value: pool.id,
+                    label:
+                        '${pool.code} · ${pool.name} · ${enumLabel(pool.status)}',
                   ),
               ],
+              enabled: !_poolActionBusy,
+              prefixIcon: const Icon(
+                Icons.account_balance_wallet_outlined,
+                size: 18,
+              ),
+              onChanged: (value) {
+                if (value == null) return;
+                _poolLookup.text = value;
+                _loadPool(value);
+              },
             ),
-            const SizedBox(height: 14),
-          ],
+          const SizedBox(height: 14),
+          const Divider(),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 12,
             runSpacing: 12,
@@ -611,27 +1036,40 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
           const SizedBox(height: 18),
           const Divider(),
           const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _poolLookup,
-                  enabled: !_poolActionBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Havuz kimliği ile yükle (gelişmiş)',
-                    prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
-                  ),
-                  onSubmitted: (_) => _loadPool(),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(top: 8),
+              title: const Text(
+                'Gelişmiş: havuz kimliği ile yükle',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _poolLookup,
+                        enabled: !_poolActionBusy,
+                        decoration: const InputDecoration(
+                          labelText: 'Havuz kimliği (UUID)',
+                          prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
+                        ),
+                        onSubmitted: (_) => _loadPool(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: _poolActionBusy ? null : () => _loadPool(),
+                      icon: const Icon(Icons.search_rounded, size: 17),
+                      label: const Text('Havuzu yükle'),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: _poolActionBusy ? null : () => _loadPool(),
-                icon: const Icon(Icons.search_rounded, size: 17),
-                label: const Text('Havuzu yükle'),
-              ),
-            ],
+              ],
+            ),
           ),
           if (_poolActionError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -642,7 +1080,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             const EmptyState(
               icon: Icons.account_balance_wallet_outlined,
               title: 'Henüz havuz seçilmedi',
-              message: 'Yeni bir havuz oluşturun veya bu oturumdaki havuzlardan birini seçin.',
+              message: 'Yeni bir havuz oluşturun veya kayıtlı havuzlardan birini seçin.',
             )
           else ...<Widget>[
             Row(
@@ -719,38 +1157,89 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
   }
 
   Widget _buildQuotaCard() {
+    final controller = widget.controller;
+    final selectedQuotaId =
+        controller.quotas.any((quota) => quota.id == _quotaLookup.text.trim())
+        ? _quotaLookup.text.trim()
+        : null;
+    final selectedFormPoolId =
+        controller.pools.any((pool) => pool.id == _quotaPoolId.text.trim())
+        ? _quotaPoolId.text.trim()
+        : null;
     return SectionCard(
       title: 'Katılımcı Kotaları',
       subtitle: 'Aktif bir havuza katılımcı ekleyin, kota durumunu ilerletin veya kayıtlı kotalardan seçin.',
+      trailing: _refreshButton(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          if (widget.controller.recentQuotas.isNotEmpty) ...<Widget>[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final ref in widget.controller.recentQuotas)
-                  ActionChip(
-                    avatar: const Icon(Icons.history_rounded, size: 16),
-                    label: Text(ref.label),
-                    onPressed: _quotaBusy ? null : () => _loadQuota(ref.id),
+          if (controller.quotas.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Henüz kayıtlı kota yok. Aşağıdaki formla ilk kotayı oluşturun.',
+            )
+          else
+            SelectField<String>(
+              label: 'Kayıtlı kota',
+              value: selectedQuotaId,
+              options: <SelectOption<String>>[
+                for (final quota in controller.quotas)
+                  SelectOption<String>(
+                    value: quota.id,
+                    label:
+                        '${quota.quotaNo} · ${controller.participantLabel(quota.participantId)} · ${enumLabel(quota.state)}',
                   ),
               ],
+              enabled: !_quotaBusy,
+              prefixIcon: const Icon(Icons.person_outline_rounded, size: 18),
+              onChanged: (value) {
+                if (value == null) return;
+                _quotaLookup.text = value;
+                _loadQuota(value);
+              },
             ),
-            const SizedBox(height: 14),
-          ],
+          const SizedBox(height: 14),
+          const Divider(),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 12,
             runSpacing: 12,
             children: <Widget>[
               _field(
                 320,
-                TextField(
-                  controller: _quotaPoolId,
-                  enabled: !_quotaBusy,
-                  decoration: const InputDecoration(labelText: 'Havuz kimliği'),
-                ),
+                controller.pools.isEmpty
+                    ? const TextField(
+                        enabled: false,
+                        decoration: InputDecoration(
+                          labelText: 'Havuz',
+                          hintText: 'Önce havuz oluşturun',
+                        ),
+                      )
+                    : SelectField<String>(
+                        label: 'Havuz',
+                        value: selectedFormPoolId,
+                        options: <SelectOption<String>>[
+                          for (final pool in controller.pools)
+                            SelectOption<String>(
+                              value: pool.id,
+                              label:
+                                  '${pool.code} · ${pool.name} · ${enumLabel(pool.status)}',
+                            ),
+                        ],
+                        enabled: !_quotaBusy,
+                        onChanged: (value) {
+                          if (value == null) return;
+                          setState(() {
+                            _quotaPoolId.text = value;
+                            final pool = _findPool(value);
+                            if (pool != null) {
+                              _quotaCurrency.text = pool.currency;
+                              _quotaScale.text = '${pool.scale}';
+                              _quotaPolicy.text = pool.policyVersion;
+                            }
+                          });
+                        },
+                      ),
               ),
               _field(
                 140,
@@ -853,7 +1342,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_ACCELERATED',
-                      child: Text('Koşullu erken'),
+                      child: Text('Koşullu erken teslimat'),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_REVISED',
@@ -908,27 +1397,40 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
           const SizedBox(height: 18),
           const Divider(),
           const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  controller: _quotaLookup,
-                  enabled: !_quotaBusy,
-                  decoration: const InputDecoration(
-                    labelText: 'Kota kimliği ile yükle (gelişmiş)',
-                    prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
-                  ),
-                  onSubmitted: (_) => _loadQuota(),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(top: 8),
+              title: const Text(
+                'Gelişmiş: kota kimliği ile yükle',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Expanded(
+                      child: TextField(
+                        controller: _quotaLookup,
+                        enabled: !_quotaBusy,
+                        decoration: const InputDecoration(
+                          labelText: 'Kota kimliği (UUID)',
+                          prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
+                        ),
+                        onSubmitted: (_) => _loadQuota(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: _quotaBusy ? null : _loadQuota,
+                      icon: const Icon(Icons.search_rounded, size: 17),
+                      label: const Text('Kotayı yükle'),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: _quotaBusy ? null : _loadQuota,
-                icon: const Icon(Icons.search_rounded, size: 17),
-                label: const Text('Kotayı yükle'),
-              ),
-            ],
+              ],
+            ),
           ),
           if (_transitionError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -939,7 +1441,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             const EmptyState(
               icon: Icons.person_search_rounded,
               title: 'Henüz kota seçilmedi',
-              message: 'Yeni bir katılımcı kotası oluşturun veya bu oturumdaki kotalardan birini seçin. Oluşturduğunuz kotalar Katılımcı görünümünde de seçilebilir.',
+              message: 'Yeni bir katılımcı kotası oluşturun veya kayıtlı kotalardan birini seçin. Kota seçtiğinizde revizyon ve devir formları burada açılır.',
             )
           else ...<Widget>[
             Row(
@@ -973,7 +1475,7 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 InfoEntry('Politika sürümü', _quota!.policyVersion),
                 InfoEntry(
                   'Katılımcı',
-                  widget.controller.participantLabel(_quota!.participantId),
+                  controller.participantLabel(_quota!.participantId),
                 ),
                 InfoEntry(
                   'Havuz kimliği',
@@ -1087,10 +1589,14 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     );
   }
 
-  Widget _buildDrawCard() {
+  Widget _buildRevisionCard() {
+    final quota = _quota!;
+    final result = _revisionResult;
+    final currency = quota.targetAmount.currency;
     return SectionCard(
-      title: 'Kura çekimi',
-      subtitle: 'Aktif ve kura yöntemli bir havuzda aynı seed ile her zaman aynı sonucu veren kura çekin.',
+      title: 'Kota revizyonu',
+      subtitle:
+          '${quota.quotaNo} için gelecek taksitleri yeni hedef, taksit ve vadeye göre revize edin. Eski koşullar revizyon kaydında saklanır; vadesi gelmiş veya ödenmiş taksitler revizyonu engeller.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -1099,13 +1605,565 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
             runSpacing: 12,
             children: <Widget>[
               _field(
-                320,
+                130,
                 TextField(
-                  controller: _drawPoolId,
-                  enabled: !_drawBusy,
-                  decoration: const InputDecoration(labelText: 'Havuz kimliği'),
+                  controller: _revEffective,
+                  enabled: !_revBusy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Başlangıç dönemi',
+                  ),
                 ),
               ),
+              _field(
+                170,
+                TextField(
+                  controller: _revTarget,
+                  enabled: !_revBusy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Yeni hedef tutar',
+                    suffixText: currency,
+                  ),
+                ),
+              ),
+              _field(
+                170,
+                TextField(
+                  controller: _revInstallment,
+                  enabled: !_revBusy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Yeni aylık taksit',
+                    suffixText: currency,
+                  ),
+                ),
+              ),
+              _field(
+                130,
+                TextField(
+                  controller: _revTermMonths,
+                  enabled: !_revBusy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Yeni vade (ay)',
+                  ),
+                ),
+              ),
+              _field(
+                150,
+                TextField(
+                  controller: _revPolicy,
+                  enabled: !_revBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Politika sürümü',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: _revBusy ? null : _reviseQuota,
+            icon: _revBusy
+                ? const InlineSpinner(size: 16)
+                : const Icon(Icons.edit_calendar_outlined, size: 18),
+            label: Text(_revBusy ? 'Revize ediliyor' : 'Kotayı revize et'),
+          ),
+          if (_revError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            ApiErrorPanel(error: _revError!),
+          ],
+          if (result != null) ...<Widget>[
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 12),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Revizyon kaydı',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                ReasonRow(
+                  reasonCode: result.revision.reasonCode,
+                  policyVersion: result.revision.policyVersion,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            InfoGrid(
+              entries: <InfoEntry>[
+                InfoEntry(
+                  'Başlangıç dönemi',
+                  '${result.revision.effectivePeriod}',
+                ),
+                InfoEntry(
+                  'Hedef tutar',
+                  '${formatMoney(result.revision.oldTargetAmount)} → ${formatMoney(result.revision.newTargetAmount)}',
+                ),
+                InfoEntry(
+                  'Aylık taksit',
+                  '${formatMoney(result.revision.oldInstallmentAmount)} → ${formatMoney(result.revision.newInstallmentAmount)}',
+                ),
+                InfoEntry(
+                  'Vade',
+                  '${result.revision.oldTermMonths} ay → ${result.revision.newTermMonths} ay',
+                ),
+                InfoEntry(
+                  'Revizyon kimliği',
+                  CodeBadge(
+                    value: result.revision.id,
+                    copyable: true,
+                    label: 'Revizyon',
+                    copyLabel: 'Revizyon kimliği',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTransferCard() {
+    final quota = _quota!;
+    final controller = widget.controller;
+    final result = _transferResult;
+    final currency = quota.targetAmount.currency;
+    return SectionCard(
+      title: 'Kota devri',
+      subtitle: 'Kotayı yeni bir katılımcıya devredin. Alıcı adı verirseniz kimlik otomatik oluşturulur; mevcut bir katılımcıya devretmek için gelişmiş alana UUID girin. Sunucu teminat ve kota durumu kontrollerini uygular.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: <Widget>[
+              _field(
+                230,
+                TextField(
+                  controller: _transferName,
+                  enabled: !_transferBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Yeni katılımcı adı',
+                    helperText: 'Alıcı kimliği boşsa kullanılır',
+                  ),
+                ),
+              ),
+              _field(
+                170,
+                SelectField<String>(
+                  label: 'Ücret ödeyicisi',
+                  value: _transferFeePayer,
+                  enabled: !_transferBusy,
+                  options: const <SelectOption<String>>[
+                    SelectOption(
+                      value: 'TRANSFER_FEE_PAYER_NONE',
+                      label: 'Ücret yok',
+                    ),
+                    SelectOption(
+                      value: 'TRANSFER_FEE_PAYER_TRANSFEROR',
+                      label: 'Devreden öder',
+                    ),
+                    SelectOption(
+                      value: 'TRANSFER_FEE_PAYER_TRANSFEREE',
+                      label: 'Devralan öder',
+                    ),
+                    SelectOption(
+                      value: 'TRANSFER_FEE_PAYER_SHARED',
+                      label: 'Paylaşılır',
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _transferFeePayer = value);
+                  },
+                ),
+              ),
+              _field(
+                160,
+                TextField(
+                  controller: _transferFee,
+                  enabled: !_transferBusy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Devir ücreti',
+                    suffixText: currency,
+                  ),
+                ),
+              ),
+              _field(
+                150,
+                TextField(
+                  controller: _transferPolicy,
+                  enabled: !_transferBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Politika sürümü',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(top: 8),
+              title: const Text(
+                'Gelişmiş: mevcut katılımcı kimliği ile devret',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+              children: <Widget>[
+                TextField(
+                  controller: _transferToId,
+                  enabled: !_transferBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Alıcı katılımcı kimliği (isteğe bağlı UUID)',
+                    helperText: 'Doluysa yeni katılımcı adı yerine bu kimlik kullanılır',
+                    prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _transferBusy ? null : _transferQuota,
+            icon: _transferBusy
+                ? const InlineSpinner(size: 16)
+                : const Icon(Icons.swap_horiz_rounded, size: 18),
+            label: Text(_transferBusy ? 'Devrediliyor' : 'Kotayı devret'),
+          ),
+          if (_transferError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            ApiErrorPanel(error: _transferError!),
+          ],
+          if (result != null) ...<Widget>[
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 12),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Devir kaydı',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                StatusChip(label: result.transfer.state),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ReasonRow(
+              reasonCode: result.transfer.reasonCode,
+              policyVersion: result.transfer.policyVersion,
+            ),
+            const SizedBox(height: 12),
+            InfoGrid(
+              entries: <InfoEntry>[
+                InfoEntry(
+                  'Devreden',
+                  controller.participantLabel(
+                    result.transfer.fromParticipantId,
+                  ),
+                ),
+                InfoEntry(
+                  'Devralan',
+                  controller.participantLabel(result.transfer.toParticipantId),
+                ),
+                InfoEntry(
+                  'Devir ücreti',
+                  formatMoney(result.transfer.transferFee),
+                ),
+                InfoEntry(
+                  'Ücret ödeyicisi',
+                  enumLabel(result.transfer.feePayer),
+                ),
+                InfoEntry(
+                  'Tamamlanma',
+                  formatTimestamp(result.transfer.completedAt),
+                ),
+                InfoEntry(
+                  'Devir kimliği',
+                  CodeBadge(
+                    value: result.transfer.id,
+                    copyable: true,
+                    label: 'Devir',
+                    copyLabel: 'Devir kimliği',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAllocationCard() {
+    final controller = widget.controller;
+    final selectedAllocQuotaId =
+        controller.quotas.any((quota) => quota.id == _allocQuotaId)
+        ? _allocQuotaId
+        : null;
+    final selectedQuota = _allocQuotaId == null
+        ? null
+        : _findQuota(_allocQuotaId!);
+    final currency = selectedQuota?.targetAmount.currency ?? 'TRY';
+    return SectionCard(
+      title: 'Teslimat planları',
+      subtitle: 'Kayıtlı teslimat planlarını görün ve seçili kota için taslak plan oluşturun. Plan tutarı hold olarak ayrılır; gerçek fonlama dönem kapanışında belirlenir.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Kayıtlı planlar (${controller.allocations.length})',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (controller.allocations.isEmpty)
+            Text(
+              'Henüz teslimat planı yok.',
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 38,
+                dataRowMinHeight: 44,
+                dataRowMaxHeight: 54,
+                columnSpacing: 20,
+                columns: const <DataColumn>[
+                  DataColumn(label: Text('Kota')),
+                  DataColumn(label: Text('Dönem')),
+                  DataColumn(label: Text('Tutar')),
+                  DataColumn(label: Text('Durum')),
+                  DataColumn(label: Text('Karar')),
+                  DataColumn(label: Text('Plan kimliği')),
+                ],
+                rows: <DataRow>[
+                  for (final allocation in controller.allocations)
+                    DataRow(
+                      cells: <DataCell>[
+                        DataCell(Text(_quotaLabel(allocation.quotaId))),
+                        DataCell(Text('${allocation.period}. dönem')),
+                        DataCell(Text(formatMoney(allocation.amount))),
+                        DataCell(StatusChip(label: allocation.state)),
+                        DataCell(
+                          Text(
+                            reasonLabel(allocation.reasonCode),
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                        DataCell(
+                          CodeBadge(
+                            value: allocation.id,
+                            copyable: true,
+                            label: 'Plan',
+                            copyLabel: 'Plan kimliği',
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+          const Divider(),
+          const SizedBox(height: 12),
+          if (controller.quotas.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Teslimat planı oluşturmak için önce bir kota gerekir.',
+            )
+          else ...<Widget>[
+            SelectField<String>(
+              label: 'Plan kotası',
+              value: selectedAllocQuotaId,
+              enabled: !_allocBusy,
+              options: <SelectOption<String>>[
+                for (final quota in controller.quotas)
+                  SelectOption<String>(
+                    value: quota.id,
+                    label:
+                        '${quota.quotaNo} · ${controller.participantLabel(quota.participantId)} · ${enumLabel(quota.state)}',
+                  ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _applyAllocQuota(value));
+              },
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: <Widget>[
+                _field(
+                  120,
+                  TextField(
+                    controller: _allocPeriod,
+                    enabled: !_allocBusy,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Dönem'),
+                  ),
+                ),
+                _field(
+                  170,
+                  TextField(
+                    controller: _allocAmount,
+                    enabled: !_allocBusy,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Plan tutarı',
+                      helperText: 'Hold olarak ayrılır',
+                      suffixText: currency,
+                    ),
+                  ),
+                ),
+                _field(
+                  220,
+                  SelectField<String>(
+                    label: 'Karar kodu',
+                    value: _allocReason,
+                    enabled: !_allocBusy,
+                    options: const <SelectOption<String>>[
+                      SelectOption(
+                        value: 'REASON_CODE_LOTTERY_DRAW',
+                        label: 'Kura çekimi',
+                      ),
+                      SelectOption(
+                        value: 'REASON_CODE_SEQUENTIAL_DELIVERY',
+                        label: 'Sıralı teslimat',
+                      ),
+                      SelectOption(
+                        value: 'REASON_CODE_SPLIT_DELIVERY',
+                        label: 'Parçalı teslimat',
+                      ),
+                      SelectOption(
+                        value: 'REASON_CODE_ACCELERATED_DELIVERY',
+                        label: 'Koşullu erken teslimat',
+                      ),
+                      SelectOption(
+                        value: 'REASON_CODE_REVISION',
+                        label: 'Kota revizyonu',
+                      ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() => _allocReason = value);
+                    },
+                  ),
+                ),
+                _field(
+                  150,
+                  TextField(
+                    controller: _allocPolicy,
+                    enabled: !_allocBusy,
+                    decoration: const InputDecoration(
+                      labelText: 'Politika sürümü',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _allocDrawEntry,
+              enabled: !_allocBusy,
+              decoration: const InputDecoration(
+                labelText: 'Kura kaydı kimliği (isteğe bağlı)',
+                helperText: 'Kura ile seçilen kota için ilgili çekiliş kaydı girilebilir',
+                prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _allocBusy ? null : _createAllocation,
+              icon: _allocBusy
+                  ? const InlineSpinner(size: 16)
+                  : const Icon(Icons.fact_check_outlined, size: 18),
+              label: Text(
+                _allocBusy ? 'Plan oluşturuluyor' : 'Teslimat planı oluştur',
+              ),
+            ),
+            if (_createdAllocation != null) ...<Widget>[
+              const SizedBox(height: 12),
+              InlineBanner(
+                tone: BannerTone.success,
+                icon: Icons.check_circle_outline_rounded,
+                message:
+                    'Teslimat planı oluşturuldu: ${formatMoney(_createdAllocation!.amount)} · ${enumLabel(_createdAllocation!.state)}',
+              ),
+            ],
+            if (_allocError != null) ...<Widget>[
+              const SizedBox(height: 12),
+              ApiErrorPanel(error: _allocError!),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDrawCard() {
+    final controller = widget.controller;
+    final selectedDrawPoolId =
+        controller.pools.any((pool) => pool.id == _drawPoolId.text.trim())
+        ? _drawPoolId.text.trim()
+        : null;
+    return SectionCard(
+      title: 'Kura çekimi',
+      subtitle: 'Aktif ve kura yöntemli bir havuzda aynı seed ile her zaman aynı sonucu veren kura çekin.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (controller.pools.isEmpty)
+            const InlineBanner(
+              icon: Icons.info_outline_rounded,
+              message: 'Kura çekmek için önce bir havuz oluşturun.',
+            )
+          else
+            SelectField<String>(
+              label: 'Havuz',
+              value: selectedDrawPoolId,
+              enabled: !_drawBusy,
+              options: <SelectOption<String>>[
+                for (final pool in controller.pools)
+                  SelectOption<String>(
+                    value: pool.id,
+                    label:
+                        '${pool.code} · ${pool.name} · ${enumLabel(pool.status)}',
+                  ),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() {
+                  _drawPoolId.text = value;
+                  final pool = _findPool(value);
+                  if (pool != null) _drawPolicy.text = pool.policyVersion;
+                });
+              },
+            ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: <Widget>[
               _field(
                 105,
                 TextField(
@@ -1238,10 +2296,17 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                         ),
                         const SizedBox(height: 2),
                         Text(
+                          _quotaLabel(entry.quotaId),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
                           entry.quotaId,
                           style: const TextStyle(
                             fontFamily: 'monospace',
-                            fontSize: 11.5,
+                            fontSize: 10.5,
                           ),
                         ),
                       ],

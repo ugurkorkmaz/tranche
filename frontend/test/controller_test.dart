@@ -5,8 +5,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tranche_frontend/core/api_client.dart';
 import 'package:tranche_frontend/core/jwt.dart';
-import 'package:tranche_frontend/core/models.dart';
-import 'package:tranche_frontend/core/money.dart';
 import 'package:tranche_frontend/state/app_controller.dart';
 
 http.Response jsonResponse(Object body, {int status = 200}) {
@@ -154,62 +152,189 @@ void main() {
     expect(controller.connectionError, contains('UNAUTHENTICATED'));
   });
 
-  test(
-    'tracks recent workspace references and clears them when server changes',
-    () async {
-      final controller = AppController(
-        initialBaseUrl: 'http://localhost:8080',
-        clientFactory: mockApiFactory(authMode: 'disabled'),
-      );
-      await controller.connect();
-      const pool = PoolInfo(
-        id: 'p-1',
-        code: 'DEMO-1',
-        name: 'Demo pool',
-        currency: 'TRY',
-        scale: 2,
-        deliveryStrategy: 'DELIVERY_STRATEGY_LOTTERY',
-        status: 'POOL_STATUS_DRAFT',
-        branchId: '',
-        policyVersion: 'v1',
-        startsOn: '2030-01-31',
-        endsOn: '',
-        createdAt: null,
-        updatedAt: null,
-      );
-      final quota = QuotaInfo(
-        id: 'q-1',
-        poolId: 'p-1',
-        quotaNo: 'Q-101',
-        participantId: 'u-1',
-        state: 'QUOTA_STATE_PENDING',
-        targetAmount: const Money(currency: 'TRY', amount: 1200000, scale: 2),
-        paidAmount: const Money(currency: 'TRY', amount: 0, scale: 2),
-        installmentAmount: const Money(
-          currency: 'TRY',
-          amount: 100000,
-          scale: 2,
-        ),
-        installmentCount: 12,
-        targetPeriod: 3,
-        deliveryStrategy: 'DELIVERY_STRATEGY_LOTTERY',
-        branchId: '',
-        policyVersion: 'v1',
-        createdAt: null,
-        updatedAt: null,
-      );
-      controller.rememberPool(pool);
-      controller.rememberQuota(quota);
-      expect(controller.selectedPoolId, 'p-1');
-      expect(controller.selectedQuotaId, 'q-1');
-      expect(controller.recentPools.single.id, 'p-1');
-      expect(controller.recentQuotas.single.label, 'Q-101 · Katılımcı u-1');
+  test('loads workspace lists and clears them when server changes', () async {
+    final requested = <String>[];
+    final controller = AppController(
+      initialBaseUrl: 'http://localhost:8080',
+      clientFactory: (baseUrl, token) {
+        return ApiClient(
+          baseUrl: baseUrl,
+          token: token,
+          httpClient: MockClient((request) async {
+            final path = request.url.path;
+            requested.add('${request.method} $path');
+            if (path == '/v1/client-config') {
+              return jsonResponse(<String, dynamic>{
+                'api_version': 'v1',
+                'auth_mode': 'disabled',
+                'demo_mode': false,
+              });
+            }
+            if (path == '/v1/pools') {
+              return jsonResponse(<String, dynamic>{
+                'pools': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'id': 'p-1',
+                    'code': 'DEMO-1',
+                    'name': 'Demo pool',
+                    'currency': <String, dynamic>{
+                      'currency': 'TRY',
+                      'scale': 2,
+                    },
+                    'delivery_strategy': 'DELIVERY_STRATEGY_LOTTERY',
+                    'status': 'POOL_STATUS_ACTIVE',
+                    'policy_version': 'v1',
+                  },
+                ],
+              });
+            }
+            if (path == '/v1/quotas') {
+              return jsonResponse(<String, dynamic>{
+                'quotas': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'id': 'q-1',
+                    'pool_id': 'p-1',
+                    'quota_no': 'Q-101',
+                    'participant_id': 'u-1',
+                    'state': 'QUOTA_STATE_ACTIVE',
+                    'target_amount': <String, dynamic>{
+                      'currency': 'TRY',
+                      'amount': '1200000',
+                      'scale': 2,
+                    },
+                    'paid_amount': <String, dynamic>{
+                      'currency': 'TRY',
+                      'amount': '0',
+                      'scale': 2,
+                    },
+                    'installment_amount': <String, dynamic>{
+                      'currency': 'TRY',
+                      'amount': '100000',
+                      'scale': 2,
+                    },
+                    'installment_count': 12,
+                    'target_period': 3,
+                    'delivery_strategy': 'DELIVERY_STRATEGY_LOTTERY',
+                    'policy_version': 'v1',
+                  },
+                ],
+              });
+            }
+            if (path == '/v1/allocations') {
+              return jsonResponse(<String, dynamic>{
+                'allocations': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'id': 'a-1',
+                    'quota_id': 'q-1',
+                    'pool_id': 'p-1',
+                    'plan': <String, dynamic>{
+                      'quota_id': 'q-1',
+                      'period': 2,
+                      'amount': <String, dynamic>{
+                        'currency': 'TRY',
+                        'amount': '1200000',
+                        'scale': 2,
+                      },
+                      'funding_mix': <String, dynamic>{},
+                      'policy_version': 'v1',
+                      'reason_code': 'REASON_CODE_LOTTERY_DRAW',
+                    },
+                    'state': 'ALLOCATION_STATE_DRAFT',
+                    'reason_code': 'REASON_CODE_LOTTERY_DRAW',
+                  },
+                ],
+              });
+            }
+            if (path == '/v1/bridge-facilities') {
+              return jsonResponse(<String, dynamic>{
+                'facilities': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'id': 'f-1',
+                    'code': 'BR-1',
+                    'provider_name': 'Bridge Bank',
+                    'cap_amount': <String, dynamic>{
+                      'currency': 'TRY',
+                      'amount': '5000000',
+                      'scale': 2,
+                    },
+                    'fee_bps': 150,
+                    'status': 'BRIDGE_FACILITY_STATUS_ACTIVE',
+                    'policy_version': 'v1',
+                  },
+                ],
+              });
+            }
+            if (path == '/v1/collaterals') {
+              return jsonResponse(<String, dynamic>{
+                'collaterals': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'id': 'c-1',
+                    'quota_id': 'q-1',
+                    'participant_id': 'u-1',
+                    'collateral_type': 'PROPERTY',
+                    'appraised_value': <String, dynamic>{
+                      'currency': 'TRY',
+                      'amount': '500000',
+                      'scale': 2,
+                    },
+                    'state': 'COLLATERAL_STATE_PLEDGED',
+                    'policy_version': 'v1',
+                  },
+                ],
+              });
+            }
+            if (path == '/v1/defaults') {
+              return jsonResponse(<String, dynamic>{
+                'defaults': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'id': 'd-1',
+                    'quota_id': 'q-1',
+                    'state': 'DEFAULT_STATE_OPEN',
+                    'missed_amount': <String, dynamic>{
+                      'currency': 'TRY',
+                      'amount': '100000',
+                      'scale': 2,
+                    },
+                    'policy_version': 'v1',
+                    'reason_code': 'REASON_CODE_COLLATERAL_DEFAULT',
+                  },
+                ],
+              });
+            }
+            return jsonResponse(<String, dynamic>{
+              'code': 'NOT_FOUND',
+              'message': 'missing',
+            }, status: 404);
+          }),
+        );
+      },
+    );
+    await controller.connect();
+    await controller.refreshLists();
+    expect(controller.listsError, isNull);
+    expect(controller.pools.single.code, 'DEMO-1');
+    expect(controller.quotas.single.quotaNo, 'Q-101');
+    expect(controller.allocations.single.period, 2);
+    expect(controller.bridgeFacilities.single.code, 'BR-1');
+    expect(controller.collaterals.single.collateralType, 'PROPERTY');
+    expect(controller.defaults.single.state, 'DEFAULT_STATE_OPEN');
+    expect(controller.quotaParticipantIds['q-1'], 'u-1');
 
-      await controller.connect(baseUrl: 'http://127.0.0.1:8080');
-      expect(controller.baseUrl, 'http://127.0.0.1:8080');
-      expect(controller.recentPools, isEmpty);
-      expect(controller.recentQuotas, isEmpty);
-      expect(controller.selectedPoolId, isNull);
-    },
-  );
+    controller.selectQuota('q-1');
+    expect(controller.selectedQuotaId, 'q-1');
+    expect(controller.selectedPoolId, 'p-1');
+    expect(requested, contains('GET /v1/pools'));
+    expect(requested, contains('GET /v1/defaults'));
+
+    await controller.connect(baseUrl: 'http://127.0.0.1:8080');
+    expect(controller.baseUrl, 'http://127.0.0.1:8080');
+    expect(controller.pools, isEmpty);
+    expect(controller.quotas, isEmpty);
+    expect(controller.allocations, isEmpty);
+    expect(controller.bridgeFacilities, isEmpty);
+    expect(controller.collaterals, isEmpty);
+    expect(controller.defaults, isEmpty);
+    expect(controller.selectedPoolId, isNull);
+    expect(controller.selectedQuotaId, isNull);
+  });
 }

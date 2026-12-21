@@ -75,7 +75,244 @@ class _OverviewViewState extends State<OverviewView> {
           _buildIntro(context, controller)
         else
           _buildDemoStory(context, controller, summary),
+        const SizedBox(height: 16),
+        _buildWorkspaceSection(context, controller),
       ],
+    );
+  }
+
+  String _poolLabel(AppController controller, String id) {
+    for (final pool in controller.pools) {
+      if (pool.id == id) return '${pool.code} · ${pool.name}';
+    }
+    return shortId(id);
+  }
+
+  String _quotaLabel(AppController controller, String id) {
+    for (final quota in controller.quotas) {
+      if (quota.id == id) {
+        return '${quota.quotaNo} · ${controller.participantLabel(quota.participantId)}';
+      }
+    }
+    return shortId(id);
+  }
+
+  Widget _countChip(IconData icon, String label, int count) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F5F0),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 16, color: AppColors.brand),
+          const SizedBox(width: 6),
+          Text(
+            '$label: $count',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWorkspaceSection(
+    BuildContext context,
+    AppController controller,
+  ) {
+    final hasAny =
+        controller.pools.isNotEmpty ||
+        controller.quotas.isNotEmpty ||
+        controller.allocations.isNotEmpty ||
+        controller.bridgeFacilities.isNotEmpty ||
+        controller.collaterals.isNotEmpty ||
+        controller.defaults.isNotEmpty;
+    final poolHeaders = <String>['Kod', 'Havuz', 'Durum', 'Yöntem'];
+    final pools = <List<String>>[
+      for (final pool in controller.pools)
+        <String>[
+          pool.code,
+          pool.name,
+          enumLabel(pool.status),
+          enumLabel(pool.deliveryStrategy),
+        ],
+    ];
+    final quotaHeaders = <String>[
+      'Kota',
+      'Katılımcı',
+      'Havuz',
+      'Durum',
+      'Ödenen / Hedef',
+    ];
+    final quotas = <List<String>>[
+      for (final quota in controller.quotas)
+        <String>[
+          quota.quotaNo,
+          controller.participantLabel(quota.participantId),
+          _poolLabel(controller, quota.poolId),
+          enumLabel(quota.state),
+          '${formatMoney(quota.paidAmount)} / ${formatMoney(quota.targetAmount)}',
+        ],
+    ];
+    final allocationHeaders = <String>[
+      'Kota',
+      'Dönem',
+      'Tutar',
+      'Durum',
+      'Karar',
+    ];
+    final allocations = <List<String>>[
+      for (final item in controller.allocations)
+        <String>[
+          _quotaLabel(controller, item.quotaId),
+          '${item.period}. dönem',
+          formatMoney(item.amount),
+          enumLabel(item.state),
+          reasonLabel(item.reasonCode),
+        ],
+    ];
+    final facilityHeaders = <String>[
+      'Kod',
+      'Sağlayıcı',
+      'Limit',
+      'Ücret',
+      'Durum',
+    ];
+    final facilities = <List<String>>[
+      for (final item in controller.bridgeFacilities)
+        <String>[
+          item.code,
+          item.providerName,
+          formatMoney(item.capAmount),
+          '${item.feeBps} bps',
+          enumLabel(item.status),
+        ],
+    ];
+    final collateralHeaders = <String>['Tür', 'Katılımcı', 'Değer', 'Durum'];
+    final collaterals = <List<String>>[
+      for (final item in controller.collaterals)
+        <String>[
+          item.collateralType,
+          controller.participantLabel(item.participantId),
+          formatMoney(item.appraisedValue),
+          enumLabel(item.state),
+        ],
+    ];
+    final defaultHeaders = <String>['Kota', 'Durum', 'Geciken tutar', 'Açılış'];
+    final defaults = <List<String>>[
+      for (final item in controller.defaults)
+        <String>[
+          _quotaLabel(controller, item.quotaId),
+          enumLabel(item.state),
+          formatMoney(item.missedAmount),
+          formatTimestamp(item.openedAt),
+        ],
+    ];
+    return SectionCard(
+      title: 'Kayıtlı çalışma alanı',
+      subtitle: 'Sunucudaki havuz, kota, teslimat planı, köprü tesisi, teminat ve temerrüt kayıtları canlı listelerden gelir.',
+      trailing: OutlinedButton.icon(
+        onPressed: controller.listsBusy ? null : controller.refreshLists,
+        icon: controller.listsBusy
+            ? const InlineSpinner(size: 14)
+            : const Icon(Icons.refresh_rounded, size: 16),
+        label: const Text('Listeyi yenile'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              _countChip(
+                Icons.account_balance_wallet_outlined,
+                'Havuz',
+                controller.pools.length,
+              ),
+              _countChip(
+                Icons.person_outline_rounded,
+                'Kota',
+                controller.quotas.length,
+              ),
+              _countChip(
+                Icons.fact_check_outlined,
+                'Teslimat planı',
+                controller.allocations.length,
+              ),
+              _countChip(
+                Icons.account_balance_outlined,
+                'Köprü tesisi',
+                controller.bridgeFacilities.length,
+              ),
+              _countChip(
+                Icons.home_work_outlined,
+                'Teminat',
+                controller.collaterals.length,
+              ),
+              _countChip(
+                Icons.report_outlined,
+                'Temerrüt',
+                controller.defaults.length,
+              ),
+            ],
+          ),
+          if (controller.listsError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            const InlineBanner(
+              tone: BannerTone.warning,
+              message: 'Kayıtlı listeler yenilenemedi. Bağlantıyı kontrol edip “Listeyi yenile” düğmesini kullanın.',
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (!hasAny)
+            Text(
+              'Henüz kayıtlı kayıt yok. Operatör görünümünden havuz ve kota oluşturun veya yukarıdan demo havuzunu başlatın.',
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          else ...<Widget>[
+            if (pools.isNotEmpty)
+              _WorkspaceTable(
+                title: 'Havuzlar',
+                headers: poolHeaders,
+                rows: pools,
+              ),
+            if (quotas.isNotEmpty)
+              _WorkspaceTable(
+                title: 'Kotalar',
+                headers: quotaHeaders,
+                rows: quotas,
+              ),
+            if (allocations.isNotEmpty)
+              _WorkspaceTable(
+                title: 'Teslimat planları',
+                headers: allocationHeaders,
+                rows: allocations,
+              ),
+            if (facilities.isNotEmpty)
+              _WorkspaceTable(
+                title: 'Köprü tesisleri',
+                headers: facilityHeaders,
+                rows: facilities,
+              ),
+            if (collaterals.isNotEmpty)
+              _WorkspaceTable(
+                title: 'Teminatlar',
+                headers: collateralHeaders,
+                rows: collaterals,
+              ),
+            if (defaults.isNotEmpty)
+              _WorkspaceTable(
+                title: 'Temerrütler',
+                headers: defaultHeaders,
+                rows: defaults,
+              ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1005,6 +1242,55 @@ class _TechnicalDetails extends StatelessWidget {
                   value: summary.allocation.policyVersion,
                   mono: false,
                 ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceTable extends StatelessWidget {
+  const _WorkspaceTable({
+    required this.title,
+    required this.headers,
+    required this.rows,
+  });
+
+  final String title;
+  final List<String> headers;
+  final List<List<String>> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '$title (${rows.length})',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingRowHeight: 36,
+              dataRowMinHeight: 38,
+              dataRowMaxHeight: 48,
+              columnSpacing: 20,
+              columns: <DataColumn>[
+                for (final header in headers) DataColumn(label: Text(header)),
+              ],
+              rows: <DataRow>[
+                for (final row in rows)
+                  DataRow(
+                    cells: <DataCell>[
+                      for (final cell in row) DataCell(Text(cell)),
+                    ],
+                  ),
               ],
             ),
           ),
