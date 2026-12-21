@@ -99,7 +99,8 @@ time, and last error, and uses ledger idempotency scope
 
 Delivery is at-least-once: a worker that crashes after claiming leaves a lease
 that expires so another worker can reclaim the event; consumers should be
-idempotent by `event_id` or `dedupe_key`.
+idempotent by `event_id` or `dedupe_key`. The outbox replay procedure and
+rollback steps are in [docs/recovery.md](./recovery.md).
 
 ## Leases and worker
 

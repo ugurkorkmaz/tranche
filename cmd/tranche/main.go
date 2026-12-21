@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 
 	"github.com/ugurkorkmaz/tranche/internal/api"
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/ledger"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
 	"github.com/ugurkorkmaz/tranche/internal/simulator"
 )
 
@@ -26,7 +29,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: tranche <migrate|serve|simulate>")
+		return fmt.Errorf("usage: tranche <migrate|serve|simulate|verify-ledger|verify-snapshots>")
 	}
 	switch args[0] {
 	case "migrate":
@@ -41,8 +44,12 @@ func run(args []string) error {
 		return runServe()
 	case "simulate":
 		return runSimulate(args[1:])
+	case "verify-ledger":
+		return runVerifyLedger(args[1:])
+	case "verify-snapshots":
+		return runVerifySnapshots(args[1:])
 	default:
-		return fmt.Errorf("usage: tranche <migrate|serve|simulate>")
+		return fmt.Errorf("usage: tranche <migrate|serve|simulate|verify-ledger|verify-snapshots>")
 	}
 }
 
@@ -171,5 +178,115 @@ func runSimulate(args []string) error {
 		return fmt.Errorf("encode simulation report: %w", err)
 	}
 	fmt.Println(string(output))
+	return nil
+}
+
+func opsDatabaseURL(flagValue string) (string, error) {
+	if strings.TrimSpace(flagValue) != "" {
+		return strings.TrimSpace(flagValue), nil
+	}
+	dsn := strings.TrimSpace(os.Getenv("TRANCHE_DATABASE_URL"))
+	if dsn == "" {
+		return "", fmt.Errorf("database URL is required: set TRANCHE_DATABASE_URL or -database-url")
+	}
+	return dsn, nil
+}
+
+func openOpsDatabase(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, fmt.Errorf("connect database: %w", err)
+	}
+	if err := db.Ping(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("ping database: %w", err)
+	}
+	return db, nil
+}
+
+func runVerifyLedger(args []string) error {
+	flags := flag.NewFlagSet("verify-ledger", flag.ContinueOnError)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL (defaults to TRANCHE_DATABASE_URL)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("verify-ledger: unexpected arguments: %v", flags.Args())
+	}
+	dsn, err := opsDatabaseURL(*databaseURL)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	db, err := openOpsDatabase(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var reports []ledger.ReconciliationReport
+	var checkErr error
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		reports, checkErr = ledger.ReconcileAll(ctx, tx)
+		return nil
+	}); err != nil {
+		return err
+	}
+	balanced := checkErr == nil
+	for _, report := range reports {
+		if !report.Balanced {
+			balanced = false
+		}
+	}
+	output, err := json.MarshalIndent(struct {
+		Balanced bool                          `json:"balanced"`
+		Reports  []ledger.ReconciliationReport `json:"reports"`
+	}{Balanced: balanced, Reports: reports}, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode ledger check report: %w", err)
+	}
+	fmt.Println(string(output))
+	if checkErr != nil {
+		return checkErr
+	}
+	return nil
+}
+
+func runVerifySnapshots(args []string) error {
+	flags := flag.NewFlagSet("verify-snapshots", flag.ContinueOnError)
+	databaseURL := flags.String("database-url", "", "PostgreSQL URL (defaults to TRANCHE_DATABASE_URL)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("verify-snapshots: unexpected arguments: %v", flags.Args())
+	}
+	dsn, err := opsDatabaseURL(*databaseURL)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	db, err := openOpsDatabase(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var report policy.SnapshotVerificationReport
+	var checkErr error
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		report, checkErr = policy.VerifySnapshots(ctx, tx)
+		return nil
+	}); err != nil {
+		return err
+	}
+	output, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode snapshot verification report: %w", err)
+	}
+	fmt.Println(string(output))
+	if checkErr != nil {
+		return checkErr
+	}
 	return nil
 }

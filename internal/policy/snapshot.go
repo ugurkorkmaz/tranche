@@ -59,7 +59,22 @@ func verifySignedSnapshot(
 	key SigningKey,
 	snapshot SignedSnapshot,
 ) error {
-	if key.Status != "ACTIVE" {
+	return verifySnapshot(
+		policyKey, version, expression, inputSchemaVersion, checksum, key, snapshot, true,
+	)
+}
+
+func verifySnapshot(
+	policyKey string,
+	version int32,
+	expression string,
+	inputSchemaVersion string,
+	checksum []byte,
+	key SigningKey,
+	snapshot SignedSnapshot,
+	requireActiveKey bool,
+) error {
+	if requireActiveKey && key.Status != "ACTIVE" {
 		return fmt.Errorf("%w: %s", ErrSigningKeyNotActive, key.ID)
 	}
 	if key.Algorithm != SupportedAlgorithmEd25519 || snapshot.SignatureAlgorithm != SupportedAlgorithmEd25519 {

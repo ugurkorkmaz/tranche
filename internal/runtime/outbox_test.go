@@ -734,3 +734,128 @@ func TestSimRunLifecycle(t *testing.T) {
 		t.Fatalf("missing sim run error = %v, want ErrSimRunNotFound", err)
 	}
 }
+
+func TestOutboxReplayPartialOutageDrill(t *testing.T) {
+	db, _ := openRuntimeTestPool(t)
+	ctx := context.Background()
+	const dedupeKey = "partial-outage-drill-1"
+
+	var event runtime.OutboxEvent
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		event, err = runtime.WriteOutboxEventInCommand(ctx, tx, runtime.OutboxEventInput{
+			AggregateType: "pool",
+			AggregateID:   testEntityA,
+			EventType:     "PoolPaymentRecorded",
+			DedupeKey:     dedupeKey,
+			Payload:       json.RawMessage(`{"amount":1000}`),
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("write outage drill event: %v", err)
+	}
+
+	// Simulate a partial outage: the consumer fails and exhausts attempts.
+	outageWorker := runtime.Worker{
+		Owner:       "outage-worker",
+		BatchSize:   10,
+		LeaseTTL:    time.Minute,
+		RetryDelay:  0,
+		MaxAttempts: 1,
+		Handler: func(context.Context, runtime.OutboxEvent) error {
+			return errors.New("downstream outage")
+		},
+	}
+	result, err := outageWorker.RunOnce(ctx, db)
+	if err != nil || result.Claimed != 1 || result.Failed != 1 {
+		t.Fatalf("outage worker result=%+v err=%v", result, err)
+	}
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		event, err = runtime.GetOutboxEvent(ctx, tx, event.EventID)
+		return err
+	}); err != nil {
+		t.Fatalf("get failed event: %v", err)
+	}
+	if event.Status != runtime.OutboxStatusFailed {
+		t.Fatalf("event status after outage = %s, want FAILED", event.Status)
+	}
+
+	// Operator replays the failed event; replay is itself idempotent.
+	var replayed runtime.OutboxEvent
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		replayed, err = runtime.ReplayOutboxEvent(ctx, tx, runtime.ReplayOutboxInput{
+			IdempotencyKey: "outage-replay-1",
+			EventID:        event.EventID,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("replay failed event: %v", err)
+	}
+	if replayed.EventID != event.EventID || replayed.Status != runtime.OutboxStatusPending {
+		t.Fatalf("replayed event = %+v", replayed)
+	}
+	var replayConfirmed runtime.OutboxEvent
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		replayConfirmed, err = runtime.ReplayOutboxEvent(ctx, tx, runtime.ReplayOutboxInput{
+			IdempotencyKey: "outage-replay-1",
+			EventID:        event.EventID,
+		})
+		return err
+	}); err != nil || !replayConfirmed.Replayed || replayConfirmed.EventID != event.EventID {
+		t.Fatalf("confirmed replay = %+v err=%v", replayConfirmed, err)
+	}
+
+	// A downstream consumer deduplicates at-least-once deliveries by event_id.
+	sideEffects := map[string]int{}
+	seenEvents := map[string]bool{}
+	deliveries := 0
+	consumerWorker := runtime.Worker{
+		Owner:       "recovery-worker",
+		BatchSize:   10,
+		LeaseTTL:    time.Minute,
+		MaxAttempts: 3,
+		Handler: func(_ context.Context, item runtime.OutboxEvent) error {
+			deliveries++
+			if seenEvents[item.EventID] {
+				return nil
+			}
+			seenEvents[item.EventID] = true
+			sideEffects[item.DedupeKey]++
+			return nil
+		},
+	}
+	result, err = consumerWorker.RunOnce(ctx, db)
+	if err != nil || result.Published != 1 || deliveries != 1 {
+		t.Fatalf("recovery worker result=%+v err=%v deliveries=%d", result, err, deliveries)
+	}
+	if sideEffects[dedupeKey] != 1 {
+		t.Fatalf("side effects after recovery = %d, want 1", sideEffects[dedupeKey])
+	}
+
+	// Replaying an already-published event delivers it again, but consumer
+	// deduplication keeps side effects exactly once and no new event row.
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := runtime.ReplayOutboxEvent(ctx, tx, runtime.ReplayOutboxInput{
+			IdempotencyKey: "outage-replay-2",
+			EventID:        event.EventID,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("replay published event: %v", err)
+	}
+	result, err = consumerWorker.RunOnce(ctx, db)
+	if err != nil || result.Published != 1 || deliveries != 2 {
+		t.Fatalf("second recovery worker result=%+v err=%v deliveries=%d", result, err, deliveries)
+	}
+	if sideEffects[dedupeKey] != 1 {
+		t.Fatalf("side effects after duplicate delivery = %d, want 1", sideEffects[dedupeKey])
+	}
+	assertRuntimeCount(t, ctx, db, "outbox rows for dedupe key", 1,
+		`SELECT count(*) FROM runtime.outbox_events WHERE dedupe_key = $1`, dedupeKey)
+	assertRuntimeCount(t, ctx, db, "published event rows", 1,
+		`SELECT count(*) FROM runtime.outbox_events WHERE event_id = $1::uuid AND status = 'PUBLISHED' AND attempts = 3`,
+		event.EventID)
+}

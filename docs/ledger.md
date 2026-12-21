@@ -87,3 +87,9 @@ rounding threshold.
 total debit equals total credit, stores the canonical JSON payload and a SHA-256
 checksum in `ledger.snapshots`, and returns the snapshot. Snapshot rows and
 journal rows are append-only in the database.
+
+`ledger.ReconcileAll` derives the full `[MIN(occurred_at), MAX(occurred_at)]`
+window per currency and scale, runs `ReconcilePeriod` for each bucket, and
+returns all reports plus any drift errors. The CLI exposes it as
+`tranche verify-ledger` for restore drills and operations checks; see
+[docs/recovery.md](./recovery.md).
