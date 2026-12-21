@@ -30,6 +30,7 @@ const (
 	LiquidityService_GetLiquidityPosition_FullMethodName = "/tranche.liquidity.v1.LiquidityService/GetLiquidityPosition"
 	LiquidityService_ConfigureReserve_FullMethodName     = "/tranche.liquidity.v1.LiquidityService/ConfigureReserve"
 	LiquidityService_CreateBridgeFacility_FullMethodName = "/tranche.liquidity.v1.LiquidityService/CreateBridgeFacility"
+	LiquidityService_ListBridgeFacilities_FullMethodName = "/tranche.liquidity.v1.LiquidityService/ListBridgeFacilities"
 	LiquidityService_OpenBridgeTranche_FullMethodName    = "/tranche.liquidity.v1.LiquidityService/OpenBridgeTranche"
 	LiquidityService_RepayBridgeTranche_FullMethodName   = "/tranche.liquidity.v1.LiquidityService/RepayBridgeTranche"
 	LiquidityService_RecordSlip_FullMethodName           = "/tranche.liquidity.v1.LiquidityService/RecordSlip"
@@ -68,6 +69,12 @@ type LiquidityServiceClient interface {
 	// be positive with an explicit currency and scale, and fee_bps must be
 	// between 0 and 100000. A new facility starts in ACTIVE status.
 	CreateBridgeFacility(ctx context.Context, in *CreateBridgeFacilityRequest, opts ...grpc.CallOption) (*CreateBridgeFacilityResponse, error)
+	// Lists bridge facilities ordered by creation time descending, then id.
+	//
+	// Returns active, suspended, and closed facilities with their cap, fee, and
+	// policy version. The current handler returns all facilities and leaves the
+	// page metadata unset. Requires at least the member role.
+	ListBridgeFacilities(ctx context.Context, in *ListBridgeFacilitiesRequest, opts ...grpc.CallOption) (*ListBridgeFacilitiesResponse, error)
 	// Opens bridge capacity under a facility for one pool.
 	//
 	// The facility must be ACTIVE and its currency and scale must match the
@@ -162,6 +169,16 @@ func (c *liquidityServiceClient) CreateBridgeFacility(ctx context.Context, in *C
 	return out, nil
 }
 
+func (c *liquidityServiceClient) ListBridgeFacilities(ctx context.Context, in *ListBridgeFacilitiesRequest, opts ...grpc.CallOption) (*ListBridgeFacilitiesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBridgeFacilitiesResponse)
+	err := c.cc.Invoke(ctx, LiquidityService_ListBridgeFacilities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *liquidityServiceClient) OpenBridgeTranche(ctx context.Context, in *OpenBridgeTrancheRequest, opts ...grpc.CallOption) (*OpenBridgeTrancheResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(OpenBridgeTrancheResponse)
@@ -243,6 +260,12 @@ type LiquidityServiceServer interface {
 	// be positive with an explicit currency and scale, and fee_bps must be
 	// between 0 and 100000. A new facility starts in ACTIVE status.
 	CreateBridgeFacility(context.Context, *CreateBridgeFacilityRequest) (*CreateBridgeFacilityResponse, error)
+	// Lists bridge facilities ordered by creation time descending, then id.
+	//
+	// Returns active, suspended, and closed facilities with their cap, fee, and
+	// policy version. The current handler returns all facilities and leaves the
+	// page metadata unset. Requires at least the member role.
+	ListBridgeFacilities(context.Context, *ListBridgeFacilitiesRequest) (*ListBridgeFacilitiesResponse, error)
 	// Opens bridge capacity under a facility for one pool.
 	//
 	// The facility must be ACTIVE and its currency and scale must match the
@@ -315,6 +338,9 @@ func (UnimplementedLiquidityServiceServer) ConfigureReserve(context.Context, *Co
 }
 func (UnimplementedLiquidityServiceServer) CreateBridgeFacility(context.Context, *CreateBridgeFacilityRequest) (*CreateBridgeFacilityResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateBridgeFacility not implemented")
+}
+func (UnimplementedLiquidityServiceServer) ListBridgeFacilities(context.Context, *ListBridgeFacilitiesRequest) (*ListBridgeFacilitiesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBridgeFacilities not implemented")
 }
 func (UnimplementedLiquidityServiceServer) OpenBridgeTranche(context.Context, *OpenBridgeTrancheRequest) (*OpenBridgeTrancheResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method OpenBridgeTranche not implemented")
@@ -402,6 +428,24 @@ func _LiquidityService_CreateBridgeFacility_Handler(srv interface{}, ctx context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(LiquidityServiceServer).CreateBridgeFacility(ctx, req.(*CreateBridgeFacilityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _LiquidityService_ListBridgeFacilities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBridgeFacilitiesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LiquidityServiceServer).ListBridgeFacilities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LiquidityService_ListBridgeFacilities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LiquidityServiceServer).ListBridgeFacilities(ctx, req.(*ListBridgeFacilitiesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -514,6 +558,10 @@ var LiquidityService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateBridgeFacility",
 			Handler:    _LiquidityService_CreateBridgeFacility_Handler,
+		},
+		{
+			MethodName: "ListBridgeFacilities",
+			Handler:    _LiquidityService_ListBridgeFacilities_Handler,
 		},
 		{
 			MethodName: "OpenBridgeTranche",

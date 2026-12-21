@@ -244,3 +244,21 @@ func (h *LiquidityHandler) ClosePeriod(ctx context.Context, req *liquidityv1.Clo
 	}
 	return response, nil
 }
+
+func (h *LiquidityHandler) ListBridgeFacilities(ctx context.Context, _ *liquidityv1.ListBridgeFacilitiesRequest) (*liquidityv1.ListBridgeFacilitiesResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := liquidity.ListBridgeFacilities(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	response := &liquidityv1.ListBridgeFacilitiesResponse{
+		Facilities: make([]*liquidityv1.BridgeFacility, 0, len(items)),
+	}
+	for _, item := range items {
+		response.Facilities = append(response.Facilities, toProtoBridgeFacility(item))
+	}
+	return response, nil
+}

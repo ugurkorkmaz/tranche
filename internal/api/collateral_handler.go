@@ -213,3 +213,39 @@ func (h *CollateralHandler) GetDefault(ctx context.Context, req *collateralv1.Ge
 	}
 	return &collateralv1.GetDefaultResponse{DefaultRecord: toProtoCollateralDefault(item)}, nil
 }
+
+func (h *CollateralHandler) ListCollaterals(ctx context.Context, req *collateralv1.ListCollateralsRequest) (*collateralv1.ListCollateralsResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := collateral.ListCollaterals(ctx, tx, req.QuotaId)
+	if err != nil {
+		return nil, err
+	}
+	response := &collateralv1.ListCollateralsResponse{
+		Collaterals: make([]*collateralv1.Collateral, 0, len(items)),
+	}
+	for _, item := range items {
+		response.Collaterals = append(response.Collaterals, toProtoCollateral(item))
+	}
+	return response, nil
+}
+
+func (h *CollateralHandler) ListDefaults(ctx context.Context, req *collateralv1.ListDefaultsRequest) (*collateralv1.ListDefaultsResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := collateral.ListDefaults(ctx, tx, req.QuotaId)
+	if err != nil {
+		return nil, err
+	}
+	response := &collateralv1.ListDefaultsResponse{
+		Defaults: make([]*collateralv1.CollateralDefault, 0, len(items)),
+	}
+	for _, item := range items {
+		response.Defaults = append(response.Defaults, toProtoCollateralDefault(item))
+	}
+	return response, nil
+}

@@ -425,3 +425,66 @@ func (h *PoolHandler) RecordQuotaPayment(ctx context.Context, req *poolv1.Record
 		Schedule: toProtoSchedule(result.Schedule),
 	}, nil
 }
+
+func (h *PoolHandler) ListPools(ctx context.Context, req *poolv1.ListPoolsRequest) (*poolv1.ListPoolsResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	status := poolStatusFromProto(req.Status)
+	if req.Status != poolv1.PoolStatus_POOL_STATUS_UNSPECIFIED && status == "" {
+		return nil, fmt.Errorf("%w: unknown pool status", ErrInvalidInput)
+	}
+	items, err := pool.ListPools(ctx, tx, pool.ListPoolsInput{Status: status})
+	if err != nil {
+		return nil, err
+	}
+	response := &poolv1.ListPoolsResponse{Pools: make([]*poolv1.Pool, 0, len(items))}
+	for _, item := range items {
+		response.Pools = append(response.Pools, toProtoPool(item))
+	}
+	return response, nil
+}
+
+func (h *PoolHandler) ListQuotas(ctx context.Context, req *poolv1.ListQuotasRequest) (*poolv1.ListQuotasResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	state := quotaStateFromProto(req.State)
+	if req.State != poolv1.QuotaState_QUOTA_STATE_UNSPECIFIED && state == "" {
+		return nil, fmt.Errorf("%w: unknown quota state", ErrInvalidInput)
+	}
+	items, err := pool.ListQuotas(ctx, tx, pool.ListQuotasInput{
+		PoolID:        req.PoolId,
+		ParticipantID: req.ParticipantId,
+		State:         state,
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := &poolv1.ListQuotasResponse{Quotas: make([]*poolv1.Quota, 0, len(items))}
+	for _, item := range items {
+		response.Quotas = append(response.Quotas, toProtoQuota(item))
+	}
+	return response, nil
+}
+
+func (h *PoolHandler) ListAllocations(ctx context.Context, req *poolv1.ListAllocationsRequest) (*poolv1.ListAllocationsResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := pool.ListAllocations(ctx, tx, pool.ListAllocationsInput{
+		PoolID:  req.PoolId,
+		QuotaID: req.QuotaId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := &poolv1.ListAllocationsResponse{Allocations: make([]*poolv1.PoolAllocation, 0, len(items))}
+	for _, item := range items {
+		response.Allocations = append(response.Allocations, toProtoAllocation(item))
+	}
+	return response, nil
+}

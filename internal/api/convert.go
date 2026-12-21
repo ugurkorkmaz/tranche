@@ -122,6 +122,19 @@ func deliveryStrategyToProto(value string) poolv1.DeliveryStrategy {
 	}
 }
 
+func poolStatusFromProto(value poolv1.PoolStatus) string {
+	switch value {
+	case poolv1.PoolStatus_POOL_STATUS_DRAFT:
+		return pool.PoolStatusDraft
+	case poolv1.PoolStatus_POOL_STATUS_ACTIVE:
+		return pool.PoolStatusActive
+	case poolv1.PoolStatus_POOL_STATUS_CLOSED:
+		return pool.PoolStatusClosed
+	default:
+		return ""
+	}
+}
+
 func poolStatusToProto(value string) poolv1.PoolStatus {
 	switch value {
 	case pool.PoolStatusDraft:

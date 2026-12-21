@@ -43,6 +43,59 @@
   ],
   "paths": {
     "/v1/allocations": {
+      "get": {
+        "summary": "Lists allocation plans ordered by period descending, then creation time\nand id.",
+        "description": "Optional pool_id and quota_id filters must be UUIDs when set. Each item\nincludes its current state, funding mix, conditions, policy version, and\nreason code. The current handler returns all matching rows and leaves the\npage metadata unset. Requires at least the member role.",
+        "operationId": "PoolService_ListAllocations",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListAllocationsResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pool_id",
+            "description": "Optional pool identifier filter. When empty, allocations from every pool\nare returned. A non-empty value must be a UUID.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "quota_id",
+            "description": "Optional quota identifier filter. When empty, allocations for every quota\nare returned. A non-empty value must be a UUID.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      },
       "post": {
         "summary": "Persists one allocation plan in DRAFT state.",
         "description": "The quota must be ACTIVE or ELIGIBLE. The plan currency and scale must\nmatch the quota, the plan amount must be positive and no greater than the\nquota target, and the funding mix parts must be non-negative and sum to\nthe plan amount. plan.policy_version and a non-UNSPECIFIED reason_code are\nrequired, and each condition must have a non-empty code. If draw_entry_id\nis set, the entry must be selected and belong to the same quota, pool, and\nperiod. Period close later replaces hold or draft funding with the final\ncash, reserve, bridge, slipped, or hold mix.",
@@ -226,6 +279,45 @@
       }
     },
     "/v1/bridge-facilities": {
+      "get": {
+        "summary": "Lists bridge facilities ordered by creation time descending, then id.",
+        "description": "Returns active, suspended, and closed facilities with their cap, fee, and\npolicy version. The current handler returns all facilities and leaves the\npage metadata unset. Requires at least the member role.",
+        "operationId": "LiquidityService_ListBridgeFacilities",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListBridgeFacilitiesResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "LiquidityService"
+        ]
+      },
       "post": {
         "summary": "Registers a bridge credit facility.",
         "description": "The code must be unique, the provider name must be non-empty, the cap must\nbe positive with an explicit currency and scale, and fee_bps must be\nbetween 0 and 100000. A new facility starts in ACTIVE status.",
@@ -378,6 +470,52 @@
       }
     },
     "/v1/collaterals": {
+      "get": {
+        "summary": "Lists collateral records ordered by creation time descending, then id.",
+        "description": "An optional quota_id filter must be a UUID when set. Each item contains\nthe collateral header and current appraised value but not its valuation\nhistory; call GetCollateral for valuations. The current handler returns\nall matching rows and leaves the page metadata unset. Requires at least\nthe member role.",
+        "operationId": "CollateralService_ListCollaterals",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListCollateralsResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "quota_id",
+            "description": "Optional quota identifier filter. When empty, collaterals for every quota\nare returned. A non-empty value must be a UUID.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "CollateralService"
+        ]
+      },
       "post": {
         "summary": "Registers a collateral record for a quota and participant.",
         "description": "quota_id and participant_id must be UUIDs, collateral_type must be\nnon-empty, and appraised_value must not be negative. A positive initial\nvalue starts the record as PLEDGED. A zero value starts it as\nPENDING_APPRAISAL until a positive valuation is recorded.",
@@ -600,6 +738,52 @@
       }
     },
     "/v1/defaults": {
+      "get": {
+        "summary": "Lists collateral defaults ordered by opening time descending, then id.",
+        "description": "An optional quota_id filter must be a UUID when set. Actions are omitted\nfrom list items; call GetDefault to read the ordered action trail. The\ncurrent handler returns all matching rows and leaves the page metadata\nunset. Requires at least the member role.",
+        "operationId": "CollateralService_ListDefaults",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListDefaultsResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "quota_id",
+            "description": "Optional quota identifier filter. When empty, defaults for every quota are\nreturned. A non-empty value must be a UUID.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "CollateralService"
+        ]
+      },
       "post": {
         "summary": "Opens a collateral default for a quota.",
         "description": "A quota can have only one unresolved default at a time. When collateral_id\nis supplied, the collateral must belong to the quota, match the\nmissed_amount currency and scale, and be PLEDGED. It moves to\nDEFAULT_TRIGGERED. If reason_code is UNSPECIFIED, the server stores\nCOLLATERAL_DEFAULT.",
@@ -1356,6 +1540,59 @@
       }
     },
     "/v1/pools": {
+      "get": {
+        "summary": "Lists pools ordered by creation time descending, then id.",
+        "description": "An optional status filter returns only pools in that status. When status\nis UNSPECIFIED, pools in every status are returned. The current handler\nreturns all matching rows and leaves the page metadata unset. Requires at\nleast the member role.",
+        "operationId": "PoolService_ListPools",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListPoolsResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "status",
+            "description": "Optional status filter. UNSPECIFIED returns pools in every status.\n\n - POOL_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored pool.\n - POOL_STATUS_DRAFT: The pool is being prepared and does not accept quotas yet.\n - POOL_STATUS_ACTIVE: The pool is open for quotas, draws, and delivery operations.\n - POOL_STATUS_CLOSED: The pool is closed to new quotas and normal operations.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "POOL_STATUS_UNSPECIFIED",
+              "POOL_STATUS_DRAFT",
+              "POOL_STATUS_ACTIVE",
+              "POOL_STATUS_CLOSED"
+            ],
+            "default": "POOL_STATUS_UNSPECIFIED"
+          },
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      },
       "post": {
         "summary": "Creates a new pool in DRAFT status.",
         "description": "code must be unique and non-empty, name must be non-empty, currency must\nhave three uppercase letters and scale between 0 and 9, and\npolicy_version must be non-empty. starts_on and ends_on are optional\nYYYY-MM-DD dates, and ends_on must not be before starts_on. A pool needs\nstarts_on before quotas can be created because schedules use it to build\ndue dates.",
@@ -1699,6 +1936,82 @@
         ],
         "tags": [
           "LiquidityService"
+        ]
+      }
+    },
+    "/v1/quotas": {
+      "get": {
+        "summary": "Lists quotas ordered by creation time descending, then id.",
+        "description": "Optional filters narrow the result by pool id, participant id, and quota\nstate. Empty filter fields match every value; UNSPECIFIED state returns\nquotas in every state. Pool id and participant id must be UUIDs when set.\nThe current handler returns all matching rows and leaves the page metadata\nunset. Requires at least the member role.",
+        "operationId": "PoolService_ListQuotas",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListQuotasResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pool_id",
+            "description": "Optional pool identifier filter. When empty, quotas from every pool are\nreturned. A non-empty value must be a UUID.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "participant_id",
+            "description": "Optional participant identifier filter. When empty, quotas for every\nparticipant are returned. A non-empty value must be a UUID.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "state",
+            "description": "Optional quota state filter. UNSPECIFIED returns quotas in every state.\n\n - QUOTA_STATE_UNSPECIFIED: Default zero value. It is never returned for a stored quota.\n - QUOTA_STATE_PENDING: The quota was created and has not been activated. This is the initial\nstate and the only state that can move to ACTIVE first.\n - QUOTA_STATE_ACTIVE: The quota is active and can receive contributions and allocation plans.\n - QUOTA_STATE_DELINQUENT: The quota has a missed payment or delinquency. It can return to ACTIVE or\nmove to eligible delivery or collateral default handling.\n - QUOTA_STATE_ELIGIBLE: The quota is ready to be scheduled for delivery and can receive allocation\nplans or a lottery draw.\n - QUOTA_STATE_SCHEDULED: Delivery is scheduled and waiting for completion.\n - QUOTA_STATE_DELIVERED: Delivery to the participant completed.\n - QUOTA_STATE_RESCHEDULED: Delivery moved to a later period through a controlled slip.\n - QUOTA_STATE_EARLY_EXIT_SETTLED: The early-exit plan was fully settled from paid-in principal.\n - QUOTA_STATE_TRANSFERRED: The quota changed participant through a completed transfer. The current\ntransfer command keeps the quota operational state and changes the owner\nid, while this state remains available in the state model.\n - QUOTA_STATE_COLLATERAL_DEFAULT: A collateral default is active for the quota.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "QUOTA_STATE_UNSPECIFIED",
+              "QUOTA_STATE_PENDING",
+              "QUOTA_STATE_ACTIVE",
+              "QUOTA_STATE_DELINQUENT",
+              "QUOTA_STATE_ELIGIBLE",
+              "QUOTA_STATE_SCHEDULED",
+              "QUOTA_STATE_DELIVERED",
+              "QUOTA_STATE_RESCHEDULED",
+              "QUOTA_STATE_EARLY_EXIT_SETTLED",
+              "QUOTA_STATE_TRANSFERRED",
+              "QUOTA_STATE_COLLATERAL_DEFAULT"
+            ],
+            "default": "QUOTA_STATE_UNSPECIFIED"
+          },
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "PoolService"
         ]
       }
     },
@@ -4791,6 +5104,24 @@
       },
       "description": "Response containing the chart of accounts."
     },
+    "v1ListAllocationsResponse": {
+      "type": "object",
+      "properties": {
+        "allocations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1PoolAllocation"
+          },
+          "description": "Matching allocations ordered by period descending, creation time, and id."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset because all matching\nallocations fit in one response."
+        }
+      },
+      "description": "Response containing allocation plans."
+    },
     "v1ListBranchesResponse": {
       "type": "object",
       "properties": {
@@ -4809,6 +5140,60 @@
       },
       "description": "Response with branch references."
     },
+    "v1ListBridgeFacilitiesResponse": {
+      "type": "object",
+      "properties": {
+        "facilities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1BridgeFacility"
+          },
+          "description": "Bridge facilities ordered by creation time descending, then id."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset because all\nfacilities fit in one response."
+        }
+      },
+      "description": "Response containing bridge facilities."
+    },
+    "v1ListCollateralsResponse": {
+      "type": "object",
+      "properties": {
+        "collaterals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Collateral"
+          },
+          "description": "Matching collateral headers ordered by creation time descending, then id."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset because all matching\ncollaterals fit in one response."
+        }
+      },
+      "description": "Response containing collateral records."
+    },
+    "v1ListDefaultsResponse": {
+      "type": "object",
+      "properties": {
+        "defaults": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1CollateralDefault"
+          },
+          "description": "Matching defaults ordered by opening time descending, then id. The\nactions field in each item is empty in list responses; call GetDefault for\nthe ordered action trail."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset because all matching\ndefaults fit in one response."
+        }
+      },
+      "description": "Response containing collateral defaults."
+    },
     "v1ListLiensResponse": {
       "type": "object",
       "properties": {
@@ -4822,6 +5207,42 @@
         }
       },
       "description": "Response with the liens of one collateral."
+    },
+    "v1ListPoolsResponse": {
+      "type": "object",
+      "properties": {
+        "pools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Pool"
+          },
+          "description": "Matching pools ordered by creation time descending, then id."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset because all matching\npools fit in one response."
+        }
+      },
+      "description": "Response containing pools."
+    },
+    "v1ListQuotasResponse": {
+      "type": "object",
+      "properties": {
+        "quotas": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Quota"
+          },
+          "description": "Matching quotas ordered by creation time descending, then id."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset because all matching\nquotas fit in one response."
+        }
+      },
+      "description": "Response containing quotas."
     },
     "v1ListSchedulesResponse": {
       "type": "object",

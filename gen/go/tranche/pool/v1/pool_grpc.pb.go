@@ -29,8 +29,10 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	PoolService_CreatePool_FullMethodName            = "/tranche.pool.v1.PoolService/CreatePool"
 	PoolService_GetPool_FullMethodName               = "/tranche.pool.v1.PoolService/GetPool"
+	PoolService_ListPools_FullMethodName             = "/tranche.pool.v1.PoolService/ListPools"
 	PoolService_CreateQuota_FullMethodName           = "/tranche.pool.v1.PoolService/CreateQuota"
 	PoolService_GetQuota_FullMethodName              = "/tranche.pool.v1.PoolService/GetQuota"
+	PoolService_ListQuotas_FullMethodName            = "/tranche.pool.v1.PoolService/ListQuotas"
 	PoolService_RunDraw_FullMethodName               = "/tranche.pool.v1.PoolService/RunDraw"
 	PoolService_CreateAllocation_FullMethodName      = "/tranche.pool.v1.PoolService/CreateAllocation"
 	PoolService_ReviseQuota_FullMethodName           = "/tranche.pool.v1.PoolService/ReviseQuota"
@@ -44,6 +46,7 @@ const (
 	PoolService_ListSchedules_FullMethodName         = "/tranche.pool.v1.PoolService/ListSchedules"
 	PoolService_GetDraw_FullMethodName               = "/tranche.pool.v1.PoolService/GetDraw"
 	PoolService_GetAllocation_FullMethodName         = "/tranche.pool.v1.PoolService/GetAllocation"
+	PoolService_ListAllocations_FullMethodName       = "/tranche.pool.v1.PoolService/ListAllocations"
 	PoolService_GetExit_FullMethodName               = "/tranche.pool.v1.PoolService/GetExit"
 	PoolService_GetTransfer_FullMethodName           = "/tranche.pool.v1.PoolService/GetTransfer"
 )
@@ -73,6 +76,13 @@ type PoolServiceClient interface {
 	// Returns NOT_FOUND when the pool id does not exist. The response includes
 	// currency, strategy, status, policy version, and date bounds.
 	GetPool(ctx context.Context, in *GetPoolRequest, opts ...grpc.CallOption) (*GetPoolResponse, error)
+	// Lists pools ordered by creation time descending, then id.
+	//
+	// An optional status filter returns only pools in that status. When status
+	// is UNSPECIFIED, pools in every status are returned. The current handler
+	// returns all matching rows and leaves the page metadata unset. Requires at
+	// least the member role.
+	ListPools(ctx context.Context, in *ListPoolsRequest, opts ...grpc.CallOption) (*ListPoolsResponse, error)
 	// Creates a quota and its installment schedule inside an ACTIVE pool.
 	//
 	// The quota starts in PENDING state with paid_amount zero. quota_no must be
@@ -90,6 +100,14 @@ type PoolServiceClient interface {
 	// current state, paid and target amounts, delivery terms, and the current
 	// participant.
 	GetQuota(ctx context.Context, in *GetQuotaRequest, opts ...grpc.CallOption) (*GetQuotaResponse, error)
+	// Lists quotas ordered by creation time descending, then id.
+	//
+	// Optional filters narrow the result by pool id, participant id, and quota
+	// state. Empty filter fields match every value; UNSPECIFIED state returns
+	// quotas in every state. Pool id and participant id must be UUIDs when set.
+	// The current handler returns all matching rows and leaves the page metadata
+	// unset. Requires at least the member role.
+	ListQuotas(ctx context.Context, in *ListQuotasRequest, opts ...grpc.CallOption) (*ListQuotasResponse, error)
 	// Runs one deterministic seeded lottery draw for a LOTTERY pool.
 	//
 	// The pool must be ACTIVE and use the LOTTERY strategy. period, draw_no, and
@@ -206,6 +224,14 @@ type PoolServiceClient interface {
 	// includes the plan, current state, funding mix, conditions, and linked draw
 	// entry.
 	GetAllocation(ctx context.Context, in *GetAllocationRequest, opts ...grpc.CallOption) (*GetAllocationResponse, error)
+	// Lists allocation plans ordered by period descending, then creation time
+	// and id.
+	//
+	// Optional pool_id and quota_id filters must be UUIDs when set. Each item
+	// includes its current state, funding mix, conditions, policy version, and
+	// reason code. The current handler returns all matching rows and leaves the
+	// page metadata unset. Requires at least the member role.
+	ListAllocations(ctx context.Context, in *ListAllocationsRequest, opts ...grpc.CallOption) (*ListAllocationsResponse, error)
 	// Reads one early-exit plan with its installment rows.
 	//
 	// Returns NOT_FOUND when the exit id does not exist. Installment rows keep
@@ -246,6 +272,16 @@ func (c *poolServiceClient) GetPool(ctx context.Context, in *GetPoolRequest, opt
 	return out, nil
 }
 
+func (c *poolServiceClient) ListPools(ctx context.Context, in *ListPoolsRequest, opts ...grpc.CallOption) (*ListPoolsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPoolsResponse)
+	err := c.cc.Invoke(ctx, PoolService_ListPools_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *poolServiceClient) CreateQuota(ctx context.Context, in *CreateQuotaRequest, opts ...grpc.CallOption) (*CreateQuotaResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateQuotaResponse)
@@ -260,6 +296,16 @@ func (c *poolServiceClient) GetQuota(ctx context.Context, in *GetQuotaRequest, o
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetQuotaResponse)
 	err := c.cc.Invoke(ctx, PoolService_GetQuota_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) ListQuotas(ctx context.Context, in *ListQuotasRequest, opts ...grpc.CallOption) (*ListQuotasResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListQuotasResponse)
+	err := c.cc.Invoke(ctx, PoolService_ListQuotas_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -396,6 +442,16 @@ func (c *poolServiceClient) GetAllocation(ctx context.Context, in *GetAllocation
 	return out, nil
 }
 
+func (c *poolServiceClient) ListAllocations(ctx context.Context, in *ListAllocationsRequest, opts ...grpc.CallOption) (*ListAllocationsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAllocationsResponse)
+	err := c.cc.Invoke(ctx, PoolService_ListAllocations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *poolServiceClient) GetExit(ctx context.Context, in *GetExitRequest, opts ...grpc.CallOption) (*GetExitResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetExitResponse)
@@ -441,6 +497,13 @@ type PoolServiceServer interface {
 	// Returns NOT_FOUND when the pool id does not exist. The response includes
 	// currency, strategy, status, policy version, and date bounds.
 	GetPool(context.Context, *GetPoolRequest) (*GetPoolResponse, error)
+	// Lists pools ordered by creation time descending, then id.
+	//
+	// An optional status filter returns only pools in that status. When status
+	// is UNSPECIFIED, pools in every status are returned. The current handler
+	// returns all matching rows and leaves the page metadata unset. Requires at
+	// least the member role.
+	ListPools(context.Context, *ListPoolsRequest) (*ListPoolsResponse, error)
 	// Creates a quota and its installment schedule inside an ACTIVE pool.
 	//
 	// The quota starts in PENDING state with paid_amount zero. quota_no must be
@@ -458,6 +521,14 @@ type PoolServiceServer interface {
 	// current state, paid and target amounts, delivery terms, and the current
 	// participant.
 	GetQuota(context.Context, *GetQuotaRequest) (*GetQuotaResponse, error)
+	// Lists quotas ordered by creation time descending, then id.
+	//
+	// Optional filters narrow the result by pool id, participant id, and quota
+	// state. Empty filter fields match every value; UNSPECIFIED state returns
+	// quotas in every state. Pool id and participant id must be UUIDs when set.
+	// The current handler returns all matching rows and leaves the page metadata
+	// unset. Requires at least the member role.
+	ListQuotas(context.Context, *ListQuotasRequest) (*ListQuotasResponse, error)
 	// Runs one deterministic seeded lottery draw for a LOTTERY pool.
 	//
 	// The pool must be ACTIVE and use the LOTTERY strategy. period, draw_no, and
@@ -574,6 +645,14 @@ type PoolServiceServer interface {
 	// includes the plan, current state, funding mix, conditions, and linked draw
 	// entry.
 	GetAllocation(context.Context, *GetAllocationRequest) (*GetAllocationResponse, error)
+	// Lists allocation plans ordered by period descending, then creation time
+	// and id.
+	//
+	// Optional pool_id and quota_id filters must be UUIDs when set. Each item
+	// includes its current state, funding mix, conditions, policy version, and
+	// reason code. The current handler returns all matching rows and leaves the
+	// page metadata unset. Requires at least the member role.
+	ListAllocations(context.Context, *ListAllocationsRequest) (*ListAllocationsResponse, error)
 	// Reads one early-exit plan with its installment rows.
 	//
 	// Returns NOT_FOUND when the exit id does not exist. Installment rows keep
@@ -600,11 +679,17 @@ func (UnimplementedPoolServiceServer) CreatePool(context.Context, *CreatePoolReq
 func (UnimplementedPoolServiceServer) GetPool(context.Context, *GetPoolRequest) (*GetPoolResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPool not implemented")
 }
+func (UnimplementedPoolServiceServer) ListPools(context.Context, *ListPoolsRequest) (*ListPoolsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPools not implemented")
+}
 func (UnimplementedPoolServiceServer) CreateQuota(context.Context, *CreateQuotaRequest) (*CreateQuotaResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateQuota not implemented")
 }
 func (UnimplementedPoolServiceServer) GetQuota(context.Context, *GetQuotaRequest) (*GetQuotaResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetQuota not implemented")
+}
+func (UnimplementedPoolServiceServer) ListQuotas(context.Context, *ListQuotasRequest) (*ListQuotasResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListQuotas not implemented")
 }
 func (UnimplementedPoolServiceServer) RunDraw(context.Context, *RunDrawRequest) (*RunDrawResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RunDraw not implemented")
@@ -644,6 +729,9 @@ func (UnimplementedPoolServiceServer) GetDraw(context.Context, *GetDrawRequest) 
 }
 func (UnimplementedPoolServiceServer) GetAllocation(context.Context, *GetAllocationRequest) (*GetAllocationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetAllocation not implemented")
+}
+func (UnimplementedPoolServiceServer) ListAllocations(context.Context, *ListAllocationsRequest) (*ListAllocationsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAllocations not implemented")
 }
 func (UnimplementedPoolServiceServer) GetExit(context.Context, *GetExitRequest) (*GetExitResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetExit not implemented")
@@ -708,6 +796,24 @@ func _PoolService_GetPool_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PoolService_ListPools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPoolsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ListPools(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ListPools_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ListPools(ctx, req.(*ListPoolsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PoolService_CreateQuota_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateQuotaRequest)
 	if err := dec(in); err != nil {
@@ -740,6 +846,24 @@ func _PoolService_GetQuota_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PoolServiceServer).GetQuota(ctx, req.(*GetQuotaRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_ListQuotas_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListQuotasRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ListQuotas(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ListQuotas_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ListQuotas(ctx, req.(*ListQuotasRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -978,6 +1102,24 @@ func _PoolService_GetAllocation_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PoolService_ListAllocations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAllocationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ListAllocations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ListAllocations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ListAllocations(ctx, req.(*ListAllocationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PoolService_GetExit_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetExitRequest)
 	if err := dec(in); err != nil {
@@ -1030,12 +1172,20 @@ var PoolService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _PoolService_GetPool_Handler,
 		},
 		{
+			MethodName: "ListPools",
+			Handler:    _PoolService_ListPools_Handler,
+		},
+		{
 			MethodName: "CreateQuota",
 			Handler:    _PoolService_CreateQuota_Handler,
 		},
 		{
 			MethodName: "GetQuota",
 			Handler:    _PoolService_GetQuota_Handler,
+		},
+		{
+			MethodName: "ListQuotas",
+			Handler:    _PoolService_ListQuotas_Handler,
 		},
 		{
 			MethodName: "RunDraw",
@@ -1088,6 +1238,10 @@ var PoolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetAllocation",
 			Handler:    _PoolService_GetAllocation_Handler,
+		},
+		{
+			MethodName: "ListAllocations",
+			Handler:    _PoolService_ListAllocations_Handler,
 		},
 		{
 			MethodName: "GetExit",

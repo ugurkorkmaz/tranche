@@ -159,6 +159,13 @@ The report includes every component, `difference`, and `balanced`. Any
 non-zero difference returns `ErrConservationDrift` with the report. `ClosePeriod`
 runs the same check before completing and rolls back if it drifts.
 
+## Facility list
+
+`ListBridgeFacilities` returns all bridge facilities ordered by creation time
+descending, then id. It requires at least the member role and leaves pagination
+metadata unset for now. Pool-specific bridge tranches are already returned by
+`GetLiquidityPosition`.
+
 ## Scope boundary
 
 M2-6 does not post ledger cash entries or outbox events, and does not implement

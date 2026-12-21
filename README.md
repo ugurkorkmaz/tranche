@@ -24,8 +24,9 @@ transaction interceptor, error mapping, JWT auth, RBAC roles, and demo-mode
 gating, and gRPC/Gateway handlers for all six proto services: ledger, pool,
 liquidity, collateral, policy, and runtime, with the public API expanded for
 end-to-end pool, waterfall, collateral, sim run, outbox replay, and ledger
-reversal flows, plus idempotent quota installment payment recording with
-balanced ledger postings. The protobuf contracts carry full simple English documentation
+reversal flows, idempotent quota installment payment recording with balanced
+ledger postings, and filtered list endpoints for pools, quotas, allocations,
+bridge facilities, collateral, and defaults. The protobuf contracts carry full simple English documentation
 for every service, RPC, message, field, and enum, and the server serves a
 generated OpenAPI 2.0 spec at `GET /openapi.json` with a Swagger UI page at
 `GET /docs`. A web-only Flutter client lives under `frontend/` with a Turkish overview that
