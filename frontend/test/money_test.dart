@@ -89,4 +89,37 @@ void main() {
       expect(fromNumber.amount, 120000);
     });
   });
+
+  test('participation fee helpers match the server integer rules', () {
+    expect(calculateParticipationFee(targetAmount: 1200000, bps: 200), 24000);
+    expect(
+      calculateParticipationFee(
+        targetAmount: 1200000,
+        fixedAmount: 5000,
+        bps: 200,
+      ),
+      29000,
+    );
+    expect(calculateParticipationFee(targetAmount: 101, bps: 50), 1);
+    expect(calculateParticipationFee(targetAmount: 99, bps: 50), 0);
+    expect(parsePercentToBps('2'), 200);
+    expect(parsePercentToBps('1,5'), 150);
+    expect(parsePercentToBps('2.25'), 225);
+    expect(() => parsePercentToBps('1.234'), throwsFormatException);
+    expect(() => parsePercentToBps('101'), throwsFormatException);
+    expect(distributeParticipationFee(29000, 12), <int>[
+      2417,
+      2417,
+      2417,
+      2417,
+      2417,
+      2417,
+      2417,
+      2417,
+      2416,
+      2416,
+      2416,
+      2416,
+    ]);
+  });
 }

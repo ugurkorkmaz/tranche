@@ -32,7 +32,7 @@ var (
 
 const scheduleColumns = `
 	id::text, quota_id::text, period_no, due_on::text, amount::bigint,
-	currency, amount_scale, status, paid_at, created_at, updated_at`
+	fee_amount::bigint, currency, amount_scale, status, paid_at, created_at, updated_at`
 
 // Payment is one immutable installment payment row.
 type Payment struct {
@@ -41,6 +41,8 @@ type Payment struct {
 	ScheduleID          string    `json:"schedule_id"`
 	PeriodNo            int32     `json:"period_no"`
 	Amount              int64     `json:"amount"`
+	FeeAmount           int64     `json:"fee_amount"`
+	TotalAmount         int64     `json:"total_amount"`
 	Currency            string    `json:"currency"`
 	Scale               int32     `json:"scale"`
 	PaidAt              time.Time `json:"paid_at"`
@@ -161,6 +163,9 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 	if schedule.Amount <= 0 {
 		return RecordPaymentResult{}, fmt.Errorf("%w: schedule amount must be positive", ErrInvalidPayment)
 	}
+	if schedule.FeeAmount < 0 {
+		return RecordPaymentResult{}, fmt.Errorf("%w: schedule fee must not be negative", ErrInvalidPayment)
+	}
 	if quota.PaidAmount > math.MaxInt64-schedule.Amount ||
 		quota.PaidAmount+schedule.Amount > quota.TargetAmount {
 		return RecordPaymentResult{}, fmt.Errorf(
@@ -168,6 +173,16 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 			ErrInvalidPayment, schedule.Amount, quota.PaidAmount, quota.TargetAmount,
 		)
 	}
+	if schedule.FeeAmount > quota.ParticipationFeeTotal-quota.FeePaidAmount {
+		return RecordPaymentResult{}, fmt.Errorf(
+			"%w: fee %d would move collected fee %d above total fee %d",
+			ErrInvalidPayment, schedule.FeeAmount, quota.FeePaidAmount, quota.ParticipationFeeTotal,
+		)
+	}
+	if schedule.Amount > math.MaxInt64-schedule.FeeAmount {
+		return RecordPaymentResult{}, fmt.Errorf("%w: payment total overflows int64", ErrInvalidPayment)
+	}
+	totalCollected := schedule.Amount + schedule.FeeAmount
 	policyVersion := policyVersionInput
 	if policyVersion == "" {
 		policyVersion = quota.PolicyVersion
@@ -183,6 +198,15 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 	if ledgerReference == "" {
 		ledgerReference = quota.QuotaNo + "/" + strconv.Itoa(int(schedule.PeriodNo))
 	}
+	postings := []ledger.PostingInput{
+		{AccountCode: "pool_cash", Debit: totalCollected},
+		{AccountCode: "participant_savings", Credit: schedule.Amount},
+	}
+	if schedule.FeeAmount > 0 {
+		postings = append(postings, ledger.PostingInput{
+			AccountCode: "org_fee_revenue", Credit: schedule.FeeAmount,
+		})
+	}
 	ledgerTransaction, err := ledger.PostTransactionInCommand(
 		ctx,
 		ledgerTx,
@@ -196,10 +220,7 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 			PolicyVersion: policyVersion,
 			ReasonCode:    ReasonCodeQuotaPayment,
 			OccurredAt:    &paidAt,
-			Postings: []ledger.PostingInput{
-				{AccountCode: "pool_cash", Debit: schedule.Amount},
-				{AccountCode: "participant_savings", Credit: schedule.Amount},
-			},
+			Postings:      postings,
 		},
 	)
 	if err != nil {
@@ -224,9 +245,12 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 	}
 	updatedQuota, err := loadQuotaRow(ctx, poolTx, `
 		UPDATE quotas
-		SET paid_amount = paid_amount + $2, state = $3, updated_at = now()
+		SET paid_amount = paid_amount + $2,
+		    fee_paid_amount = fee_paid_amount + $3,
+		    state = $4,
+		    updated_at = now()
 		WHERE id = $1::uuid
-		RETURNING `+quotaColumns, quota.ID, schedule.Amount, nextState)
+		RETURNING `+quotaColumns, quota.ID, schedule.Amount, schedule.FeeAmount, nextState)
 	if err != nil {
 		return RecordPaymentResult{}, fmt.Errorf("pool: update quota paid amount: %w", err)
 	}
@@ -236,6 +260,8 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 		ScheduleID:          updatedSchedule.ID,
 		PeriodNo:            updatedSchedule.PeriodNo,
 		Amount:              schedule.Amount,
+		FeeAmount:           schedule.FeeAmount,
+		TotalAmount:         totalCollected,
 		Currency:            quota.Currency,
 		Scale:               quota.Scale,
 		PaidAt:              paidAt,
@@ -250,13 +276,13 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 	}
 	if err := poolTx.QueryRow(ctx, `
 		INSERT INTO payments (
-			quota_id, schedule_id, period_no, amount, currency, amount_scale,
+			quota_id, schedule_id, period_no, amount, fee_amount, currency, amount_scale,
 			paid_at, policy_version, reason_code, reference, ledger_transaction_id
 		)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11::uuid)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::uuid)
 		RETURNING id::text, created_at`,
 		payment.QuotaID, payment.ScheduleID, payment.PeriodNo, payment.Amount,
-		payment.Currency, payment.Scale, payment.PaidAt, payment.PolicyVersion,
+		payment.FeeAmount, payment.Currency, payment.Scale, payment.PaidAt, payment.PolicyVersion,
 		payment.ReasonCode, referenceArg, payment.LedgerTransactionID,
 	).Scan(&payment.ID, &payment.CreatedAt); err != nil {
 		if isUniqueViolation(err) {
@@ -322,6 +348,7 @@ func scanSchedule(row rowScanner) (Schedule, error) {
 		&schedule.PeriodNo,
 		&schedule.DueOn,
 		&schedule.Amount,
+		&schedule.FeeAmount,
 		&schedule.Currency,
 		&schedule.Scale,
 		&schedule.Status,

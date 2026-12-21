@@ -187,7 +187,8 @@ handling, and error mapping apply equally to gRPC and REST requests.
 - Pool: create/get/activate/close/list pool, create/get/list quota, quota state
   transitions, schedule listing, lottery draw/run/get, allocation create/get/
   list, quota revision, quota installment payment recording with ledger
-  posting, early exit request/get, exit installment settlement, quota transfer
+  posting and participation fee split to `org_fee_revenue`, participation fee
+  summary reporting, early exit request/get, exit installment settlement, quota transfer
   create/get with the real collateral gate, and campaign catalog
   create/get/list/update/activate/archive.
 - Policy: signing keys (register/list), policies, versions, signed activation,

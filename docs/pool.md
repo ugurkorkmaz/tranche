@@ -102,9 +102,11 @@ before any query runs.
 - The schedule for `period_no` must exist and be `PLANNED` or `DUE`. `PAID`,
   `WAIVED`, and `CANCELLED` rows are rejected with `ErrInvalidTransition`.
   Missing schedules return `ErrScheduleNotFound`.
-- The payment amount is the schedule amount. The quota `paid_amount` is
-  increased by that amount and cannot exceed `target_amount`; an overflow or
-  target breach returns `ErrInvalidPayment`.
+- The payment amount is the schedule amount. The schedule may also carry
+  `fee_amount`, the participation fee share for that period. The quota
+  `paid_amount` is increased by the installment and cannot exceed
+  `target_amount`; `fee_paid_amount` is increased by the fee and cannot exceed
+  `participation_fee_total`. Overflows or breaches return `ErrInvalidPayment`.
 - The schedule is marked `PAID` with `paid_at`, and a `DELINQUENT` quota moves
   back to `ACTIVE`. Other allowed states stay unchanged.
 - `paid_at` defaults to the current time. `policy_version` defaults to the
@@ -113,10 +115,11 @@ before any query runs.
 Inside the same coordinator transaction, the command inserts an immutable row
 in `pool.payments` and posts a balanced ledger transaction through
 `ledger.PostTransactionInCommand` using the same `pool.record_payment`
-idempotency scope and key. The posting debits `pool_cash` and credits
-`participant_savings` (a liability account) for the installment amount, with
-reason code `QUOTA_PAYMENT`. If any step fails, the schedule update, quota
-update, payment row, ledger entries, and idempotency claim roll back together.
+idempotency scope and key. The posting debits `pool_cash` for installment plus
+fee, credits `participant_savings` (a liability account) for the installment,
+and credits `org_fee_revenue` for a non-zero participation fee, with reason
+code `QUOTA_PAYMENT`. If any step fails, the schedule update, quota update,
+payment row, ledger entries, and idempotency claim roll back together.
 
 Idempotency uses scope `pool.record_payment`. Replaying the same key and
 request returns the stored payment, quota, and schedule with `Replayed: true`;
@@ -124,6 +127,21 @@ reusing the key with different inputs returns `ledger.ErrIdempotencyConflict`.
 
 The public API exposes this command as `PoolService.RecordQuotaPayment`
 (`POST /v1/quotas/{quota_id}/payments`).
+
+## Participation fees
+
+Campaigns and quotas accept a fixed participation fee and/or a percentage of
+the target amount in basis points (0 to 10000). `CalculateParticipationFee`
+computes `fixed + round_half_up(target * bps / 10000)` using integer math and
+rejects overflow. For quotas, `DistributeParticipationFee` spreads the total
+across installment schedules, placing remainder minor units on earlier periods
+so the schedule sum matches the quota total exactly. Campaigns expose the
+computed total; quotas store fixed terms, total, and collected fee.
+
+`PoolService.GetParticipationFeeSummary` (`GET /v1/participation-fees/summary`,
+optional `pool_id`) aggregates expected, collected, and outstanding fees plus
+collected installments and total collected cash per currency and scale. It
+requires the operator role and is a read-only method.
 
 ## Allocation plans
 

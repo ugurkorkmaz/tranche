@@ -27,34 +27,35 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PoolService_CreatePool_FullMethodName            = "/tranche.pool.v1.PoolService/CreatePool"
-	PoolService_GetPool_FullMethodName               = "/tranche.pool.v1.PoolService/GetPool"
-	PoolService_ListPools_FullMethodName             = "/tranche.pool.v1.PoolService/ListPools"
-	PoolService_CreateQuota_FullMethodName           = "/tranche.pool.v1.PoolService/CreateQuota"
-	PoolService_GetQuota_FullMethodName              = "/tranche.pool.v1.PoolService/GetQuota"
-	PoolService_ListQuotas_FullMethodName            = "/tranche.pool.v1.PoolService/ListQuotas"
-	PoolService_RunDraw_FullMethodName               = "/tranche.pool.v1.PoolService/RunDraw"
-	PoolService_CreateAllocation_FullMethodName      = "/tranche.pool.v1.PoolService/CreateAllocation"
-	PoolService_ReviseQuota_FullMethodName           = "/tranche.pool.v1.PoolService/ReviseQuota"
-	PoolService_RequestExit_FullMethodName           = "/tranche.pool.v1.PoolService/RequestExit"
-	PoolService_SettleExitInstallment_FullMethodName = "/tranche.pool.v1.PoolService/SettleExitInstallment"
-	PoolService_RecordQuotaPayment_FullMethodName    = "/tranche.pool.v1.PoolService/RecordQuotaPayment"
-	PoolService_TransferQuota_FullMethodName         = "/tranche.pool.v1.PoolService/TransferQuota"
-	PoolService_ActivatePool_FullMethodName          = "/tranche.pool.v1.PoolService/ActivatePool"
-	PoolService_ClosePool_FullMethodName             = "/tranche.pool.v1.PoolService/ClosePool"
-	PoolService_TransitionQuotaState_FullMethodName  = "/tranche.pool.v1.PoolService/TransitionQuotaState"
-	PoolService_ListSchedules_FullMethodName         = "/tranche.pool.v1.PoolService/ListSchedules"
-	PoolService_GetDraw_FullMethodName               = "/tranche.pool.v1.PoolService/GetDraw"
-	PoolService_GetAllocation_FullMethodName         = "/tranche.pool.v1.PoolService/GetAllocation"
-	PoolService_ListAllocations_FullMethodName       = "/tranche.pool.v1.PoolService/ListAllocations"
-	PoolService_GetExit_FullMethodName               = "/tranche.pool.v1.PoolService/GetExit"
-	PoolService_GetTransfer_FullMethodName           = "/tranche.pool.v1.PoolService/GetTransfer"
-	PoolService_CreateCampaign_FullMethodName        = "/tranche.pool.v1.PoolService/CreateCampaign"
-	PoolService_ListCampaigns_FullMethodName         = "/tranche.pool.v1.PoolService/ListCampaigns"
-	PoolService_GetCampaign_FullMethodName           = "/tranche.pool.v1.PoolService/GetCampaign"
-	PoolService_UpdateCampaign_FullMethodName        = "/tranche.pool.v1.PoolService/UpdateCampaign"
-	PoolService_ActivateCampaign_FullMethodName      = "/tranche.pool.v1.PoolService/ActivateCampaign"
-	PoolService_ArchiveCampaign_FullMethodName       = "/tranche.pool.v1.PoolService/ArchiveCampaign"
+	PoolService_CreatePool_FullMethodName                 = "/tranche.pool.v1.PoolService/CreatePool"
+	PoolService_GetPool_FullMethodName                    = "/tranche.pool.v1.PoolService/GetPool"
+	PoolService_ListPools_FullMethodName                  = "/tranche.pool.v1.PoolService/ListPools"
+	PoolService_CreateQuota_FullMethodName                = "/tranche.pool.v1.PoolService/CreateQuota"
+	PoolService_GetQuota_FullMethodName                   = "/tranche.pool.v1.PoolService/GetQuota"
+	PoolService_ListQuotas_FullMethodName                 = "/tranche.pool.v1.PoolService/ListQuotas"
+	PoolService_RunDraw_FullMethodName                    = "/tranche.pool.v1.PoolService/RunDraw"
+	PoolService_CreateAllocation_FullMethodName           = "/tranche.pool.v1.PoolService/CreateAllocation"
+	PoolService_ReviseQuota_FullMethodName                = "/tranche.pool.v1.PoolService/ReviseQuota"
+	PoolService_RequestExit_FullMethodName                = "/tranche.pool.v1.PoolService/RequestExit"
+	PoolService_SettleExitInstallment_FullMethodName      = "/tranche.pool.v1.PoolService/SettleExitInstallment"
+	PoolService_RecordQuotaPayment_FullMethodName         = "/tranche.pool.v1.PoolService/RecordQuotaPayment"
+	PoolService_TransferQuota_FullMethodName              = "/tranche.pool.v1.PoolService/TransferQuota"
+	PoolService_ActivatePool_FullMethodName               = "/tranche.pool.v1.PoolService/ActivatePool"
+	PoolService_ClosePool_FullMethodName                  = "/tranche.pool.v1.PoolService/ClosePool"
+	PoolService_TransitionQuotaState_FullMethodName       = "/tranche.pool.v1.PoolService/TransitionQuotaState"
+	PoolService_ListSchedules_FullMethodName              = "/tranche.pool.v1.PoolService/ListSchedules"
+	PoolService_GetDraw_FullMethodName                    = "/tranche.pool.v1.PoolService/GetDraw"
+	PoolService_GetAllocation_FullMethodName              = "/tranche.pool.v1.PoolService/GetAllocation"
+	PoolService_ListAllocations_FullMethodName            = "/tranche.pool.v1.PoolService/ListAllocations"
+	PoolService_GetExit_FullMethodName                    = "/tranche.pool.v1.PoolService/GetExit"
+	PoolService_GetTransfer_FullMethodName                = "/tranche.pool.v1.PoolService/GetTransfer"
+	PoolService_CreateCampaign_FullMethodName             = "/tranche.pool.v1.PoolService/CreateCampaign"
+	PoolService_ListCampaigns_FullMethodName              = "/tranche.pool.v1.PoolService/ListCampaigns"
+	PoolService_GetCampaign_FullMethodName                = "/tranche.pool.v1.PoolService/GetCampaign"
+	PoolService_UpdateCampaign_FullMethodName             = "/tranche.pool.v1.PoolService/UpdateCampaign"
+	PoolService_ActivateCampaign_FullMethodName           = "/tranche.pool.v1.PoolService/ActivateCampaign"
+	PoolService_ArchiveCampaign_FullMethodName            = "/tranche.pool.v1.PoolService/ArchiveCampaign"
+	PoolService_GetParticipationFeeSummary_FullMethodName = "/tranche.pool.v1.PoolService/GetParticipationFeeSummary"
 )
 
 // PoolServiceClient is the client API for PoolService service.
@@ -174,16 +175,18 @@ type PoolServiceClient interface {
 	// The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or
 	// RESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.
 	// The server marks the schedule PAID, adds its amount to the quota
-	// paid_amount without exceeding the quota target, and moves a DELINQUENT
-	// quota back to ACTIVE. In the same database transaction it records an
-	// immutable payment row and posts a balanced ledger transaction that debits
-	// pool_cash and credits participant_savings with the quota currency and
-	// scale. The payment reason code is QUOTA_PAYMENT. When paid_at is empty, the
-	// server uses the current time. When policy_version is empty, the server
-	// copies the quota policy_version. Repeating the same idempotency key and
-	// request returns the stored payment, quota, and schedule. Reusing the key
-	// with different inputs returns ALREADY_EXISTS with reason code
-	// IDEMPOTENCY_CONFLICT. Requires the operator role.
+	// paid_amount without exceeding the quota target, adds the schedule
+	// fee_amount to fee_paid_amount without exceeding participation_fee_total,
+	// and moves a DELINQUENT quota back to ACTIVE. In the same database
+	// transaction it records an immutable payment row and posts a balanced
+	// ledger transaction that debits pool_cash for installment plus fee and
+	// credits participant_savings for the installment and org_fee_revenue for
+	// the participation fee. The payment reason code is QUOTA_PAYMENT. When
+	// paid_at is empty, the server uses the current time. When policy_version is
+	// empty, the server copies the quota policy_version. Repeating the same
+	// idempotency key and request returns the stored payment, quota, and
+	// schedule. Reusing the key with different inputs returns ALREADY_EXISTS
+	// with reason code IDEMPOTENCY_CONFLICT. Requires the operator role.
 	RecordQuotaPayment(ctx context.Context, in *RecordQuotaPaymentRequest, opts ...grpc.CallOption) (*RecordQuotaPaymentResponse, error)
 	// Transfers a quota to a new participant.
 	//
@@ -284,6 +287,12 @@ type PoolServiceClient interface {
 	// Archived campaigns are kept for history and cannot be activated again.
 	// Requires the operator role and an idempotency_key.
 	ArchiveCampaign(ctx context.Context, in *ArchiveCampaignRequest, opts ...grpc.CallOption) (*ArchiveCampaignResponse, error)
+	// Reports expected, collected, and outstanding participation fees.
+	//
+	// The summary aggregates quota fee totals and recorded payments grouped by
+	// currency and scale. An optional pool_id narrows the report to one pool.
+	// Requires the operator role.
+	GetParticipationFeeSummary(ctx context.Context, in *GetParticipationFeeSummaryRequest, opts ...grpc.CallOption) (*GetParticipationFeeSummaryResponse, error)
 }
 
 type poolServiceClient struct {
@@ -574,6 +583,16 @@ func (c *poolServiceClient) ArchiveCampaign(ctx context.Context, in *ArchiveCamp
 	return out, nil
 }
 
+func (c *poolServiceClient) GetParticipationFeeSummary(ctx context.Context, in *GetParticipationFeeSummaryRequest, opts ...grpc.CallOption) (*GetParticipationFeeSummaryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetParticipationFeeSummaryResponse)
+	err := c.cc.Invoke(ctx, PoolService_GetParticipationFeeSummary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PoolServiceServer is the server API for PoolService service.
 // All implementations must embed UnimplementedPoolServiceServer
 // for forward compatibility.
@@ -691,16 +710,18 @@ type PoolServiceServer interface {
 	// The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or
 	// RESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.
 	// The server marks the schedule PAID, adds its amount to the quota
-	// paid_amount without exceeding the quota target, and moves a DELINQUENT
-	// quota back to ACTIVE. In the same database transaction it records an
-	// immutable payment row and posts a balanced ledger transaction that debits
-	// pool_cash and credits participant_savings with the quota currency and
-	// scale. The payment reason code is QUOTA_PAYMENT. When paid_at is empty, the
-	// server uses the current time. When policy_version is empty, the server
-	// copies the quota policy_version. Repeating the same idempotency key and
-	// request returns the stored payment, quota, and schedule. Reusing the key
-	// with different inputs returns ALREADY_EXISTS with reason code
-	// IDEMPOTENCY_CONFLICT. Requires the operator role.
+	// paid_amount without exceeding the quota target, adds the schedule
+	// fee_amount to fee_paid_amount without exceeding participation_fee_total,
+	// and moves a DELINQUENT quota back to ACTIVE. In the same database
+	// transaction it records an immutable payment row and posts a balanced
+	// ledger transaction that debits pool_cash for installment plus fee and
+	// credits participant_savings for the installment and org_fee_revenue for
+	// the participation fee. The payment reason code is QUOTA_PAYMENT. When
+	// paid_at is empty, the server uses the current time. When policy_version is
+	// empty, the server copies the quota policy_version. Repeating the same
+	// idempotency key and request returns the stored payment, quota, and
+	// schedule. Reusing the key with different inputs returns ALREADY_EXISTS
+	// with reason code IDEMPOTENCY_CONFLICT. Requires the operator role.
 	RecordQuotaPayment(context.Context, *RecordQuotaPaymentRequest) (*RecordQuotaPaymentResponse, error)
 	// Transfers a quota to a new participant.
 	//
@@ -801,6 +822,12 @@ type PoolServiceServer interface {
 	// Archived campaigns are kept for history and cannot be activated again.
 	// Requires the operator role and an idempotency_key.
 	ArchiveCampaign(context.Context, *ArchiveCampaignRequest) (*ArchiveCampaignResponse, error)
+	// Reports expected, collected, and outstanding participation fees.
+	//
+	// The summary aggregates quota fee totals and recorded payments grouped by
+	// currency and scale. An optional pool_id narrows the report to one pool.
+	// Requires the operator role.
+	GetParticipationFeeSummary(context.Context, *GetParticipationFeeSummaryRequest) (*GetParticipationFeeSummaryResponse, error)
 	mustEmbedUnimplementedPoolServiceServer()
 }
 
@@ -894,6 +921,9 @@ func (UnimplementedPoolServiceServer) ActivateCampaign(context.Context, *Activat
 }
 func (UnimplementedPoolServiceServer) ArchiveCampaign(context.Context, *ArchiveCampaignRequest) (*ArchiveCampaignResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ArchiveCampaign not implemented")
+}
+func (UnimplementedPoolServiceServer) GetParticipationFeeSummary(context.Context, *GetParticipationFeeSummaryRequest) (*GetParticipationFeeSummaryResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetParticipationFeeSummary not implemented")
 }
 func (UnimplementedPoolServiceServer) mustEmbedUnimplementedPoolServiceServer() {}
 func (UnimplementedPoolServiceServer) testEmbeddedByValue()                     {}
@@ -1420,6 +1450,24 @@ func _PoolService_ArchiveCampaign_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PoolService_GetParticipationFeeSummary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetParticipationFeeSummaryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).GetParticipationFeeSummary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_GetParticipationFeeSummary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).GetParticipationFeeSummary(ctx, req.(*GetParticipationFeeSummaryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PoolService_ServiceDesc is the grpc.ServiceDesc for PoolService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1538,6 +1586,10 @@ var PoolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ArchiveCampaign",
 			Handler:    _PoolService_ArchiveCampaign_Handler,
+		},
+		{
+			MethodName: "GetParticipationFeeSummary",
+			Handler:    _PoolService_GetParticipationFeeSummary_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

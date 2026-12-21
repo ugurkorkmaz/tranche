@@ -87,6 +87,11 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
     return schedulesByQuota.putIfAbsent(quotaId, () {
       final quota = quotas[quotaId];
       final count = quota?['installment_count'] as int? ?? 12;
+      final totalFee =
+          int.tryParse(
+            '${mapMoney(quota?['participation_fee_total'])['amount'] ?? '0'}',
+          ) ??
+          0;
       return <Map<String, dynamic>>[
         for (var period = 1; period <= count; period++)
           <String, dynamic>{
@@ -96,6 +101,10 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
             'due_on': '2030-${period.toString().padLeft(2, '0')}-28',
             'amount':
                 quota?['installment_amount'] ?? moneyJson('TRY', '100000'),
+            'fee_amount': moneyJson(
+              'TRY',
+              '${(totalFee ~/ count) + (period <= totalFee % count ? 1 : 0)}',
+            ),
             'status': 'PLANNED',
           },
       ];
@@ -151,9 +160,70 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
             ],
           });
         }
+        if (path == '/v1/participation-fees/summary' &&
+            request.method == 'GET') {
+          var expected = 0;
+          var collected = 0;
+          var installments = 0;
+          for (final quota in quotas.values) {
+            expected +=
+                int.tryParse(
+                  '${mapMoney(quota['participation_fee_total'])['amount'] ?? '0'}',
+                ) ??
+                0;
+            collected +=
+                int.tryParse(
+                  '${mapMoney(quota['fee_paid_amount'])['amount'] ?? '0'}',
+                ) ??
+                0;
+            installments +=
+                int.tryParse(
+                  '${mapMoney(quota['paid_amount'])['amount'] ?? '0'}',
+                ) ??
+                0;
+          }
+          return jsonResponse(<String, dynamic>{
+            'items': quotas.isEmpty
+                ? <Map<String, dynamic>>[]
+                : <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'currency': 'TRY',
+                      'scale': 2,
+                      'expected_fee': moneyJson('TRY', '$expected'),
+                      'collected_fee': moneyJson('TRY', '$collected'),
+                      'outstanding_fee': moneyJson(
+                        'TRY',
+                        '${expected - collected}',
+                      ),
+                      'collected_installments': moneyJson(
+                        'TRY',
+                        '$installments',
+                      ),
+                      'total_collected': moneyJson(
+                        'TRY',
+                        '${installments + collected}',
+                      ),
+                      'quota_count': quotas.length,
+                    },
+                  ],
+          });
+        }
         if (path == '/v1/pools/pool-1/quotas' && request.method == 'POST') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           final id = 'quota-${body['quota_no']}';
+          final targetMinor =
+              int.tryParse(
+                '${mapMoney(body['target_amount'])['amount'] ?? '0'}',
+              ) ??
+              0;
+          final feeFixedMinor =
+              int.tryParse(
+                '${mapMoney(body['participation_fee_fixed'])['amount'] ?? '0'}',
+              ) ??
+              0;
+          final feeBps = body['participation_fee_bps'] as int? ?? 0;
+          final feeTotal =
+              feeFixedMinor + (targetMinor * feeBps + 5000) ~/ 10000;
           final quota = <String, dynamic>{
             'id': id,
             'pool_id': 'pool-1',
@@ -167,6 +237,10 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
             'target_period': body['target_period'],
             'delivery_strategy': 'DELIVERY_STRATEGY_LOTTERY',
             'policy_version': 'v1',
+            'participation_fee_fixed': moneyJson('TRY', '$feeFixedMinor'),
+            'participation_fee_bps': feeBps,
+            'participation_fee_total': moneyJson('TRY', '$feeTotal'),
+            'fee_paid_amount': moneyJson('TRY', '0'),
           };
           quotas[id] = quota;
           quotaOrder.add(id);
@@ -199,9 +273,20 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
               0;
           final amount = mapMoney(schedule['amount']);
           final amountMinor = int.tryParse(amount['amount'] ?? '0') ?? 0;
+          final fee = mapMoney(schedule['fee_amount']);
+          final feeMinor = int.tryParse('${fee['amount'] ?? '0'}') ?? 0;
+          final feePaidBefore =
+              int.tryParse(
+                '${mapMoney(quota['fee_paid_amount'])['amount'] ?? '0'}',
+              ) ??
+              0;
           quota['paid_amount'] = moneyJson(
             'TRY',
             '${paidBefore + amountMinor}',
+          );
+          quota['fee_paid_amount'] = moneyJson(
+            'TRY',
+            '${feePaidBefore + feeMinor}',
           );
           quotas[quotaId] = quota;
           return jsonResponse(<String, dynamic>{
@@ -211,6 +296,8 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
               'schedule_id': schedule['id'],
               'period_no': periodNo,
               'amount': schedule['amount'],
+              'fee_amount': schedule['fee_amount'],
+              'total_amount': moneyJson('TRY', '${amountMinor + feeMinor}'),
               'paid_at': schedule['paid_at'],
               'policy_version':
                   body['policy_version'] ?? quota['policy_version'],
@@ -636,6 +723,8 @@ void main() {
       expect(find.text('Teslimat: 1'), findsOneWidget);
       expect(find.text('Teslimatlar (1)'), findsOneWidget);
       expect(find.text('Para dengesi'), findsOneWidget);
+      expect(find.text('Katılım payı geliri'), findsOneWidget);
+      expect(find.text('960,00 TRY'), findsWidgets);
       expect(find.textContaining('Dengede'), findsWidgets);
       expect(find.text('12.000,00 TRY'), findsWidgets);
       expect(find.text('Ayşe Yılmaz'), findsWidgets);
@@ -668,12 +757,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Katılımcı görünümü'), findsOneWidget);
       expect(find.text('Tahsilat kaydet'), findsWidgets);
+      expect(find.text('TOPLAM KATILIM PAYI'), findsOneWidget);
+      expect(find.text('240,00 TRY'), findsWidgets);
+      expect(find.text('Katılım payı'), findsOneWidget);
+      expect(find.text('20,00 TRY'), findsWidgets);
 
       await tester.ensureVisible(find.text('Tahsilat kaydet').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tahsilat kaydet').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('Tahsilat kaydet · K-101'), findsOneWidget);
+      expect(
+        find.textContaining('katılım payı 20,00 TRY = 1.020,00 TRY'),
+        findsOneWidget,
+      );
       final referenceField = find.byWidgetPredicate(
         (widget) =>
             widget is TextField &&
@@ -684,7 +781,10 @@ void main() {
       await tester.tap(find.text('Tahsilatı kaydet'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Tahsilat kaydedildi'), findsOneWidget);
+      expect(
+        find.textContaining('Tahsilat kaydedildi: 1.020,00 TRY'),
+        findsOneWidget,
+      );
       final paymentPosts = capturedPosts
           .where((entry) => entry['path'] == '/v1/quotas/quota-K-101/payments')
           .toList();
@@ -696,6 +796,10 @@ void main() {
       expect(
         (paymentPosts.single['body'] as Map<String, dynamic>)['period_no'],
         1,
+      );
+      expect(
+        (paymentPosts.single['body'] as Map<String, dynamic>)['policy_version'],
+        'v1',
       );
 
       await tester.ensureVisible(find.text('Erken çıkış talebi oluştur'));

@@ -228,6 +228,8 @@ class ApiClient {
     required String deliveryStrategy,
     required String policyVersion,
     String branchId = '',
+    Money? participationFeeFixed,
+    int participationFeeBps = 0,
   }) async {
     final body = <String, dynamic>{
       'idempotency_key': idempotencyKey('create-quota'),
@@ -239,8 +241,12 @@ class ApiClient {
       'target_period': targetPeriod,
       'delivery_strategy': deliveryStrategy,
       'policy_version': policyVersion,
+      'participation_fee_bps': participationFeeBps,
     };
     if (branchId.trim().isNotEmpty) body['branch_id'] = branchId.trim();
+    if (participationFeeFixed != null && participationFeeFixed.amount > 0) {
+      body['participation_fee_fixed'] = participationFeeFixed.toJson();
+    }
     final json = await _post(
       '/v1/pools/${Uri.encodeComponent(poolId)}/quotas',
       body,
@@ -795,6 +801,8 @@ class ApiClient {
     required bool revisionAllowed,
     required int bridgeFeeBps,
     required String policyVersion,
+    Money? participationFeeFixed,
+    int participationFeeBps = 0,
   }) {
     return <String, dynamic>{
       'idempotency_key': idempotencyKey,
@@ -818,6 +826,9 @@ class ApiClient {
       'reserve_target': reserveTarget.toJson(),
       'bridge_cap': bridgeCap.toJson(),
       'bridge_fee_bps': bridgeFeeBps,
+      'participation_fee_bps': participationFeeBps,
+      if (participationFeeFixed != null)
+        'participation_fee_fixed': participationFeeFixed.toJson(),
       'policy_version': policyVersion,
     };
   }
@@ -840,6 +851,8 @@ class ApiClient {
     bool revisionAllowed = true,
     int bridgeFeeBps = 0,
     String policyVersion = 'v1',
+    Money? participationFeeFixed,
+    int participationFeeBps = 0,
   }) async {
     final json = await _post(
       '/v1/campaigns',
@@ -862,6 +875,8 @@ class ApiClient {
         revisionAllowed: revisionAllowed,
         bridgeFeeBps: bridgeFeeBps,
         policyVersion: policyVersion,
+        participationFeeFixed: participationFeeFixed,
+        participationFeeBps: participationFeeBps,
       ),
     );
     return CampaignInfo.fromJson(mapFrom(json['campaign']));
@@ -886,6 +901,8 @@ class ApiClient {
     bool revisionAllowed = true,
     int bridgeFeeBps = 0,
     String policyVersion = 'v1',
+    Money? participationFeeFixed,
+    int participationFeeBps = 0,
   }) async {
     final json = await _post(
       '/v1/campaigns/${Uri.encodeComponent(campaignId)}/update',
@@ -908,6 +925,8 @@ class ApiClient {
         revisionAllowed: revisionAllowed,
         bridgeFeeBps: bridgeFeeBps,
         policyVersion: policyVersion,
+        participationFeeFixed: participationFeeFixed,
+        participationFeeBps: participationFeeBps,
       ),
     );
     return CampaignInfo.fromJson(mapFrom(json['campaign']));
@@ -927,6 +946,17 @@ class ApiClient {
       <String, dynamic>{'idempotency_key': idempotencyKey('archive-campaign')},
     );
     return CampaignInfo.fromJson(mapFrom(json['campaign']));
+  }
+
+  Future<List<ParticipationFeeSummaryInfo>> getParticipationFeeSummary({
+    String poolId = '',
+  }) async {
+    final json = await _get(
+      '/v1/participation-fees/summary${_query(<String, String>{'pool_id': poolId})}',
+    );
+    return mapListFrom(json['items'])
+        .map(ParticipationFeeSummaryInfo.fromJson)
+        .toList(growable: false);
   }
 
   // ---------------------------------------------------------------------------

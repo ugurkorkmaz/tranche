@@ -86,6 +86,8 @@ class AppController extends ChangeNotifier {
   List<CollateralInfo> collaterals = <CollateralInfo>[];
   List<CollateralDefaultInfo> defaults = <CollateralDefaultInfo>[];
   List<CampaignInfo> campaigns = <CampaignInfo>[];
+  List<ParticipationFeeSummaryInfo> feeSummary =
+      <ParticipationFeeSummaryInfo>[];
   bool _listsBusy = false;
   bool _listsReloadQueued = false;
   Object? _listsError;
@@ -347,6 +349,11 @@ class AppController extends ChangeNotifier {
       collaterals = results[4] as List<CollateralInfo>;
       defaults = results[5] as List<CollateralDefaultInfo>;
       campaigns = results[6] as List<CampaignInfo>;
+      try {
+        feeSummary = await client.getParticipationFeeSummary();
+      } on Exception {
+        // Fee summary is supplementary; keep the rest of the workspace usable.
+      }
       for (final quota in quotas) {
         quotaParticipantIds[quota.id] = quota.participantId;
       }
@@ -444,6 +451,7 @@ class AppController extends ChangeNotifier {
           targetPeriod: spec.$3,
           deliveryStrategy: 'DELIVERY_STRATEGY_UNSPECIFIED',
           policyVersion: policyVersion,
+          participationFeeBps: 200,
         );
         quota = await client.transitionQuotaState(
           quota.id,
@@ -582,6 +590,8 @@ class AppController extends ChangeNotifier {
             int installmentMinor,
             int targetPeriod,
             String strategy,
+            int feeBps,
+            int feeFixedMinor,
           })
         >[
           (
@@ -592,6 +602,8 @@ class AppController extends ChangeNotifier {
             installmentMinor: 100000,
             targetPeriod: 3,
             strategy: 'DELIVERY_STRATEGY_LOTTERY',
+            feeBps: 200,
+            feeFixedMinor: 0,
           ),
           (
             code: 'TASIT-60',
@@ -601,6 +613,8 @@ class AppController extends ChangeNotifier {
             installmentMinor: 75000,
             targetPeriod: 5,
             strategy: 'DELIVERY_STRATEGY_SEQUENTIAL',
+            feeBps: 150,
+            feeFixedMinor: 0,
           ),
           (
             code: 'GENEL-120',
@@ -610,6 +624,8 @@ class AppController extends ChangeNotifier {
             installmentMinor: 50000,
             targetPeriod: 6,
             strategy: 'DELIVERY_STRATEGY_SPLIT',
+            feeBps: 100,
+            feeFixedMinor: 0,
           ),
         ];
     var created = 0;
@@ -640,6 +656,12 @@ class AppController extends ChangeNotifier {
         splitCount: 2,
         bridgeFeeBps: 150,
         policyVersion: 'v1',
+        participationFeeFixed: Money(
+          currency: 'TRY',
+          amount: spec.feeFixedMinor,
+          scale: 2,
+        ),
+        participationFeeBps: spec.feeBps,
       );
       await client.activateCampaign(campaign.id);
       created++;
@@ -658,6 +680,7 @@ class AppController extends ChangeNotifier {
     collaterals = <CollateralInfo>[];
     defaults = <CollateralDefaultInfo>[];
     campaigns = <CampaignInfo>[];
+    feeSummary = <ParticipationFeeSummaryInfo>[];
     _listsError = null;
     participantNames.clear();
     quotaParticipantIds.clear();

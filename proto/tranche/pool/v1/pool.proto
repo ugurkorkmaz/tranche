@@ -192,16 +192,18 @@ service PoolService {
   // The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or
   // RESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.
   // The server marks the schedule PAID, adds its amount to the quota
-  // paid_amount without exceeding the quota target, and moves a DELINQUENT
-  // quota back to ACTIVE. In the same database transaction it records an
-  // immutable payment row and posts a balanced ledger transaction that debits
-  // pool_cash and credits participant_savings with the quota currency and
-  // scale. The payment reason code is QUOTA_PAYMENT. When paid_at is empty, the
-  // server uses the current time. When policy_version is empty, the server
-  // copies the quota policy_version. Repeating the same idempotency key and
-  // request returns the stored payment, quota, and schedule. Reusing the key
-  // with different inputs returns ALREADY_EXISTS with reason code
-  // IDEMPOTENCY_CONFLICT. Requires the operator role.
+  // paid_amount without exceeding the quota target, adds the schedule
+  // fee_amount to fee_paid_amount without exceeding participation_fee_total,
+  // and moves a DELINQUENT quota back to ACTIVE. In the same database
+  // transaction it records an immutable payment row and posts a balanced
+  // ledger transaction that debits pool_cash for installment plus fee and
+  // credits participant_savings for the installment and org_fee_revenue for
+  // the participation fee. The payment reason code is QUOTA_PAYMENT. When
+  // paid_at is empty, the server uses the current time. When policy_version is
+  // empty, the server copies the quota policy_version. Repeating the same
+  // idempotency key and request returns the stored payment, quota, and
+  // schedule. Reusing the key with different inputs returns ALREADY_EXISTS
+  // with reason code IDEMPOTENCY_CONFLICT. Requires the operator role.
   rpc RecordQuotaPayment(RecordQuotaPaymentRequest) returns (RecordQuotaPaymentResponse) {
     option (google.api.http) = {
       post: "/v1/quotas/{quota_id}/payments"
@@ -393,6 +395,18 @@ service PoolService {
     option (google.api.http) = {
       post: "/v1/campaigns/{campaign_id}/archive"
       body: "*"
+    };
+  }
+
+  // Reports expected, collected, and outstanding participation fees.
+  //
+  // The summary aggregates quota fee totals and recorded payments grouped by
+  // currency and scale. An optional pool_id narrows the report to one pool.
+  // Requires the operator role.
+  rpc GetParticipationFeeSummary(GetParticipationFeeSummaryRequest)
+      returns (GetParticipationFeeSummaryResponse) {
+    option (google.api.http) = {
+      get: "/v1/participation-fees/summary"
     };
   }
 }
@@ -661,6 +675,14 @@ message Quota {
   google.protobuf.Timestamp created_at = 14;
   // Time when the quota last changed.
   google.protobuf.Timestamp updated_at = 15;
+  // Fixed participation fee charged for the quota term.
+  tranche.common.v1.Money participation_fee_fixed = 16;
+  // Participation fee percentage of the target amount in basis points.
+  int32 participation_fee_bps = 17;
+  // Total participation fee for the quota term: fixed + target x bps / 10000.
+  tranche.common.v1.Money participation_fee_total = 18;
+  // Participation fee collected so far.
+  tranche.common.v1.Money fee_paid_amount = 19;
 }
 
 // Funding split of one allocation amount.
@@ -963,6 +985,11 @@ message CreateQuotaRequest {
   // Policy version label for the quota. When empty, the server copies the pool
   // policy version.
   string policy_version = 11 [(google.api.field_behavior) = REQUIRED];
+  // Optional fixed participation fee charged for the quota term.
+  tranche.common.v1.Money participation_fee_fixed = 12;
+  // Optional participation fee percentage of the target amount in basis
+  // points. Must be between 0 and 10000.
+  int32 participation_fee_bps = 13;
 }
 
 // Response with the created quota.
@@ -1160,6 +1187,8 @@ message Schedule {
   string status = 6;
   // Time when payment was recorded. It is unset while the row is unpaid.
   google.protobuf.Timestamp paid_at = 7;
+  // Participation fee collected with this installment.
+  tranche.common.v1.Money fee_amount = 8;
 }
 
 // Request to activate a draft pool.
@@ -1294,6 +1323,10 @@ message QuotaPayment {
   string ledger_transaction_id = 10;
   // Time when the payment row was stored.
   google.protobuf.Timestamp created_at = 11;
+  // Participation fee collected with this installment.
+  tranche.common.v1.Money fee_amount = 12;
+  // Total collected: installment amount plus participation fee.
+  tranche.common.v1.Money total_amount = 13;
 }
 
 // Request to record one full installment payment for a quota schedule.
@@ -1455,6 +1488,12 @@ message Campaign {
   google.protobuf.Timestamp created_at = 21;
   // Time when the campaign last changed.
   google.protobuf.Timestamp updated_at = 22;
+  // Fixed participation fee charged to each member.
+  tranche.common.v1.Money participation_fee_fixed = 23;
+  // Participation fee percentage of the target amount in basis points.
+  int32 participation_fee_bps = 24;
+  // Total participation fee for one quota: fixed + target x bps / 10000.
+  tranche.common.v1.Money participation_fee_total = 25;
 }
 
 // Request to create a DRAFT campaign.
@@ -1497,6 +1536,11 @@ message CreateCampaignRequest {
   int32 bridge_fee_bps = 18;
   // Policy version label.
   string policy_version = 19 [(google.api.field_behavior) = REQUIRED];
+  // Optional fixed participation fee charged to each member.
+  tranche.common.v1.Money participation_fee_fixed = 20;
+  // Optional participation fee percentage of the target amount in basis
+  // points. Must be between 0 and 10000.
+  int32 participation_fee_bps = 21;
 }
 
 // Response with the created DRAFT campaign.
@@ -1575,6 +1619,11 @@ message UpdateCampaignRequest {
   int32 bridge_fee_bps = 19;
   // Policy version label.
   string policy_version = 20 [(google.api.field_behavior) = REQUIRED];
+  // Optional fixed participation fee charged to each member.
+  tranche.common.v1.Money participation_fee_fixed = 21;
+  // Optional participation fee percentage of the target amount in basis
+  // points. Must be between 0 and 10000.
+  int32 participation_fee_bps = 22;
 }
 
 // Response with the updated DRAFT campaign.
@@ -1609,4 +1658,36 @@ message ArchiveCampaignRequest {
 message ArchiveCampaignResponse {
   // Campaign in ARCHIVED status.
   Campaign campaign = 1;
+}
+
+// Participation fee totals for one currency and scale.
+message ParticipationFeeSummary {
+  // Currency code shared by every money field.
+  string currency = 1;
+  // Decimal scale shared by every money field.
+  int32 scale = 2;
+  // Participation fee expected across matching quotas.
+  tranche.common.v1.Money expected_fee = 3;
+  // Participation fee collected so far.
+  tranche.common.v1.Money collected_fee = 4;
+  // Expected fee minus collected fee.
+  tranche.common.v1.Money outstanding_fee = 5;
+  // Installment principal collected so far, excluding fees.
+  tranche.common.v1.Money collected_installments = 6;
+  // Total cash collected: installments plus participation fees.
+  tranche.common.v1.Money total_collected = 7;
+  // Number of quotas included in the totals.
+  int32 quota_count = 8;
+}
+
+// Request for the participation fee summary.
+message GetParticipationFeeSummaryRequest {
+  // Optional pool identifier filter.
+  string pool_id = 1;
+}
+
+// Response with participation fee totals grouped by currency and scale.
+message GetParticipationFeeSummaryResponse {
+  // One row per currency and scale present in the matching quotas.
+  repeated ParticipationFeeSummary items = 1;
 }

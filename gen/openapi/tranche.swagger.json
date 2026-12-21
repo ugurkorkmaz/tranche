@@ -1585,6 +1585,39 @@
         ]
       }
     },
+    "/v1/participation-fees/summary": {
+      "get": {
+        "summary": "Reports expected, collected, and outstanding participation fees.",
+        "description": "The summary aggregates quota fee totals and recorded payments grouped by\ncurrency and scale. An optional pool_id narrows the report to one pool.\nRequires the operator role.",
+        "operationId": "PoolService_GetParticipationFeeSummary",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetParticipationFeeSummaryResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pool_id",
+            "description": "Optional pool identifier filter.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      }
+    },
     "/v1/policies": {
       "post": {
         "summary": "Creates a draft policy header.",
@@ -2500,7 +2533,7 @@
     "/v1/quotas/{quota_id}/payments": {
       "post": {
         "summary": "Records one full installment payment for a quota schedule.",
-        "description": "The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or\nRESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.\nThe server marks the schedule PAID, adds its amount to the quota\npaid_amount without exceeding the quota target, and moves a DELINQUENT\nquota back to ACTIVE. In the same database transaction it records an\nimmutable payment row and posts a balanced ledger transaction that debits\npool_cash and credits participant_savings with the quota currency and\nscale. The payment reason code is QUOTA_PAYMENT. When paid_at is empty, the\nserver uses the current time. When policy_version is empty, the server\ncopies the quota policy_version. Repeating the same idempotency key and\nrequest returns the stored payment, quota, and schedule. Reusing the key\nwith different inputs returns ALREADY_EXISTS with reason code\nIDEMPOTENCY_CONFLICT. Requires the operator role.",
+        "description": "The quota must be ACTIVE, DELINQUENT, ELIGIBLE, SCHEDULED, DELIVERED, or\nRESCHEDULED. The schedule identified by period_no must be PLANNED or DUE.\nThe server marks the schedule PAID, adds its amount to the quota\npaid_amount without exceeding the quota target, adds the schedule\nfee_amount to fee_paid_amount without exceeding participation_fee_total,\nand moves a DELINQUENT quota back to ACTIVE. In the same database\ntransaction it records an immutable payment row and posts a balanced\nledger transaction that debits pool_cash for installment plus fee and\ncredits participant_savings for the installment and org_fee_revenue for\nthe participation fee. The payment reason code is QUOTA_PAYMENT. When\npaid_at is empty, the server uses the current time. When policy_version is\nempty, the server copies the quota policy_version. Repeating the same\nidempotency key and request returns the stored payment, quota, and\nschedule. Reusing the key with different inputs returns ALREADY_EXISTS\nwith reason code IDEMPOTENCY_CONFLICT. Requires the operator role.",
         "operationId": "PoolService_RecordQuotaPayment",
         "responses": {
           "200": {
@@ -3452,6 +3485,15 @@
         "policy_version": {
           "type": "string",
           "description": "Policy version label for the quota. When empty, the server copies the pool\npolicy version."
+        },
+        "participation_fee_fixed": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Optional fixed participation fee charged for the quota term."
+        },
+        "participation_fee_bps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Optional participation fee percentage of the target amount in basis\npoints. Must be between 0 and 10000."
         }
       },
       "description": "Request to create a quota inside an ACTIVE pool.",
@@ -3778,6 +3820,15 @@
         "policy_version": {
           "type": "string",
           "description": "Policy version label."
+        },
+        "participation_fee_fixed": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Optional fixed participation fee charged to each member."
+        },
+        "participation_fee_bps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Optional participation fee percentage of the target amount in basis\npoints. Must be between 0 and 10000."
         }
       },
       "description": "Request to update a DRAFT campaign.",
@@ -4356,6 +4407,19 @@
           "type": "string",
           "format": "date-time",
           "description": "Time when the campaign last changed."
+        },
+        "participation_fee_fixed": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Fixed participation fee charged to each member."
+        },
+        "participation_fee_bps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Participation fee percentage of the target amount in basis points."
+        },
+        "participation_fee_total": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Total participation fee for one quota: fixed + target x bps / 10000."
         }
       },
       "description": "Reusable savings campaign/product definition.\n\nA campaign stores the term, installment, delivery strategy, permissions,\nreserve target, and bridge assumptions used by the simulation studio and\nfuture pool templates."
@@ -5005,6 +5069,15 @@
         "policy_version": {
           "type": "string",
           "description": "Policy version label."
+        },
+        "participation_fee_fixed": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Optional fixed participation fee charged to each member."
+        },
+        "participation_fee_bps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Optional participation fee percentage of the target amount in basis\npoints. Must be between 0 and 10000."
         }
       },
       "description": "Request to create a DRAFT campaign.",
@@ -5803,6 +5876,20 @@
         }
       },
       "description": "Response with one outbox event."
+    },
+    "v1GetParticipationFeeSummaryResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1ParticipationFeeSummary"
+          },
+          "description": "One row per currency and scale present in the matching quotas."
+        }
+      },
+      "description": "Response with participation fee totals grouped by currency and scale."
     },
     "v1GetPolicyResponse": {
       "type": "object",
@@ -6606,6 +6693,46 @@
       },
       "description": "Pagination output returned by list endpoints."
     },
+    "v1ParticipationFeeSummary": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "description": "Currency code shared by every money field."
+        },
+        "scale": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Decimal scale shared by every money field."
+        },
+        "expected_fee": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Participation fee expected across matching quotas."
+        },
+        "collected_fee": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Participation fee collected so far."
+        },
+        "outstanding_fee": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Expected fee minus collected fee."
+        },
+        "collected_installments": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Installment principal collected so far, excluding fees."
+        },
+        "total_collected": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Total cash collected: installments plus participation fees."
+        },
+        "quota_count": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Number of quotas included in the totals."
+        }
+      },
+      "description": "Participation fee totals for one currency and scale."
+    },
     "v1Policy": {
       "type": "object",
       "properties": {
@@ -6974,6 +7101,23 @@
           "type": "string",
           "format": "date-time",
           "description": "Time when the quota last changed."
+        },
+        "participation_fee_fixed": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Fixed participation fee charged for the quota term."
+        },
+        "participation_fee_bps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Participation fee percentage of the target amount in basis points."
+        },
+        "participation_fee_total": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Total participation fee for the quota term: fixed + target x bps / 10000."
+        },
+        "fee_paid_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Participation fee collected so far."
         }
       },
       "description": "One participant quota inside a pool.\n\nA quota keeps the participant's savings target, installment terms, delivery\nstate, strategy, and policy label. Installing schedules and early-exit plans\nreference the quota by id."
@@ -7100,6 +7244,14 @@
           "type": "string",
           "format": "date-time",
           "description": "Time when the payment row was stored."
+        },
+        "fee_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Participation fee collected with this installment."
+        },
+        "total_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Total collected: installment amount plus participation fee."
         }
       },
       "description": "One recorded quota installment payment.\n\nA payment is immutable and is linked to the quota schedule it settled and to\nthe ledger transaction that recorded the cash and savings liability."
@@ -7567,6 +7719,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Time when payment was recorded. It is unset while the row is unpaid."
+        },
+        "fee_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Participation fee collected with this installment."
         }
       },
       "description": "One planned installment in a quota schedule."

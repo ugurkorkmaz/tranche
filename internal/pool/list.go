@@ -184,6 +184,10 @@ func scanQuotaRow(row rowScanner) (Quota, error) {
 		&quota.DeliveryStrategy,
 		&quota.BranchID,
 		&quota.PolicyVersion,
+		&quota.ParticipationFeeFixed,
+		&quota.ParticipationFeeBps,
+		&quota.ParticipationFeeTotal,
+		&quota.FeePaidAmount,
 		&quota.CreatedAt,
 		&quota.UpdatedAt,
 	)

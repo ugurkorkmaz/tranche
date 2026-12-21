@@ -126,8 +126,8 @@ class _MemberViewState extends State<MemberView> {
     if (!mounted || result == null) return;
     showMessage(
       context,
-      'Tahsilat kaydedildi: ${formatMoney(result.payment.amount)} · '
-      '${reasonLabel(result.payment.reasonCode)}',
+      'Tahsilat kaydedildi: ${formatMoney(result.payment.totalAmount)} '
+      '(taksit ${formatMoney(result.payment.amount)} + katılım payı ${formatMoney(result.payment.feeAmount)})',
     );
     await _loadQuota(quota.id);
     if (!mounted) return;
@@ -416,6 +416,34 @@ class _QuotaCard extends StatelessWidget {
               InfoEntry('Hedef tutar', formatMoney(quota.targetAmount)),
               InfoEntry('Ödenen tutar', formatMoney(quota.paidAmount)),
               InfoEntry('Aylık taksit', formatMoney(quota.installmentAmount)),
+              InfoEntry(
+                'Toplam katılım payı',
+                formatMoney(quota.participationFeeTotal),
+              ),
+              InfoEntry(
+                'Tahsil edilen katılım payı',
+                formatMoney(quota.feePaidAmount),
+              ),
+              InfoEntry(
+                'Kalan katılım payı',
+                formatMoney(
+                  quota.participationFeeTotal.copyWith(
+                    amount:
+                        quota.participationFeeTotal.amount -
+                        quota.feePaidAmount.amount,
+                  ),
+                ),
+              ),
+              InfoEntry(
+                'Toplam maliyet',
+                formatMoney(
+                  quota.targetAmount.copyWith(
+                    amount:
+                        quota.targetAmount.amount +
+                        quota.participationFeeTotal.amount,
+                  ),
+                ),
+              ),
               InfoEntry('Taksit sayısı', '${quota.installmentCount}'),
               InfoEntry('Hedef dönem', '${quota.targetPeriod}'),
               InfoEntry('Teslimat yöntemi', enumLabel(quota.deliveryStrategy)),
@@ -502,7 +530,7 @@ class _ScheduleCard extends StatelessWidget {
           : SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: canPay ? 760 : 620),
+                constraints: BoxConstraints(minWidth: canPay ? 980 : 840),
                 child: DataTable(
                   headingRowHeight: 38,
                   dataRowMinHeight: 42,
@@ -511,7 +539,9 @@ class _ScheduleCard extends StatelessWidget {
                   columns: <DataColumn>[
                     const DataColumn(label: Text('Taksit')),
                     const DataColumn(label: Text('Vade')),
-                    const DataColumn(label: Text('Tutar')),
+                    const DataColumn(label: Text('Taksit tutarı')),
+                    const DataColumn(label: Text('Katılım payı')),
+                    const DataColumn(label: Text('Toplam ödeme')),
                     const DataColumn(label: Text('Durum')),
                     const DataColumn(label: Text('Ödeme zamanı')),
                     if (canPay) const DataColumn(label: Text('İşlem')),
@@ -523,6 +553,8 @@ class _ScheduleCard extends StatelessWidget {
                           DataCell(Text('#${row.periodNo}')),
                           DataCell(Text(formatDateOnly(row.dueOn))),
                           DataCell(Text(formatMoney(row.amount))),
+                          DataCell(Text(formatMoney(row.feeAmount))),
+                          DataCell(Text(formatMoney(row.totalAmount))),
                           DataCell(StatusChip(label: row.status)),
                           DataCell(Text(formatTimestamp(row.paidAt))),
                           if (canPay)
@@ -1089,8 +1121,8 @@ class _PaymentDialogState extends State<_PaymentDialog> {
             children: <Widget>[
               InlineBanner(
                 message:
-                    '${schedule.periodNo}. taksit · ${formatMoney(schedule.amount)} · vade ${formatDateOnly(schedule.dueOn)}. '
-                    'Kayıt sunucuda taksiti PAID yapar, ödenen tutarı artırır ve muhasebe kaydı oluşturur.',
+                    '${schedule.periodNo}. taksit · taksit ${formatMoney(schedule.amount)} + katılım payı ${formatMoney(schedule.feeAmount)} = ${formatMoney(schedule.totalAmount)} · vade ${formatDateOnly(schedule.dueOn)}. '
+                    'Kayıt taksiti ödendi yapar, katılım payını gelir olarak ayırır ve muhasebe kaydı oluşturur. Ödeme kanalı bağlı değil; bu manuel bir demo tahsilatıdır.',
               ),
               const SizedBox(height: 14),
               TextField(

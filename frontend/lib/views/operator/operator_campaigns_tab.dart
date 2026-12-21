@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_exception.dart';
 import '../../core/formatting.dart';
+import '../../core/l10n.dart';
 import '../../core/models.dart';
 import '../../core/money.dart';
 import '../../state/app_controller.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/ui.dart';
 
 class OperatorCampaignsTab extends StatefulWidget {
@@ -31,6 +33,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
   final _reserveTarget = TextEditingController(text: '5000.00');
   final _bridgeCap = TextEditingController(text: '50000.00');
   final _bridgeFeeBps = TextEditingController(text: '150');
+  final _feeFixed = TextEditingController(text: '0.00');
+  final _feeBps = TextEditingController(text: '0');
   final _policyVersion = TextEditingController(text: 'v1');
   String _strategy = 'DELIVERY_STRATEGY_LOTTERY';
   bool _earlyExitAllowed = true;
@@ -60,6 +64,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
       _reserveTarget,
       _bridgeCap,
       _bridgeFeeBps,
+      _feeFixed,
+      _feeBps,
       _policyVersion,
     ]) {
       controller.dispose();
@@ -111,6 +117,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
     _reserveTarget.text = majorInputFromMoney(campaign.reserveTarget);
     _bridgeCap.text = majorInputFromMoney(campaign.bridgeCap);
     _bridgeFeeBps.text = '${campaign.bridgeFeeBps}';
+    _feeFixed.text = majorInputFromMoney(campaign.participationFeeFixed);
+    _feeBps.text = _bpsToPercentInput(campaign.participationFeeBps);
     _policyVersion.text = campaign.policyVersion;
     _formError = null;
   }
@@ -135,6 +143,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
     _reserveTarget.text = '5000.00';
     _bridgeCap.text = '50000.00';
     _bridgeFeeBps.text = '150';
+    _feeFixed.text = '0.00';
+    _feeBps.text = '0';
     _policyVersion.text = 'v1';
     _formError = null;
   }
@@ -147,6 +157,20 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
     final targetPeriod = int.tryParse(_targetPeriod.text.trim());
     final splitCount = int.tryParse(_splitCount.text.trim()) ?? 2;
     final bridgeFee = int.tryParse(_bridgeFeeBps.text.trim());
+    int feeBps;
+    try {
+      feeBps = parsePercentToBps(
+        _feeBps.text.trim().isEmpty ? '0' : _feeBps.text,
+      );
+    } on FormatException catch (error) {
+      setState(
+        () => _formError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          'Katılım payı oranı: ${error.message}',
+        ),
+      );
+      return;
+    }
     if (scale == null || scale < 0 || scale > 9) {
       setState(
         () => _formError = _localError(
@@ -200,11 +224,20 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
     late Money target;
     late Money reserve;
     late Money bridge;
+    late Money feeFixed;
     try {
       installment = parseMoney(_installment.text, 'Aylık taksit');
       target = parseMoney(_target.text, 'Hedef tutar');
       reserve = parseMoney(_reserveTarget.text, 'Rezerv hedefi');
       bridge = parseMoney(_bridgeCap.text, 'Köprü limiti');
+      feeFixed = _feeFixed.text.trim().isEmpty
+          ? Money(currency: currency, amount: 0, scale: scale)
+          : parseMoney(_feeFixed.text, 'Katılım payı (sabit)');
+      calculateParticipationFee(
+        targetAmount: target.amount,
+        fixedAmount: feeFixed.amount,
+        bps: feeBps,
+      );
     } on FormatException catch (error) {
       setState(
         () => _formError = _localError(
@@ -239,6 +272,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
           transferAllowed: _transferAllowed,
           revisionAllowed: _revisionAllowed,
           bridgeFeeBps: bridgeFee,
+          participationFeeFixed: feeFixed,
+          participationFeeBps: feeBps,
           policyVersion: _policyVersion.text.trim(),
         );
       } else {
@@ -260,6 +295,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
           transferAllowed: _transferAllowed,
           revisionAllowed: _revisionAllowed,
           bridgeFeeBps: bridgeFee,
+          participationFeeFixed: feeFixed,
+          participationFeeBps: feeBps,
           policyVersion: _policyVersion.text.trim(),
         );
       }
@@ -406,6 +443,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   DataColumn(label: Text('Ürün')),
                   DataColumn(label: Text('Vade / Taksit')),
                   DataColumn(label: Text('Hedef')),
+                  DataColumn(label: Text('Katılım payı')),
+                  DataColumn(label: Text('Toplam maliyet')),
                   DataColumn(label: Text('Teslimat')),
                   DataColumn(label: Text('Durum')),
                   DataColumn(label: Text('İşlem')),
@@ -457,6 +496,14 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                           ),
                         ),
                         DataCell(Text(formatMoney(campaign.targetAmount))),
+                        DataCell(
+                          Text(
+                            campaign.participationFeeBps > 0
+                                ? '${formatMoney(campaign.participationFeeTotal)} (${formatBpsPercent(campaign.participationFeeBps)})'
+                                : formatMoney(campaign.participationFeeTotal),
+                          ),
+                        ),
+                        DataCell(Text(formatMoney(campaign.totalMemberCost))),
                         DataCell(Text(enumLabel(campaign.deliveryStrategy))),
                         DataCell(StatusChip(label: campaign.status)),
                         DataCell(
@@ -512,7 +559,7 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
       title: editing ? 'Taslak kampanyayı düzenle' : 'Yeni kampanya tanımla',
       subtitle: editing
           ? 'Sadece taslak kampanyalar düzenlenebilir. Kaydettiğinizde katalog güncellenir.'
-          : 'Taslak olarak oluşturulan kampanya, “Aktifleştir” dediğinizde simülasyon ve operasyon seçimlerinde görünür.',
+          : 'Taslak olarak oluşturulan kampanya, “Aktifleştir” dediğinizde katılımcılara sunulan ürün kataloğunda görünür.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -609,6 +656,36 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                     labelText: 'Hedef tutar',
                     helperText: 'Taksit × vade',
                   ),
+                ),
+              ),
+              _field(
+                170,
+                TextField(
+                  controller: _feeFixed,
+                  enabled: !_busy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Katılım payı (sabit)',
+                    helperText: 'Peşin + taksitle ayrıştırılır',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              _field(
+                170,
+                TextField(
+                  controller: _feeBps,
+                  enabled: !_busy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Katılım payı oranı (%)',
+                    helperText: 'Hedef tutar üzerinden',
+                  ),
+                  onChanged: (_) => setState(() {}),
                 ),
               ),
               _field(
@@ -745,6 +822,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          _buildFeePreview(),
           const SizedBox(height: 14),
           Wrap(
             spacing: 10,
@@ -788,6 +867,74 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
         ],
       ),
     );
+  }
+
+  Widget _buildFeePreview() {
+    final scale = int.tryParse(_scale.text.trim());
+    final count = int.tryParse(_termMonths.text.trim());
+    if (scale == null ||
+        scale < 0 ||
+        scale > 9 ||
+        count == null ||
+        count <= 0) {
+      return const SizedBox.shrink();
+    }
+    try {
+      final currency = _currency.text.trim().toUpperCase();
+      final target = parseMajorToMinor(_target.text, scale);
+      final fixed = _feeFixed.text.trim().isEmpty
+          ? 0
+          : parseMajorToMinor(_feeFixed.text, scale);
+      final bps = parsePercentToBps(
+        _feeBps.text.trim().isEmpty ? '0' : _feeBps.text,
+      );
+      final totalFee = calculateParticipationFee(
+        targetAmount: target,
+        fixedAmount: fixed,
+        bps: bps,
+      );
+      final monthly = distributeParticipationFee(totalFee, count).first;
+      final feeMoney = Money(
+        currency: currency,
+        amount: totalFee,
+        scale: scale,
+      );
+      final totalMoney = Money(
+        currency: currency,
+        amount: target + totalFee,
+        scale: scale,
+      );
+      final monthlyMoney = Money(
+        currency: currency,
+        amount: monthly,
+        scale: scale,
+      );
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.brandSoft,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          context.s(
+            'Toplam katılım payı: ${formatMoney(feeMoney)} · Aylık katılım payı (ilk taksit): ${formatMoney(monthlyMoney)} · Müşteri toplam maliyeti: ${formatMoney(totalMoney)}',
+            'Total participation fee: ${formatMoney(feeMoney)} · Monthly participation fee (first installment): ${formatMoney(monthlyMoney)} · Total member cost: ${formatMoney(totalMoney)}',
+          ),
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+        ),
+      );
+    } on FormatException {
+      return const SizedBox.shrink();
+    }
+  }
+
+  String _bpsToPercentInput(int bps) {
+    final whole = bps ~/ 100;
+    final fraction = bps % 100;
+    if (fraction == 0) return '$whole';
+    if (fraction % 10 == 0) return '$whole.${fraction ~/ 10}';
+    return '$whole.${fraction.toString().padLeft(2, '0')}';
   }
 
   Widget _field(double width, Widget child) =>

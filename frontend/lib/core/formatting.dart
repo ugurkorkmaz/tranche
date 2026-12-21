@@ -481,3 +481,19 @@ void showMessage(BuildContext context, String message) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(message)));
 }
+
+/// Formats basis points as a percentage, such as `%1,5` or `1.5%`.
+String formatBpsPercent(int bps) {
+  final whole = bps ~/ 100;
+  final fraction = bps % 100;
+  final separator = _isEnglish ? '.' : ',';
+  String value;
+  if (fraction == 0) {
+    value = '$whole';
+  } else if (fraction % 10 == 0) {
+    value = '$whole$separator${fraction ~/ 10}';
+  } else {
+    value = '$whole$separator${fraction.toString().padLeft(2, '0')}';
+  }
+  return _isEnglish ? '$value%' : '%$value';
+}

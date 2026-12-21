@@ -49,83 +49,91 @@ const campaignColumns = `
 	target_amount::bigint, target_period, delivery_strategy, split_count,
 	early_exit_allowed, transfer_allowed, revision_allowed,
 	reserve_target::bigint, bridge_cap::bigint, bridge_fee_bps,
+	participation_fee_fixed::bigint, participation_fee_bps,
 	policy_version, created_at, updated_at`
 
 // Campaign is one reusable savings campaign/product definition.
 type Campaign struct {
-	Replayed          bool      `json:"-"`
-	ID                string    `json:"id"`
-	Code              string    `json:"code"`
-	Name              string    `json:"name"`
-	Description       string    `json:"description"`
-	ProductType       string    `json:"product_type"`
-	Status            string    `json:"status"`
-	Currency          string    `json:"currency"`
-	Scale             int32     `json:"scale"`
-	TermMonths        int32     `json:"term_months"`
-	InstallmentAmount int64     `json:"installment_amount"`
-	TargetAmount      int64     `json:"target_amount"`
-	TargetPeriod      int32     `json:"target_period"`
-	DeliveryStrategy  string    `json:"delivery_strategy"`
-	SplitCount        int32     `json:"split_count"`
-	EarlyExitAllowed  bool      `json:"early_exit_allowed"`
-	TransferAllowed   bool      `json:"transfer_allowed"`
-	RevisionAllowed   bool      `json:"revision_allowed"`
-	ReserveTarget     int64     `json:"reserve_target"`
-	BridgeCap         int64     `json:"bridge_cap"`
-	BridgeFeeBps      int32     `json:"bridge_fee_bps"`
-	PolicyVersion     string    `json:"policy_version"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	Replayed              bool      `json:"-"`
+	ID                    string    `json:"id"`
+	Code                  string    `json:"code"`
+	Name                  string    `json:"name"`
+	Description           string    `json:"description"`
+	ProductType           string    `json:"product_type"`
+	Status                string    `json:"status"`
+	Currency              string    `json:"currency"`
+	Scale                 int32     `json:"scale"`
+	TermMonths            int32     `json:"term_months"`
+	InstallmentAmount     int64     `json:"installment_amount"`
+	TargetAmount          int64     `json:"target_amount"`
+	TargetPeriod          int32     `json:"target_period"`
+	DeliveryStrategy      string    `json:"delivery_strategy"`
+	SplitCount            int32     `json:"split_count"`
+	EarlyExitAllowed      bool      `json:"early_exit_allowed"`
+	TransferAllowed       bool      `json:"transfer_allowed"`
+	RevisionAllowed       bool      `json:"revision_allowed"`
+	ReserveTarget         int64     `json:"reserve_target"`
+	BridgeCap             int64     `json:"bridge_cap"`
+	BridgeFeeBps          int32     `json:"bridge_fee_bps"`
+	ParticipationFeeFixed int64     `json:"participation_fee_fixed"`
+	ParticipationFeeBps   int32     `json:"participation_fee_bps"`
+	ParticipationFeeTotal int64     `json:"participation_fee_total"`
+	PolicyVersion         string    `json:"policy_version"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // CreateCampaignInput creates a DRAFT campaign.
 type CreateCampaignInput struct {
-	IdempotencyKey    string
-	Code              string
-	Name              string
-	Description       string
-	ProductType       string
-	Currency          string
-	Scale             int32
-	TermMonths        int32
-	InstallmentAmount int64
-	TargetAmount      int64
-	TargetPeriod      int32
-	DeliveryStrategy  string
-	SplitCount        int32
-	EarlyExitAllowed  bool
-	TransferAllowed   bool
-	RevisionAllowed   bool
-	ReserveTarget     int64
-	BridgeCap         int64
-	BridgeFeeBps      int32
-	PolicyVersion     string
+	IdempotencyKey        string
+	Code                  string
+	Name                  string
+	Description           string
+	ProductType           string
+	Currency              string
+	Scale                 int32
+	TermMonths            int32
+	InstallmentAmount     int64
+	TargetAmount          int64
+	TargetPeriod          int32
+	DeliveryStrategy      string
+	SplitCount            int32
+	EarlyExitAllowed      bool
+	TransferAllowed       bool
+	RevisionAllowed       bool
+	ReserveTarget         int64
+	BridgeCap             int64
+	BridgeFeeBps          int32
+	ParticipationFeeFixed int64
+	ParticipationFeeBps   int32
+	PolicyVersion         string
 }
 
 // UpdateCampaignInput replaces mutable fields of a DRAFT campaign.
 type UpdateCampaignInput struct {
-	IdempotencyKey    string
-	CampaignID        string
-	Code              string
-	Name              string
-	Description       string
-	ProductType       string
-	Currency          string
-	Scale             int32
-	TermMonths        int32
-	InstallmentAmount int64
-	TargetAmount      int64
-	TargetPeriod      int32
-	DeliveryStrategy  string
-	SplitCount        int32
-	EarlyExitAllowed  bool
-	TransferAllowed   bool
-	RevisionAllowed   bool
-	ReserveTarget     int64
-	BridgeCap         int64
-	BridgeFeeBps      int32
-	PolicyVersion     string
+	IdempotencyKey        string
+	CampaignID            string
+	Code                  string
+	Name                  string
+	Description           string
+	ProductType           string
+	Currency              string
+	Scale                 int32
+	TermMonths            int32
+	InstallmentAmount     int64
+	TargetAmount          int64
+	TargetPeriod          int32
+	DeliveryStrategy      string
+	SplitCount            int32
+	EarlyExitAllowed      bool
+	TransferAllowed       bool
+	RevisionAllowed       bool
+	ReserveTarget         int64
+	BridgeCap             int64
+	BridgeFeeBps          int32
+	ParticipationFeeFixed int64
+	ParticipationFeeBps   int32
+	PolicyVersion         string
 }
 
 // CampaignActionInput activates or archives a campaign.
@@ -140,25 +148,27 @@ type ListCampaignsInput struct {
 }
 
 type campaignFields struct {
-	Code              string
-	Name              string
-	Description       string
-	ProductType       string
-	Currency          string
-	Scale             int32
-	TermMonths        int32
-	InstallmentAmount int64
-	TargetAmount      int64
-	TargetPeriod      int32
-	DeliveryStrategy  string
-	SplitCount        int32
-	EarlyExitAllowed  bool
-	TransferAllowed   bool
-	RevisionAllowed   bool
-	ReserveTarget     int64
-	BridgeCap         int64
-	BridgeFeeBps      int32
-	PolicyVersion     string
+	Code                  string
+	Name                  string
+	Description           string
+	ProductType           string
+	Currency              string
+	Scale                 int32
+	TermMonths            int32
+	InstallmentAmount     int64
+	TargetAmount          int64
+	TargetPeriod          int32
+	DeliveryStrategy      string
+	SplitCount            int32
+	EarlyExitAllowed      bool
+	TransferAllowed       bool
+	RevisionAllowed       bool
+	ReserveTarget         int64
+	BridgeCap             int64
+	BridgeFeeBps          int32
+	ParticipationFeeFixed int64
+	ParticipationFeeBps   int32
+	PolicyVersion         string
 }
 
 func normalizeCampaignFields(
@@ -171,6 +181,8 @@ func normalizeCampaignFields(
 	earlyExitAllowed, transferAllowed, revisionAllowed bool,
 	reserveTarget, bridgeCap int64,
 	bridgeFeeBps int32,
+	participationFeeFixed int64,
+	participationFeeBps int32,
 	policyVersion string,
 ) (campaignFields, error) {
 	code = strings.TrimSpace(code)
@@ -226,29 +238,34 @@ func normalizeCampaignFields(
 	if bridgeFeeBps < 0 || bridgeFeeBps > 100000 {
 		return campaignFields{}, fmt.Errorf("%w: bridge_fee_bps must be between 0 and 100000", ErrInvalidCampaign)
 	}
+	if _, err := CalculateParticipationFee(targetAmount, participationFeeFixed, participationFeeBps); err != nil {
+		return campaignFields{}, fmt.Errorf("%w: %v", ErrInvalidCampaign, err)
+	}
 	if policyVersion == "" {
 		return campaignFields{}, fmt.Errorf("%w: policy_version is required", ErrInvalidCampaign)
 	}
 	return campaignFields{
-		Code:              code,
-		Name:              name,
-		Description:       description,
-		ProductType:       productType,
-		Currency:          currency,
-		Scale:             scale,
-		TermMonths:        termMonths,
-		InstallmentAmount: installmentAmount,
-		TargetAmount:      targetAmount,
-		TargetPeriod:      targetPeriod,
-		DeliveryStrategy:  deliveryStrategy,
-		SplitCount:        splitCount,
-		EarlyExitAllowed:  earlyExitAllowed,
-		TransferAllowed:   transferAllowed,
-		RevisionAllowed:   revisionAllowed,
-		ReserveTarget:     reserveTarget,
-		BridgeCap:         bridgeCap,
-		BridgeFeeBps:      bridgeFeeBps,
-		PolicyVersion:     policyVersion,
+		Code:                  code,
+		Name:                  name,
+		Description:           description,
+		ProductType:           productType,
+		Currency:              currency,
+		Scale:                 scale,
+		TermMonths:            termMonths,
+		InstallmentAmount:     installmentAmount,
+		TargetAmount:          targetAmount,
+		TargetPeriod:          targetPeriod,
+		DeliveryStrategy:      deliveryStrategy,
+		SplitCount:            splitCount,
+		EarlyExitAllowed:      earlyExitAllowed,
+		TransferAllowed:       transferAllowed,
+		RevisionAllowed:       revisionAllowed,
+		ReserveTarget:         reserveTarget,
+		BridgeCap:             bridgeCap,
+		BridgeFeeBps:          bridgeFeeBps,
+		ParticipationFeeFixed: participationFeeFixed,
+		ParticipationFeeBps:   participationFeeBps,
+		PolicyVersion:         policyVersion,
 	}, nil
 }
 
@@ -262,7 +279,8 @@ func normalizeCreateCampaignInput(input CreateCampaignInput) (string, campaignFi
 		input.Scale, input.TermMonths, input.InstallmentAmount, input.TargetAmount,
 		input.TargetPeriod, input.DeliveryStrategy, input.SplitCount,
 		input.EarlyExitAllowed, input.TransferAllowed, input.RevisionAllowed,
-		input.ReserveTarget, input.BridgeCap, input.BridgeFeeBps, input.PolicyVersion,
+		input.ReserveTarget, input.BridgeCap, input.BridgeFeeBps,
+		input.ParticipationFeeFixed, input.ParticipationFeeBps, input.PolicyVersion,
 	)
 	if err != nil {
 		return "", campaignFields{}, err
@@ -284,7 +302,8 @@ func normalizeUpdateCampaignInput(input UpdateCampaignInput) (string, string, ca
 		input.Scale, input.TermMonths, input.InstallmentAmount, input.TargetAmount,
 		input.TargetPeriod, input.DeliveryStrategy, input.SplitCount,
 		input.EarlyExitAllowed, input.TransferAllowed, input.RevisionAllowed,
-		input.ReserveTarget, input.BridgeCap, input.BridgeFeeBps, input.PolicyVersion,
+		input.ReserveTarget, input.BridgeCap, input.BridgeFeeBps,
+		input.ParticipationFeeFixed, input.ParticipationFeeBps, input.PolicyVersion,
 	)
 	if err != nil {
 		return "", "", campaignFields{}, err
@@ -315,6 +334,8 @@ func scanCampaign(row rowScanner) (Campaign, error) {
 		&item.ReserveTarget,
 		&item.BridgeCap,
 		&item.BridgeFeeBps,
+		&item.ParticipationFeeFixed,
+		&item.ParticipationFeeBps,
 		&item.PolicyVersion,
 		&item.CreatedAt,
 		&item.UpdatedAt,
@@ -322,6 +343,13 @@ func scanCampaign(row rowScanner) (Campaign, error) {
 	if err != nil {
 		return Campaign{}, err
 	}
+	total, err := CalculateParticipationFee(
+		item.TargetAmount, item.ParticipationFeeFixed, item.ParticipationFeeBps,
+	)
+	if err != nil {
+		return Campaign{}, err
+	}
+	item.ParticipationFeeTotal = total
 	return item, nil
 }
 
@@ -371,21 +399,23 @@ func CreateCampaign(ctx context.Context, tx *database.Tx, input CreateCampaignIn
 			currency, amount_scale, term_months, installment_amount,
 			target_amount, target_period, delivery_strategy, split_count,
 			early_exit_allowed, transfer_allowed, revision_allowed,
-			reserve_target, bridge_cap, bridge_fee_bps, policy_version
+			reserve_target, bridge_cap, bridge_fee_bps,
+			participation_fee_fixed, participation_fee_bps, policy_version
 		)
 		VALUES (
 			$1, $2, $3, $4, 'DRAFT',
 			$5, $6, $7, $8,
 			$9, $10, $11, $12,
 			$13, $14, $15,
-			$16, $17, $18, $19
+			$16, $17, $18, $19, $20, $21
 		)
 		RETURNING `+campaignColumns,
 		fields.Code, fields.Name, fields.Description, fields.ProductType,
 		fields.Currency, fields.Scale, fields.TermMonths, fields.InstallmentAmount,
 		fields.TargetAmount, fields.TargetPeriod, fields.DeliveryStrategy, fields.SplitCount,
 		fields.EarlyExitAllowed, fields.TransferAllowed, fields.RevisionAllowed,
-		fields.ReserveTarget, fields.BridgeCap, fields.BridgeFeeBps, fields.PolicyVersion,
+		fields.ReserveTarget, fields.BridgeCap, fields.BridgeFeeBps,
+		fields.ParticipationFeeFixed, fields.ParticipationFeeBps, fields.PolicyVersion,
 	))
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -442,7 +472,8 @@ func UpdateCampaign(ctx context.Context, tx *database.Tx, input UpdateCampaignIn
 		    delivery_strategy = $12, split_count = $13,
 		    early_exit_allowed = $14, transfer_allowed = $15, revision_allowed = $16,
 		    reserve_target = $17, bridge_cap = $18, bridge_fee_bps = $19,
-		    policy_version = $20, updated_at = now()
+		    participation_fee_fixed = $20, participation_fee_bps = $21,
+		    policy_version = $22, updated_at = now()
 		WHERE id = $1::uuid
 		RETURNING `+campaignColumns,
 		campaignID,
@@ -450,7 +481,8 @@ func UpdateCampaign(ctx context.Context, tx *database.Tx, input UpdateCampaignIn
 		fields.Currency, fields.Scale, fields.TermMonths, fields.InstallmentAmount,
 		fields.TargetAmount, fields.TargetPeriod, fields.DeliveryStrategy, fields.SplitCount,
 		fields.EarlyExitAllowed, fields.TransferAllowed, fields.RevisionAllowed,
-		fields.ReserveTarget, fields.BridgeCap, fields.BridgeFeeBps, fields.PolicyVersion,
+		fields.ReserveTarget, fields.BridgeCap, fields.BridgeFeeBps,
+		fields.ParticipationFeeFixed, fields.ParticipationFeeBps, fields.PolicyVersion,
 	))
 	if err != nil {
 		if isUniqueViolation(err) {
