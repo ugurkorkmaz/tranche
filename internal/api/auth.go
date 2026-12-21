@@ -352,6 +352,12 @@ var methodPermissions = map[string]Role{
 	"/tranche.pool.v1.PoolService/ListAllocations":      RoleMember,
 	"/tranche.pool.v1.PoolService/GetExit":              RoleMember,
 	"/tranche.pool.v1.PoolService/GetTransfer":          RoleMember,
+	"/tranche.pool.v1.PoolService/CreateCampaign":       RoleOperator,
+	"/tranche.pool.v1.PoolService/GetCampaign":          RoleMember,
+	"/tranche.pool.v1.PoolService/ListCampaigns":        RoleMember,
+	"/tranche.pool.v1.PoolService/UpdateCampaign":       RoleOperator,
+	"/tranche.pool.v1.PoolService/ActivateCampaign":     RoleOperator,
+	"/tranche.pool.v1.PoolService/ArchiveCampaign":      RoleOperator,
 
 	"/tranche.liquidity.v1.LiquidityService/GetLiquidityPosition": RoleMember,
 	"/tranche.liquidity.v1.LiquidityService/ListBridgeFacilities": RoleMember,
@@ -396,6 +402,7 @@ var methodPermissions = map[string]Role{
 	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":      RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ListAuditLogs":       RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ReplayOutboxEvent":   RoleOperator,
+	"/tranche.runtime.v1.RuntimeService/RunCampaignStudio":   RoleOperator,
 }
 
 var demoMethods = map[string]bool{
@@ -404,6 +411,7 @@ var demoMethods = map[string]bool{
 	"/tranche.runtime.v1.RuntimeService/StartSimRun":         true,
 	"/tranche.runtime.v1.RuntimeService/FinishSimRun":        true,
 	"/tranche.runtime.v1.RuntimeService/GetSimRun":           true,
+	"/tranche.runtime.v1.RuntimeService/RunCampaignStudio":   true,
 }
 
 // RequiredRoleForMethod returns the minimum role for a proto method.

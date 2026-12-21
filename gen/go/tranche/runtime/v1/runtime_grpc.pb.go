@@ -38,6 +38,7 @@ const (
 	RuntimeService_GetOutboxEvent_FullMethodName      = "/tranche.runtime.v1.RuntimeService/GetOutboxEvent"
 	RuntimeService_ListAuditLogs_FullMethodName       = "/tranche.runtime.v1.RuntimeService/ListAuditLogs"
 	RuntimeService_ReplayOutboxEvent_FullMethodName   = "/tranche.runtime.v1.RuntimeService/ReplayOutboxEvent"
+	RuntimeService_RunCampaignStudio_FullMethodName   = "/tranche.runtime.v1.RuntimeService/RunCampaignStudio"
 )
 
 // RuntimeServiceClient is the client API for RuntimeService service.
@@ -122,6 +123,17 @@ type RuntimeServiceClient interface {
 	// attempt count is kept. Delivery is at-least-once, so consumers should
 	// deduplicate by event_id or dedupe_key.
 	ReplayOutboxEvent(ctx context.Context, in *ReplayOutboxEventRequest, opts ...grpc.CallOption) (*ReplayOutboxEventResponse, error)
+	// Runs the deterministic campaign simulation studio comparison.
+	//
+	// This demo-only operator method loads selected campaign templates from the
+	// main database and runs each campaign under every requested scenario in the
+	// isolated simulation database configured by TRANCHE_SIM_DATABASE_URL. When
+	// campaign_ids is empty all ACTIVE campaigns are used; when scenarios is
+	// empty the baseline scenario is used. Each result includes the deterministic
+	// report JSON and invariant pass status. The method fails with
+	// FAILED_PRECONDITION when the simulation database is not configured.
+	// Requires demo mode, the operator role, and an idempotency_key.
+	RunCampaignStudio(ctx context.Context, in *RunCampaignStudioRequest, opts ...grpc.CallOption) (*RunCampaignStudioResponse, error)
 }
 
 type runtimeServiceClient struct {
@@ -242,6 +254,16 @@ func (c *runtimeServiceClient) ReplayOutboxEvent(ctx context.Context, in *Replay
 	return out, nil
 }
 
+func (c *runtimeServiceClient) RunCampaignStudio(ctx context.Context, in *RunCampaignStudioRequest, opts ...grpc.CallOption) (*RunCampaignStudioResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RunCampaignStudioResponse)
+	err := c.cc.Invoke(ctx, RuntimeService_RunCampaignStudio_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeServiceServer is the server API for RuntimeService service.
 // All implementations must embed UnimplementedRuntimeServiceServer
 // for forward compatibility.
@@ -324,6 +346,17 @@ type RuntimeServiceServer interface {
 	// attempt count is kept. Delivery is at-least-once, so consumers should
 	// deduplicate by event_id or dedupe_key.
 	ReplayOutboxEvent(context.Context, *ReplayOutboxEventRequest) (*ReplayOutboxEventResponse, error)
+	// Runs the deterministic campaign simulation studio comparison.
+	//
+	// This demo-only operator method loads selected campaign templates from the
+	// main database and runs each campaign under every requested scenario in the
+	// isolated simulation database configured by TRANCHE_SIM_DATABASE_URL. When
+	// campaign_ids is empty all ACTIVE campaigns are used; when scenarios is
+	// empty the baseline scenario is used. Each result includes the deterministic
+	// report JSON and invariant pass status. The method fails with
+	// FAILED_PRECONDITION when the simulation database is not configured.
+	// Requires demo mode, the operator role, and an idempotency_key.
+	RunCampaignStudio(context.Context, *RunCampaignStudioRequest) (*RunCampaignStudioResponse, error)
 	mustEmbedUnimplementedRuntimeServiceServer()
 }
 
@@ -366,6 +399,9 @@ func (UnimplementedRuntimeServiceServer) ListAuditLogs(context.Context, *ListAud
 }
 func (UnimplementedRuntimeServiceServer) ReplayOutboxEvent(context.Context, *ReplayOutboxEventRequest) (*ReplayOutboxEventResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReplayOutboxEvent not implemented")
+}
+func (UnimplementedRuntimeServiceServer) RunCampaignStudio(context.Context, *RunCampaignStudioRequest) (*RunCampaignStudioResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RunCampaignStudio not implemented")
 }
 func (UnimplementedRuntimeServiceServer) mustEmbedUnimplementedRuntimeServiceServer() {}
 func (UnimplementedRuntimeServiceServer) testEmbeddedByValue()                        {}
@@ -586,6 +622,24 @@ func _RuntimeService_ReplayOutboxEvent_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RuntimeService_RunCampaignStudio_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RunCampaignStudioRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServiceServer).RunCampaignStudio(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeService_RunCampaignStudio_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServiceServer).RunCampaignStudio(ctx, req.(*RunCampaignStudioRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RuntimeService_ServiceDesc is the grpc.ServiceDesc for RuntimeService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -636,6 +690,10 @@ var RuntimeService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReplayOutboxEvent",
 			Handler:    _RuntimeService_ReplayOutboxEvent_Handler,
+		},
+		{
+			MethodName: "RunCampaignStudio",
+			Handler:    _RuntimeService_RunCampaignStudio_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -760,6 +760,196 @@ class ApiClient {
   }
 
   // ---------------------------------------------------------------------------
+  // Campaign catalog and simulation studio
+
+  Future<List<CampaignInfo>> listCampaigns({String status = ''}) async {
+    final json = await _get(
+      '/v1/campaigns${_query(<String, String>{'status': status})}',
+    );
+    return mapListFrom(json['campaigns'])
+        .map(CampaignInfo.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<CampaignInfo> getCampaign(String campaignId) async {
+    final json = await _get('/v1/campaigns/${Uri.encodeComponent(campaignId)}');
+    return CampaignInfo.fromJson(mapFrom(json['campaign']));
+  }
+
+  Map<String, dynamic> _campaignBody({
+    required String idempotencyKey,
+    required String code,
+    required String name,
+    required String description,
+    required String productType,
+    required Money installmentAmount,
+    required Money targetAmount,
+    required Money reserveTarget,
+    required Money bridgeCap,
+    required int termMonths,
+    required int targetPeriod,
+    required String deliveryStrategy,
+    required int splitCount,
+    required bool earlyExitAllowed,
+    required bool transferAllowed,
+    required bool revisionAllowed,
+    required int bridgeFeeBps,
+    required String policyVersion,
+  }) {
+    return <String, dynamic>{
+      'idempotency_key': idempotencyKey,
+      'code': code,
+      'name': name,
+      'description': description,
+      'product_type': productType,
+      'currency': <String, dynamic>{
+        'currency': targetAmount.currency,
+        'scale': targetAmount.scale,
+      },
+      'term_months': termMonths,
+      'installment_amount': installmentAmount.toJson(),
+      'target_amount': targetAmount.toJson(),
+      'target_period': targetPeriod,
+      'delivery_strategy': deliveryStrategy,
+      'split_count': splitCount,
+      'early_exit_allowed': earlyExitAllowed,
+      'transfer_allowed': transferAllowed,
+      'revision_allowed': revisionAllowed,
+      'reserve_target': reserveTarget.toJson(),
+      'bridge_cap': bridgeCap.toJson(),
+      'bridge_fee_bps': bridgeFeeBps,
+      'policy_version': policyVersion,
+    };
+  }
+
+  Future<CampaignInfo> createCampaign({
+    required String code,
+    required String name,
+    String description = '',
+    String productType = 'SAVINGS_POOL',
+    required Money installmentAmount,
+    required Money targetAmount,
+    required Money reserveTarget,
+    required Money bridgeCap,
+    required int termMonths,
+    required int targetPeriod,
+    required String deliveryStrategy,
+    int splitCount = 2,
+    bool earlyExitAllowed = true,
+    bool transferAllowed = true,
+    bool revisionAllowed = true,
+    int bridgeFeeBps = 0,
+    String policyVersion = 'v1',
+  }) async {
+    final json = await _post(
+      '/v1/campaigns',
+      _campaignBody(
+        idempotencyKey: idempotencyKey('create-campaign'),
+        code: code,
+        name: name,
+        description: description,
+        productType: productType,
+        installmentAmount: installmentAmount,
+        targetAmount: targetAmount,
+        reserveTarget: reserveTarget,
+        bridgeCap: bridgeCap,
+        termMonths: termMonths,
+        targetPeriod: targetPeriod,
+        deliveryStrategy: deliveryStrategy,
+        splitCount: splitCount,
+        earlyExitAllowed: earlyExitAllowed,
+        transferAllowed: transferAllowed,
+        revisionAllowed: revisionAllowed,
+        bridgeFeeBps: bridgeFeeBps,
+        policyVersion: policyVersion,
+      ),
+    );
+    return CampaignInfo.fromJson(mapFrom(json['campaign']));
+  }
+
+  Future<CampaignInfo> updateCampaign({
+    required String campaignId,
+    required String code,
+    required String name,
+    String description = '',
+    String productType = 'SAVINGS_POOL',
+    required Money installmentAmount,
+    required Money targetAmount,
+    required Money reserveTarget,
+    required Money bridgeCap,
+    required int termMonths,
+    required int targetPeriod,
+    required String deliveryStrategy,
+    int splitCount = 2,
+    bool earlyExitAllowed = true,
+    bool transferAllowed = true,
+    bool revisionAllowed = true,
+    int bridgeFeeBps = 0,
+    String policyVersion = 'v1',
+  }) async {
+    final json = await _post(
+      '/v1/campaigns/${Uri.encodeComponent(campaignId)}/update',
+      _campaignBody(
+        idempotencyKey: idempotencyKey('update-campaign'),
+        code: code,
+        name: name,
+        description: description,
+        productType: productType,
+        installmentAmount: installmentAmount,
+        targetAmount: targetAmount,
+        reserveTarget: reserveTarget,
+        bridgeCap: bridgeCap,
+        termMonths: termMonths,
+        targetPeriod: targetPeriod,
+        deliveryStrategy: deliveryStrategy,
+        splitCount: splitCount,
+        earlyExitAllowed: earlyExitAllowed,
+        transferAllowed: transferAllowed,
+        revisionAllowed: revisionAllowed,
+        bridgeFeeBps: bridgeFeeBps,
+        policyVersion: policyVersion,
+      ),
+    );
+    return CampaignInfo.fromJson(mapFrom(json['campaign']));
+  }
+
+  Future<CampaignInfo> activateCampaign(String campaignId) async {
+    final json = await _post(
+      '/v1/campaigns/${Uri.encodeComponent(campaignId)}/activate',
+      <String, dynamic>{'idempotency_key': idempotencyKey('activate-campaign')},
+    );
+    return CampaignInfo.fromJson(mapFrom(json['campaign']));
+  }
+
+  Future<CampaignInfo> archiveCampaign(String campaignId) async {
+    final json = await _post(
+      '/v1/campaigns/${Uri.encodeComponent(campaignId)}/archive',
+      <String, dynamic>{'idempotency_key': idempotencyKey('archive-campaign')},
+    );
+    return CampaignInfo.fromJson(mapFrom(json['campaign']));
+  }
+
+  Future<List<CampaignStudioResultInfo>> runCampaignStudio({
+    required List<String> campaignIds,
+    required List<String> scenarios,
+    required int seed,
+    required int periods,
+    required int participants,
+  }) async {
+    final json = await _post('/v1/simulation-studio/runs', <String, dynamic>{
+      'idempotency_key': idempotencyKey('campaign-studio'),
+      'campaign_ids': campaignIds,
+      'scenarios': scenarios,
+      'seed': seed.toString(),
+      'periods': periods,
+      'participants': participants,
+    });
+    return mapListFrom(json['results'])
+        .map(CampaignStudioResultInfo.fromJson)
+        .toList(growable: false);
+  }
+
+  // ---------------------------------------------------------------------------
   // Ledger and outbox
 
   Future<List<LedgerAccountInfo>> listAccounts() async {

@@ -283,6 +283,11 @@ void main() {
                 ],
               });
             }
+            if (path == '/v1/campaigns') {
+              return jsonResponse(<String, dynamic>{
+                'campaigns': <Map<String, dynamic>>[],
+              });
+            }
             if (path == '/v1/defaults') {
               return jsonResponse(<String, dynamic>{
                 'defaults': <Map<String, dynamic>>[
@@ -318,6 +323,7 @@ void main() {
     expect(controller.bridgeFacilities.single.code, 'BR-1');
     expect(controller.collaterals.single.collateralType, 'PROPERTY');
     expect(controller.defaults.single.state, 'DEFAULT_STATE_OPEN');
+    expect(controller.campaigns, isEmpty);
     expect(controller.quotaParticipantIds['q-1'], 'u-1');
 
     controller.selectQuota('q-1');

@@ -82,6 +82,7 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
   final collaterals = <Map<String, dynamic>>[];
   final defaults = <Map<String, dynamic>>[];
   final exits = <String, Map<String, dynamic>>{};
+  final campaigns = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> schedulesFor(String quotaId) {
     return schedulesByQuota.putIfAbsent(quotaId, () {
       final quota = quotas[quotaId];
@@ -398,6 +399,9 @@ ApiClientFactory demoApiFactory({List<Map<String, dynamic>>? capturedPosts}) {
         }
         if (path == '/v1/defaults' && request.method == 'GET') {
           return jsonResponse(<String, dynamic>{'defaults': defaults});
+        }
+        if (path == '/v1/campaigns' && request.method == 'GET') {
+          return jsonResponse(<String, dynamic>{'campaigns': campaigns});
         }
         if (path == '/v1/pools/pool-1/period-closes') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;

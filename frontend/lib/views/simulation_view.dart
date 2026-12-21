@@ -4,6 +4,7 @@ import '../core/api_exception.dart';
 import '../core/formatting.dart';
 import '../core/jwt.dart';
 import '../core/models.dart';
+import '../core/money.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/role_gate.dart';
@@ -40,6 +41,16 @@ class _SimulationViewState extends State<SimulationView> {
   String _finishStatus = 'SIM_RUN_STATUS_COMPLETED';
   final _report = TextEditingController(text: '{\n  "balanced": true\n}');
 
+  final _studioSeed = TextEditingController(text: '42');
+  final _studioPeriods = TextEditingController(text: '6');
+  final _studioParticipants = TextEditingController(text: '6');
+  String _studioScenario = 'baseline';
+  final Set<String> _studioCampaignIds = <String>{};
+  bool _studioSelectionInitialized = false;
+  bool _studioBusy = false;
+  Object? _studioError;
+  List<CampaignStudioResultInfo>? _studioResults;
+
   @override
   void initState() {
     super.initState();
@@ -48,7 +59,21 @@ class _SimulationViewState extends State<SimulationView> {
           ? ''
           : widget.controller.recentSimRuns.first.id,
     );
+    _selectDefaultStudioCampaigns(widget.controller);
     _loadClock();
+  }
+
+  void _selectDefaultStudioCampaigns(AppController controller) {
+    if (_studioSelectionInitialized) return;
+    final active = controller.campaigns
+        .where((item) => item.status == 'CAMPAIGN_STATUS_ACTIVE')
+        .map((item) => item.id)
+        .toList(growable: false);
+    if (active.isEmpty) return;
+    _studioCampaignIds
+      ..clear()
+      ..addAll(active);
+    _studioSelectionInitialized = true;
   }
 
   @override
@@ -58,7 +83,74 @@ class _SimulationViewState extends State<SimulationView> {
     _runScenario.dispose();
     _runLookup.dispose();
     _report.dispose();
+    _studioSeed.dispose();
+    _studioPeriods.dispose();
+    _studioParticipants.dispose();
     super.dispose();
+  }
+
+  Future<void> _runStudio() async {
+    final api = widget.controller.api;
+    if (api == null) return;
+    final activeIds = widget.controller.campaigns
+        .where((item) => item.status == 'CAMPAIGN_STATUS_ACTIVE')
+        .map((item) => item.id)
+        .toSet();
+    final selected = _studioCampaignIds
+        .where(activeIds.contains)
+        .toList(growable: false);
+    if (selected.isEmpty) {
+      setState(
+        () => _studioError = const ApiException(
+          statusCode: null,
+          code: 'REQUEST_VALIDATION_FAILED',
+          message: 'En az bir aktif kampanya seçin.',
+        ),
+      );
+      return;
+    }
+    final seed = int.tryParse(_studioSeed.text.trim());
+    final periods = int.tryParse(_studioPeriods.text.trim());
+    final participants = int.tryParse(_studioParticipants.text.trim());
+    if (seed == null ||
+        periods == null ||
+        periods <= 0 ||
+        participants == null ||
+        participants <= 0) {
+      setState(
+        () => _studioError = const ApiException(
+          statusCode: null,
+          code: 'REQUEST_VALIDATION_FAILED',
+          message:
+              'Seed, dönem ve katılımcı sayısı geçerli tam sayılar olmalıdır.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _studioBusy = true;
+      _studioError = null;
+    });
+    try {
+      final results = await api.runCampaignStudio(
+        campaignIds: selected,
+        scenarios: <String>[_studioScenario],
+        seed: seed,
+        periods: periods,
+        participants: participants,
+      );
+      if (!mounted) return;
+      setState(() {
+        _studioBusy = false;
+        _studioResults = results;
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _studioBusy = false;
+        _studioError = error;
+      });
+    }
   }
 
   Future<void> _loadClock() async {
@@ -258,6 +350,22 @@ class _SimulationViewState extends State<SimulationView> {
         message: 'Simülasyon kontrolleri yalnızca sunucu TRANCHE_DEMO_MODE=true ile çalıştığında görünür. Demo modunu açmak için API sunucusunu bu ayarla yeniden başlatın.',
       );
     }
+    if (!_studioSelectionInitialized) {
+      final active = controller.campaigns
+          .where((item) => item.status == 'CAMPAIGN_STATUS_ACTIVE')
+          .toList(growable: false);
+      if (active.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _studioSelectionInitialized) return;
+          setState(() {
+            _studioCampaignIds
+              ..clear()
+              ..addAll(active.map((item) => item.id));
+            _studioSelectionInitialized = true;
+          });
+        });
+      }
+    }
     return RoleGate(
       controller: controller,
       requiredRole: Role.operator,
@@ -273,12 +381,206 @@ class _SimulationViewState extends State<SimulationView> {
           const SizedBox(height: 16),
           const InlineBanner(
             icon: Icons.science_outlined,
-            message: 'Demo modu açık. Simülasyon çalıştırmaları senaryo adını, seed değerini, saat bilgisini ve koruma raporunu saklar.',
+            message: 'Demo modu açık. Sanal saat ve çalıştırma kayıtları ana veritabanında, kampanya stüdyosu karşılaştırmaları ise ayrı simülasyon veritabanında çalışır.',
           ),
+          const SizedBox(height: 16),
+          _buildStudioCard(),
           const SizedBox(height: 16),
           _buildClockCard(),
           const SizedBox(height: 16),
           _buildRunsCard(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStudioCard() {
+    final controller = widget.controller;
+    final activeCampaigns = controller.campaigns
+        .where((item) => item.status == 'CAMPAIGN_STATUS_ACTIVE')
+        .toList(growable: false);
+    final selected = _studioCampaignIds
+        .where((id) => activeCampaigns.any((item) => item.id == id))
+        .toList(growable: false);
+    final results = _studioResults;
+    return SectionCard(
+      title: 'Kampanya Simülasyon Stüdyosu',
+      subtitle: 'Kampanya kataloğunuzdaki ürünleri aynı senaryo, seed ve dönem varsayımlarıyla çalıştırın; nakit, rezerv, köprü ve koruma sonuçlarını yan yana karşılaştırın.',
+      trailing: OutlinedButton.icon(
+        onPressed: controller.listsBusy ? null : controller.refreshLists,
+        icon: controller.listsBusy
+            ? const InlineSpinner(size: 14)
+            : const Icon(Icons.refresh_rounded, size: 16),
+        label: const Text('Kampanyaları yenile'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (activeCampaigns.isEmpty)
+            const InlineBanner(
+              tone: BannerTone.warning,
+              message: 'Aktif kampanya yok. Operatör > Kampanyalar sekmesinden kampanya oluşturup aktifleştirin veya “Örnek kampanyalar” düğmesini kullanın.',
+            )
+          else ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    'Karşılaştırılacak kampanyalar (${selected.length}/${activeCampaigns.length})',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                TextButton(
+                  onPressed: _studioBusy
+                      ? null
+                      : () => setState(() {
+                          _studioCampaignIds
+                            ..clear()
+                            ..addAll(activeCampaigns.map((item) => item.id));
+                        }),
+                  child: const Text('Tümünü seç'),
+                ),
+                TextButton(
+                  onPressed: _studioBusy
+                      ? null
+                      : () => setState(_studioCampaignIds.clear),
+                  child: const Text('Temizle'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final campaign in activeCampaigns)
+                  FilterChip(
+                    label: Text(
+                      '${campaign.code} · ${campaign.name} · ${campaign.termMonths} ay',
+                    ),
+                    selected: _studioCampaignIds.contains(campaign.id),
+                    onSelected: _studioBusy
+                        ? null
+                        : (value) {
+                            setState(() {
+                              if (value) {
+                                _studioCampaignIds.add(campaign.id);
+                              } else {
+                                _studioCampaignIds.remove(campaign.id);
+                              }
+                            });
+                          },
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: <Widget>[
+              SizedBox(
+                width: 280,
+                child: SelectField<String>(
+                  label: 'Senaryo',
+                  value: _studioScenario,
+                  enabled: !_studioBusy,
+                  options: const <SelectOption<String>>[
+                    SelectOption(
+                      value: 'baseline',
+                      label: 'Düzenli ödeme (baseline)',
+                    ),
+                    SelectOption(
+                      value: 'delay_wave',
+                      label: 'Gecikme dalgası (delay_wave)',
+                    ),
+                    SelectOption(
+                      value: 'early_exit',
+                      label: 'Erken çıkış (early_exit)',
+                    ),
+                    SelectOption(
+                      value: 'transfer_revision',
+                      label: 'Devir ve revizyon (transfer_revision)',
+                    ),
+                    SelectOption(
+                      value: 'stress',
+                      label: 'Stres senaryosu (stress)',
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _studioScenario = value);
+                  },
+                ),
+              ),
+              SizedBox(
+                width: 120,
+                child: TextField(
+                  controller: _studioSeed,
+                  enabled: !_studioBusy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Seed'),
+                ),
+              ),
+              SizedBox(
+                width: 120,
+                child: TextField(
+                  controller: _studioPeriods,
+                  enabled: !_studioBusy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Dönem'),
+                ),
+              ),
+              SizedBox(
+                width: 150,
+                child: TextField(
+                  controller: _studioParticipants,
+                  enabled: !_studioBusy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Katılımcı sayısı',
+                  ),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed:
+                    _studioBusy || activeCampaigns.isEmpty || selected.isEmpty
+                    ? null
+                    : _runStudio,
+                icon: _studioBusy
+                    ? const InlineSpinner(size: 16)
+                    : const Icon(Icons.play_arrow_rounded, size: 18),
+                label: Text(
+                  _studioBusy ? 'Senaryo çalışıyor…' : 'Simülasyonu çalıştır',
+                ),
+              ),
+            ],
+          ),
+          if (_studioError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            ApiErrorPanel(error: _studioError!, onRetry: _runStudio),
+          ],
+          if (results != null) ...<Widget>[
+            const SizedBox(height: 16),
+            const Divider(),
+            const SizedBox(height: 14),
+            Text(
+              'Karşılaştırma sonuçları (${results.length})',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 10),
+            if (results.isEmpty)
+              Text(
+                'Sonuç dönmedi.',
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+            else
+              for (final result in results) ...<Widget>[
+                _StudioResultCard(result: result),
+                const SizedBox(height: 12),
+              ],
+          ],
         ],
       ),
     );
@@ -694,6 +996,201 @@ class _ScenarioChip extends StatelessWidget {
       label: Text(label),
       selected: current == value,
       onSelected: enabled ? (_) => onSelected(value) : null,
+    );
+  }
+}
+
+class _StudioResultCard extends StatelessWidget {
+  const _StudioResultCard({required this.result});
+
+  final CampaignStudioResultInfo result;
+
+  @override
+  Widget build(BuildContext context) {
+    final report = result.report;
+    final currency = report?.currency ?? 'TRY';
+    final scale = report?.scale ?? 2;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFAF9F5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '${result.campaignName} · ${result.campaignCode}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${scenarioLabel(result.scenario)} · ${result.scenario}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              StatusChip(
+                label: result.passed ? 'BALANCED' : 'FAILED',
+                display: result.passed ? 'Koruma tamam' : 'Başarısız',
+              ),
+            ],
+          ),
+          if (result.error.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 10),
+            InlineBanner(tone: BannerTone.danger, message: result.error),
+          ],
+          if (report != null) ...<Widget>[
+            const SizedBox(height: 12),
+            InfoGrid(
+              minItemWidth: 170,
+              entries: <InfoEntry>[
+                InfoEntry(
+                  'Ödeme',
+                  '${report.totals.payments} (${report.totals.delayedPayments} gecikme)',
+                ),
+                InfoEntry(
+                  'Erken çıkış',
+                  '${report.totals.earlyExits} · ${formatMinorUnits(report.totals.exitsPaid, currency, scale)}',
+                ),
+                InfoEntry(
+                  'Devir / revizyon',
+                  '${report.totals.transfers} / ${report.totals.revisions}',
+                ),
+                InfoEntry(
+                  'Teslimat',
+                  '${report.totals.allocations} plan · ${formatMinorUnits(report.totals.payouts, currency, scale)}',
+                ),
+                InfoEntry(
+                  'Rezerv kullanımı',
+                  formatMinorUnits(report.totals.reserveUsed, currency, scale),
+                ),
+                InfoEntry(
+                  'Köprü kullanımı',
+                  formatMinorUnits(report.totals.bridgeDrawn, currency, scale),
+                ),
+                InfoEntry(
+                  'Köprü ücreti',
+                  formatMinorUnits(
+                    report.totals.bridgeFeesPaid,
+                    currency,
+                    scale,
+                  ),
+                ),
+                InfoEntry(
+                  'Nakit girişi',
+                  formatMinorUnits(report.totals.cashIn, currency, scale),
+                ),
+                InfoEntry(
+                  'Rapor parmak izi',
+                  CodeBadge(
+                    value: report.fingerprint.isEmpty
+                        ? result.fingerprint
+                        : report.fingerprint,
+                    copyable: true,
+                    label: 'Rapor',
+                    copyLabel: 'Rapor parmak izi',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 36,
+                dataRowMinHeight: 40,
+                dataRowMaxHeight: 48,
+                columnSpacing: 20,
+                columns: const <DataColumn>[
+                  DataColumn(label: Text('Dönem')),
+                  DataColumn(label: Text('Ödeme')),
+                  DataColumn(label: Text('Gecikme')),
+                  DataColumn(label: Text('Nakit girişi')),
+                  DataColumn(label: Text('Teslimat')),
+                  DataColumn(label: Text('Rezerv')),
+                  DataColumn(label: Text('Köprü')),
+                  DataColumn(label: Text('Kapanış nakdi')),
+                  DataColumn(label: Text('Koruma')),
+                ],
+                rows: <DataRow>[
+                  for (final period in report.periodResults)
+                    DataRow(
+                      cells: <DataCell>[
+                        DataCell(Text('${period.period}. dönem')),
+                        DataCell(Text('${period.payments}')),
+                        DataCell(Text('${period.delayedPayments}')),
+                        DataCell(
+                          Text(
+                            formatMinorUnits(period.cashIn, currency, scale),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            formatMinorUnits(period.payouts, currency, scale),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            formatMinorUnits(
+                              period.reserveUsed,
+                              currency,
+                              scale,
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            formatMinorUnits(
+                              period.bridgeDrawn,
+                              currency,
+                              scale,
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            formatMinorUnits(
+                              period.closingCash,
+                              currency,
+                              scale,
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          StatusChip(
+                            label: period.allInvariantsPassed
+                                ? 'BALANCED'
+                                : 'FAILED',
+                            display: period.allInvariantsPassed
+                                ? 'Dengede'
+                                : 'Sorun',
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ] else if (result.error.isEmpty) ...<Widget>[
+            const SizedBox(height: 10),
+            Text(
+              'Rapor içeriği çözümlenemedi.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

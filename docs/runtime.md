@@ -126,9 +126,10 @@ run lifecycle require demo mode; outside demo mode they fail with
 `PERMISSION_DENIED` and code `DEMO_MODE_DISABLED`.
 
 The deterministic scenario engine lives in `internal/simulator` and runs through
-`tranche simulate`, never through the main API server database. See
-[docs/simulator.md](./simulator.md) for scenarios, invariants, and the isolated
-database gate.
+`tranche simulate` or the demo-gated `RunCampaignStudio` API against the
+isolated simulation database, never writing simulator rows to the main API
+database. See [docs/simulator.md](./simulator.md) for scenarios, campaign
+parameters, invariants, and the isolated database gate.
 
 ## Scope boundary
 

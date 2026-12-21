@@ -9,7 +9,7 @@ cross-schema SQL or joins.
 | Schema | Capability role | Core tables |
 | --- | --- | --- |
 | `ledger` | `tranche_ledger` | `accounts`, `transactions`, `entries`, `idempotency_keys`, `snapshots` |
-| `pool` | `tranche_pool` | `pools`, `quotas`, `schedules`, `allocations`, `revisions`, `draws`, `draw_entries`, `exits`, `exit_installments`, `transfers` |
+| `pool` | `tranche_pool` | `pools`, `quotas`, `schedules`, `allocations`, `revisions`, `draws`, `draw_entries`, `exits`, `exit_installments`, `transfers`, `payments`, `campaigns` |
 | `liquidity` | `tranche_liquidity` | `reserves`, `bridge_facilities`, `bridge_tranches`, `slip_events` |
 | `collateral` | `tranche_collateral` | `collaterals`, `liens`, `valuations`, `defaults`, `actions` |
 | `policy` | `tranche_policy` | `policies`, `policy_versions`, `signing_keys`, `policy_snapshots`, `eval_traces` |

@@ -156,6 +156,23 @@ service RuntimeService {
       body: "*"
     };
   }
+
+  // Runs the deterministic campaign simulation studio comparison.
+  //
+  // This demo-only operator method loads selected campaign templates from the
+  // main database and runs each campaign under every requested scenario in the
+  // isolated simulation database configured by TRANCHE_SIM_DATABASE_URL. When
+  // campaign_ids is empty all ACTIVE campaigns are used; when scenarios is
+  // empty the baseline scenario is used. Each result includes the deterministic
+  // report JSON and invariant pass status. The method fails with
+  // FAILED_PRECONDITION when the simulation database is not configured.
+  // Requires demo mode, the operator role, and an idempotency_key.
+  rpc RunCampaignStudio(RunCampaignStudioRequest) returns (RunCampaignStudioResponse) {
+    option (google.api.http) = {
+      post: "/v1/simulation-studio/runs"
+      body: "*"
+    };
+  }
 }
 
 // One persisted virtual clock.
@@ -489,4 +506,46 @@ message ListAuditLogsResponse {
   // Page metadata. The current handler leaves this unset because all matching
   // rows fit in one response.
   tranche.common.v1.PageResponse page = 2;
+}
+
+// Request to compare campaign templates in the simulation studio.
+message RunCampaignStudioRequest {
+  // Client-supplied idempotency key. It must be non-empty.
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Campaign ids to include. When empty, every ACTIVE campaign is included.
+  repeated string campaign_ids = 2;
+  // Scenario names to run. When empty, baseline is used.
+  repeated string scenarios = 3;
+  // Deterministic simulator seed.
+  int64 seed = 4;
+  // Number of periods to close. Zero uses the simulator default of 6.
+  int32 periods = 5;
+  // Number of synthetic participants per campaign. Zero uses 6.
+  int32 participants = 6;
+}
+
+// Deterministic result for one campaign and scenario combination.
+message CampaignStudioResult {
+  // Campaign identifier that was simulated.
+  string campaign_id = 1;
+  // Campaign code snapshot.
+  string campaign_code = 2;
+  // Campaign name snapshot.
+  string campaign_name = 3;
+  // Scenario name that was run.
+  string scenario = 4;
+  // True when every period invariant passed.
+  bool passed = 5;
+  // Stable deterministic report fingerprint.
+  string fingerprint = 6;
+  // Full simulator report as JSON text.
+  string report_json = 7;
+  // Failure detail when the run did not finish successfully.
+  string error = 8;
+}
+
+// Response with campaign studio comparison results.
+message RunCampaignStudioResponse {
+  // Results ordered by requested campaign and scenario order.
+  repeated CampaignStudioResult results = 1;
 }

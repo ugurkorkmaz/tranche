@@ -843,6 +843,265 @@ void main() {
     expect(requested[2].queryParameters, isEmpty);
   });
 
+  test(
+    'campaign catalog and studio contracts parse and send payloads',
+    () async {
+      final bodies = <String, Map<String, dynamic>>{};
+      Map<String, dynamic> campaignJson(
+        String status, {
+        String name = 'Konut 24',
+      }) {
+        return <String, dynamic>{
+          'id': 'c-1',
+          'code': 'KONUT-24',
+          'name': name,
+          'description': 'Konut kampanyası',
+          'product_type': 'KONUT',
+          'status': status,
+          'currency': <String, dynamic>{'currency': 'TRY', 'scale': 2},
+          'term_months': 24,
+          'installment_amount': <String, dynamic>{
+            'currency': 'TRY',
+            'amount': '100000',
+            'scale': 2,
+          },
+          'target_amount': <String, dynamic>{
+            'currency': 'TRY',
+            'amount': '2400000',
+            'scale': 2,
+          },
+          'target_period': 3,
+          'delivery_strategy': 'DELIVERY_STRATEGY_LOTTERY',
+          'split_count': 2,
+          'early_exit_allowed': true,
+          'transfer_allowed': true,
+          'revision_allowed': false,
+          'reserve_target': <String, dynamic>{
+            'currency': 'TRY',
+            'amount': '500000',
+            'scale': 2,
+          },
+          'bridge_cap': <String, dynamic>{
+            'currency': 'TRY',
+            'amount': '5000000',
+            'scale': 2,
+          },
+          'bridge_fee_bps': 150,
+          'policy_version': 'v1',
+        };
+      }
+
+      final client = ApiClient(
+        baseUrl: 'http://localhost:8080',
+        httpClient: MockClient((request) async {
+          final path = request.url.path;
+          if (request.method == 'POST') {
+            bodies['${request.method} $path'] =
+                jsonDecode(request.body) as Map<String, dynamic>;
+          }
+          if (path == '/v1/campaigns' && request.method == 'GET') {
+            return jsonResponse(<String, dynamic>{
+              'campaigns': <Map<String, dynamic>>[
+                campaignJson('CAMPAIGN_STATUS_ACTIVE'),
+              ],
+            });
+          }
+          if (path == '/v1/campaigns' && request.method == 'POST') {
+            return jsonResponse(<String, dynamic>{
+              'campaign': campaignJson('CAMPAIGN_STATUS_DRAFT'),
+            }, status: 201);
+          }
+          if (path == '/v1/campaigns/c-1' && request.method == 'GET') {
+            return jsonResponse(<String, dynamic>{
+              'campaign': campaignJson('CAMPAIGN_STATUS_DRAFT'),
+            });
+          }
+          if (path == '/v1/campaigns/c-1/update') {
+            return jsonResponse(<String, dynamic>{
+              'campaign': campaignJson(
+                'CAMPAIGN_STATUS_DRAFT',
+                name: 'Konut 24 Güncel',
+              ),
+            });
+          }
+          if (path == '/v1/campaigns/c-1/activate') {
+            return jsonResponse(<String, dynamic>{
+              'campaign': campaignJson('CAMPAIGN_STATUS_ACTIVE'),
+            });
+          }
+          if (path == '/v1/campaigns/c-1/archive') {
+            return jsonResponse(<String, dynamic>{
+              'campaign': campaignJson('CAMPAIGN_STATUS_ARCHIVED'),
+            });
+          }
+          if (path == '/v1/simulation-studio/runs') {
+            return jsonResponse(<String, dynamic>{
+              'results': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'campaign_id': 'c-1',
+                  'campaign_code': 'KONUT-24',
+                  'campaign_name': 'Konut 24',
+                  'scenario': 'baseline',
+                  'passed': true,
+                  'fingerprint': 'fp-1',
+                  'report_json': jsonEncode(<String, dynamic>{
+                    'scenario': 'baseline',
+                    'campaign_code': 'KONUT-24',
+                    'campaign_name': 'Konut 24',
+                    'product_type': 'KONUT',
+                    'currency': 'TRY',
+                    'scale': 2,
+                    'seed': 42,
+                    'periods': 2,
+                    'participants': <Map<String, dynamic>>[],
+                    'period_results': <Map<String, dynamic>>[
+                      <String, dynamic>{
+                        'period': 1,
+                        'payments': 3,
+                        'delayed_payments': 0,
+                        'opening_cash': 0,
+                        'cash_in': 300000,
+                        'exits_paid': 0,
+                        'reserve_used': 0,
+                        'reserve_refilled': 300000,
+                        'bridge_drawn': 0,
+                        'bridge_repaid': 0,
+                        'bridge_fees_paid': 0,
+                        'payouts': 0,
+                        'closing_cash': 0,
+                        'funded_allocations': 0,
+                        'slipped_allocations': 0,
+                        'held_allocations': 0,
+                        'conservation_balanced': true,
+                        'ledger_balanced': true,
+                        'idempotency_verified': true,
+                      },
+                    ],
+                    'totals': <String, dynamic>{
+                      'payments': 3,
+                      'delayed_payments': 0,
+                      'early_exits': 0,
+                      'transfers': 0,
+                      'revisions': 0,
+                      'draws': 1,
+                      'allocations': 1,
+                      'cash_in': 300000,
+                      'exits_paid': 0,
+                      'reserve_used': 0,
+                      'reserve_refilled': 300000,
+                      'bridge_drawn': 200000,
+                      'bridge_repaid': 0,
+                      'bridge_fees_paid': 0,
+                      'payouts': 1200000,
+                    },
+                    'fingerprint': 'fp-1',
+                  }),
+                  'error': '',
+                },
+              ],
+            });
+          }
+          return jsonResponse(<String, dynamic>{}, status: 404);
+        }),
+      );
+      const installment = Money(currency: 'TRY', amount: 100000, scale: 2);
+      const target = Money(currency: 'TRY', amount: 2400000, scale: 2);
+      const reserve = Money(currency: 'TRY', amount: 500000, scale: 2);
+      const bridge = Money(currency: 'TRY', amount: 5000000, scale: 2);
+
+      final listed = await client.listCampaigns(
+        status: 'CAMPAIGN_STATUS_ACTIVE',
+      );
+      expect(listed.single.code, 'KONUT-24');
+      expect(listed.single.termMonths, 24);
+      expect(listed.single.targetAmount.amount, 2400000);
+      expect(listed.single.earlyExitAllowed, isTrue);
+      expect(listed.single.revisionAllowed, isFalse);
+
+      final created = await client.createCampaign(
+        code: 'KONUT-24',
+        name: 'Konut 24',
+        description: 'Konut kampanyası',
+        productType: 'KONUT',
+        installmentAmount: installment,
+        targetAmount: target,
+        reserveTarget: reserve,
+        bridgeCap: bridge,
+        termMonths: 24,
+        targetPeriod: 3,
+        deliveryStrategy: 'DELIVERY_STRATEGY_LOTTERY',
+        splitCount: 2,
+        bridgeFeeBps: 150,
+        policyVersion: 'v1',
+      );
+      expect(created.status, 'CAMPAIGN_STATUS_DRAFT');
+      final createBody = bodies['POST /v1/campaigns']!;
+      expect(createBody['idempotency_key'], isNotEmpty);
+      expect(createBody['currency'], <String, dynamic>{
+        'currency': 'TRY',
+        'scale': 2,
+      });
+      expect(createBody['target_amount'], <String, dynamic>{
+        'currency': 'TRY',
+        'amount': '2400000',
+        'scale': 2,
+      });
+      expect(createBody['early_exit_allowed'], isTrue);
+
+      final fetched = await client.getCampaign('c-1');
+      expect(fetched.id, 'c-1');
+      final updated = await client.updateCampaign(
+        campaignId: 'c-1',
+        code: 'KONUT-24',
+        name: 'Konut 24 Güncel',
+        description: 'Konut kampanyası',
+        productType: 'KONUT',
+        installmentAmount: installment,
+        targetAmount: target,
+        reserveTarget: reserve,
+        bridgeCap: bridge,
+        termMonths: 24,
+        targetPeriod: 3,
+        deliveryStrategy: 'DELIVERY_STRATEGY_LOTTERY',
+        splitCount: 2,
+        bridgeFeeBps: 150,
+        policyVersion: 'v1',
+      );
+      expect(updated.name, 'Konut 24 Güncel');
+      expect(
+        bodies['POST /v1/campaigns/c-1/update']!['idempotency_key'],
+        isNotEmpty,
+      );
+      final active = await client.activateCampaign('c-1');
+      expect(active.status, 'CAMPAIGN_STATUS_ACTIVE');
+      final archived = await client.archiveCampaign('c-1');
+      expect(archived.status, 'CAMPAIGN_STATUS_ARCHIVED');
+
+      final results = await client.runCampaignStudio(
+        campaignIds: <String>['c-1'],
+        scenarios: <String>['baseline'],
+        seed: 42,
+        periods: 2,
+        participants: 3,
+      );
+      expect(results.single.passed, isTrue);
+      expect(results.single.fingerprint, 'fp-1');
+      final report = results.single.report!;
+      expect(report.campaignCode, 'KONUT-24');
+      expect(report.currency, 'TRY');
+      expect(report.scale, 2);
+      expect(report.totals.payouts, 1200000);
+      expect(report.periodResults.single.allInvariantsPassed, isTrue);
+      final studioBody = bodies['POST /v1/simulation-studio/runs']!;
+      expect(studioBody['idempotency_key'], isNotEmpty);
+      expect(studioBody['campaign_ids'], <String>['c-1']);
+      expect(studioBody['scenarios'], <String>['baseline']);
+      expect(studioBody['seed'], '42');
+      expect(studioBody['periods'], 2);
+      expect(studioBody['participants'], 3);
+    },
+  );
+
   test('money object serializes amount as a decimal string', () {
     const money = Money(currency: 'TRY', amount: 12345, scale: 2);
     expect(money.toJson(), <String, dynamic>{

@@ -77,6 +77,11 @@ type PeriodReport struct {
 // Report is the deterministic output of one simulation run.
 type Report struct {
 	Scenario      string         `json:"scenario"`
+	CampaignCode  string         `json:"campaign_code,omitempty"`
+	CampaignName  string         `json:"campaign_name,omitempty"`
+	ProductType   string         `json:"product_type,omitempty"`
+	Currency      string         `json:"currency,omitempty"`
+	Scale         int32          `json:"scale,omitempty"`
 	Seed          int64          `json:"seed"`
 	Periods       int32          `json:"periods"`
 	Participants  []Profile      `json:"participants"`
@@ -123,7 +128,10 @@ type simQuota struct {
 	paidAmount        int64
 	installmentAmount int64
 	installmentCount  int32
+	targetPeriod      int32
+	strategy          string
 	policyVersion     string
+	slicesFunded      int32
 	exited            bool
 	delivered         bool
 }
@@ -141,8 +149,8 @@ func (q *simQuota) asPoolQuota(poolID, currency string, scale int32) pool.Quota 
 		Currency:          currency,
 		Scale:             scale,
 		InstallmentCount:  q.installmentCount,
-		TargetPeriod:      simTargetPeriod,
-		DeliveryStrategy:  pool.DeliveryStrategyLottery,
+		TargetPeriod:      q.targetPeriod,
+		DeliveryStrategy:  q.strategy,
 		PolicyVersion:     q.policyVersion,
 	}
 }
@@ -154,17 +162,25 @@ type paymentReplay struct {
 }
 
 type simState struct {
-	options     Options
-	token       string
-	poolID      string
-	facilityID  string
-	quotas      []*simQuota
-	quotaByID   map[string]*simQuota
-	plan        scenarioPlan
-	profiles    []Profile
-	results     []PeriodReport
-	totals      Totals
-	openingCash int64
+	options       Options
+	campaign      *CampaignSpec
+	token         string
+	poolID        string
+	facilityID    string
+	currency      string
+	scale         int32
+	policyVersion string
+	reserveTarget int64
+	bridgeCap     int64
+	bridgeFeeBps  int32
+	splitCount    int32
+	quotas        []*simQuota
+	quotaByID     map[string]*simQuota
+	plan          scenarioPlan
+	profiles      []Profile
+	results       []PeriodReport
+	totals        Totals
+	openingCash   int64
 }
 
 // Run executes one isolated deterministic simulation run against db. It
@@ -242,6 +258,16 @@ func Run(ctx context.Context, db *pgxpool.Pool, options Options) (Report, error)
 
 func normalizeOptions(options Options) (Options, error) {
 	options.Scenario = strings.TrimSpace(options.Scenario)
+	if options.Campaign != nil {
+		spec, err := normalizeCampaignSpec(*options.Campaign)
+		if err != nil {
+			return Options{}, err
+		}
+		options.Campaign = &spec
+		options.Currency = spec.Currency
+		options.Scale = spec.Scale
+		options.PolicyVersion = spec.PolicyVersion
+	}
 	defaults := DefaultOptions(options.Scenario, options.Seed)
 	if options.Periods == 0 {
 		options.Periods = defaults.Periods
@@ -250,13 +276,17 @@ func normalizeOptions(options Options) (Options, error) {
 		options.Participants = defaults.Participants
 	}
 	if strings.TrimSpace(options.Name) == "" {
-		options.Name = defaults.Name
+		if options.Campaign != nil {
+			options.Name = fmt.Sprintf("%s-%s-%d", options.Campaign.Code, options.Scenario, options.Seed)
+		} else {
+			options.Name = defaults.Name
+		}
 	}
 	if strings.TrimSpace(options.Currency) == "" {
 		options.Currency = defaults.Currency
 	}
 	options.Currency = strings.ToUpper(strings.TrimSpace(options.Currency))
-	if options.Scale == 0 {
+	if options.Campaign == nil && options.Scale == 0 {
 		options.Scale = defaults.Scale
 	}
 	if strings.TrimSpace(options.PolicyVersion) == "" {
@@ -292,8 +322,29 @@ func failureReport(options Options, report Report, runErr error) []byte {
 }
 
 func execute(ctx context.Context, db *pgxpool.Pool, options Options, token string) (Report, error) {
+	campaign := options.Campaign
+	strategy := pool.DeliveryStrategyLottery
+	currency := options.Currency
+	scale := options.Scale
+	policyVersion := options.PolicyVersion
+	reserveTargetValue := reserveTarget
+	bridgeCapValue := bridgeCap
+	bridgeFeeValue := bridgeFeeBps
+	splitCount := int32(2)
+	targetPeriod := simTargetPeriod
+	if campaign != nil {
+		strategy = campaign.DeliveryStrategy
+		currency = campaign.Currency
+		scale = campaign.Scale
+		policyVersion = campaign.PolicyVersion
+		reserveTargetValue = campaign.ReserveTarget
+		bridgeCapValue = campaign.BridgeCap
+		bridgeFeeValue = campaign.BridgeFeeBps
+		splitCount = campaign.SplitCount
+		targetPeriod = campaign.TargetPeriod
+	}
 	profiles := generateProfiles(options)
-	plan := buildScenarioPlan(options.Scenario, options.Periods, profiles)
+	plan := buildScenarioPlan(options.Scenario, options.Periods, profiles, campaign)
 	poolStart, err := parseDate(options.StartsOn)
 	if err != nil {
 		return Report{}, fmt.Errorf("%w: invalid starts_on: %v", ErrInvalidOptions, err)
@@ -304,11 +355,19 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 	}
 	gate := collateral.NewGate()
 	state := &simState{
-		options:   options,
-		token:     token,
-		plan:      plan,
-		profiles:  profiles,
-		quotaByID: make(map[string]*simQuota),
+		options:       options,
+		campaign:      campaign,
+		token:         token,
+		currency:      currency,
+		scale:         scale,
+		policyVersion: policyVersion,
+		reserveTarget: reserveTargetValue,
+		bridgeCap:     bridgeCapValue,
+		bridgeFeeBps:  bridgeFeeValue,
+		splitCount:    splitCount,
+		plan:          plan,
+		profiles:      profiles,
+		quotaByID:     make(map[string]*simQuota),
 	}
 
 	// Create and activate the simulation pool.
@@ -319,10 +378,10 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 			IdempotencyKey:   token + ":pool:create",
 			Code:             "SIM-" + strings.ToUpper(token[:10]),
 			Name:             "Sentetik Simülasyon Havuzu",
-			Currency:         options.Currency,
-			Scale:            options.Scale,
-			DeliveryStrategy: pool.DeliveryStrategyLottery,
-			PolicyVersion:    options.PolicyVersion,
+			Currency:         currency,
+			Scale:            scale,
+			DeliveryStrategy: strategy,
+			PolicyVersion:    policyVersion,
 			StartsOn:         options.StartsOn,
 		})
 		return err
@@ -353,9 +412,9 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 				TargetAmount:      profile.TargetAmount,
 				InstallmentAmount: profile.InstallmentAmount,
 				InstallmentCount:  profile.TermMonths,
-				TargetPeriod:      simTargetPeriod,
-				DeliveryStrategy:  pool.DeliveryStrategyLottery,
-				PolicyVersion:     options.PolicyVersion,
+				TargetPeriod:      targetPeriod,
+				DeliveryStrategy:  strategy,
+				PolicyVersion:     policyVersion,
 			})
 			return err
 		}); err != nil {
@@ -392,33 +451,61 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 		_, err := liquidity.ConfigureReserve(ctx, tx, liquidity.ConfigureReserveInput{
 			IdempotencyKey: token + ":reserve",
 			PoolID:         state.poolID,
-			Currency:       options.Currency,
-			Scale:          options.Scale,
-			TargetAmount:   reserveTarget,
-			PolicyVersion:  options.PolicyVersion,
+			Currency:       currency,
+			Scale:          scale,
+			TargetAmount:   reserveTargetValue,
+			PolicyVersion:  policyVersion,
 		})
 		return err
 	}); err != nil {
 		return Report{}, fmt.Errorf("simulator: configure reserve: %w", err)
 	}
-	var facility liquidity.BridgeFacility
-	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-		var err error
-		facility, err = liquidity.CreateBridgeFacility(ctx, tx, liquidity.CreateBridgeFacilityInput{
-			IdempotencyKey: token + ":facility",
-			Code:           "SIM-BR-" + strings.ToUpper(token[:8]),
-			ProviderName:   "Sentetik Köprü Bankası",
-			Currency:       options.Currency,
-			Scale:          options.Scale,
-			CapAmount:      bridgeCap,
-			FeeBps:         bridgeFeeBps,
-			PolicyVersion:  options.PolicyVersion,
-		})
-		return err
-	}); err != nil {
-		return Report{}, fmt.Errorf("simulator: create bridge facility: %w", err)
+	if bridgeCapValue > 0 {
+		var facility liquidity.BridgeFacility
+		if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			var err error
+			facility, err = liquidity.CreateBridgeFacility(ctx, tx, liquidity.CreateBridgeFacilityInput{
+				IdempotencyKey: token + ":facility",
+				Code:           "SIM-BR-" + strings.ToUpper(token[:8]),
+				ProviderName:   "Sentetik Köprü Bankası",
+				Currency:       currency,
+				Scale:          scale,
+				CapAmount:      bridgeCapValue,
+				FeeBps:         bridgeFeeValue,
+				PolicyVersion:  policyVersion,
+			})
+			return err
+		}); err != nil {
+			return Report{}, fmt.Errorf("simulator: create bridge facility: %w", err)
+		}
+		state.facilityID = facility.ID
+	} else {
+		// A zero-cap campaign must not accidentally select a facility created
+		// by an earlier run in the shared simulation database. A fee above the
+		// close-period cap makes the explicit blocker facility ineligible.
+		var blocker liquidity.BridgeFacility
+		if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			var err error
+			blocker, err = liquidity.CreateBridgeFacility(ctx, tx, liquidity.CreateBridgeFacilityInput{
+				IdempotencyKey: token + ":facility-blocker",
+				Code:           "SIM-NOBR-" + strings.ToUpper(token[:8]),
+				ProviderName:   "Köprü kullanılmayan senaryo",
+				Currency:       currency,
+				Scale:          scale,
+				CapAmount:      1,
+				FeeBps:         100000,
+				PolicyVersion:  policyVersion,
+			})
+			return err
+		}); err != nil {
+			return Report{}, fmt.Errorf("simulator: create no-bridge marker facility: %w", err)
+		}
+		state.facilityID = blocker.ID
 	}
-	state.facilityID = facility.ID
+	closeMaxBridgeFeeBps := maxBridgeFeeBps
+	if bridgeCapValue > 0 && bridgeFeeValue > closeMaxBridgeFeeBps {
+		closeMaxBridgeFeeBps = bridgeFeeValue
+	}
 
 	for period := int32(1); period <= options.Periods; period++ {
 		periodStart := poolStart.AddDate(0, int(period-1), 0)
@@ -449,7 +536,7 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 				QuotaID:        quota.id,
 				PeriodNo:       period,
 				PaidAt:         &paidAt,
-				PolicyVersion:  options.PolicyVersion,
+				PolicyVersion:  policyVersion,
 				Reference:      fmt.Sprintf("SIM-%s-%d", quota.quotaNo, period),
 			}
 			var result pool.RecordPaymentResult
@@ -489,16 +576,16 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 			IdempotencyKey:   token + ":close:" + fmt.Sprintf("%d", period),
 			PoolID:           state.poolID,
 			Period:           period,
-			Currency:         options.Currency,
-			Scale:            options.Scale,
-			PolicyVersion:    options.PolicyVersion,
+			Currency:         currency,
+			Scale:            scale,
+			PolicyVersion:    policyVersion,
 			OpeningCash:      state.openingCash,
 			CashIn:           cashIn,
 			ExitsPaid:        periodReport.ExitsPaid,
 			SlipDeltaPeriods: slipDeltaPeriods,
 			MaxSlipCount:     defaultMaxSlip,
 			FacilityID:       state.facilityID,
-			MaxBridgeFeeBps:  maxBridgeFeeBps,
+			MaxBridgeFeeBps:  closeMaxBridgeFeeBps,
 		}
 		var closeResult liquidity.ClosePeriodResult
 		if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
@@ -530,8 +617,8 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 			period:       period,
 			periodStart:  periodStart,
 			periodEnd:    periodEnd,
-			currency:     options.Currency,
-			scale:        options.Scale,
+			currency:     currency,
+			scale:        scale,
 			closeResult:  closeResult,
 			closeInput:   closeInput,
 			firstPayment: firstPayment,
@@ -550,6 +637,12 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 			quota := state.quotaByID[allocation.QuotaID]
 			if quota == nil || quota.delivered {
 				continue
+			}
+			if quota.strategy == pool.DeliveryStrategySplit {
+				quota.slicesFunded++
+				if quota.slicesFunded < state.splitCount {
+					continue
+				}
 			}
 			if err := state.markDelivered(ctx, db, quota); err != nil {
 				return state.report(), err
@@ -677,50 +770,133 @@ func (s *simState) applyPeriodEvents(
 	return nil
 }
 
-func (s *simState) createDelivery(ctx context.Context, db *pgxpool.Pool, period int32) error {
-	seed := deterministicSeed(fmt.Sprintf("%s|%d|%d", s.options.Scenario, s.options.Seed, period))
-	var draw pool.Draw
-	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-		var err error
-		draw, err = pool.RunDraw(ctx, tx, pool.DrawInput{
-			IdempotencyKey: s.token + ":draw:" + fmt.Sprintf("%d", period),
-			PoolID:         s.poolID,
-			Period:         period,
-			DrawNo:         1,
-			Seed:           seed,
-			Algorithm:      pool.LotteryAlgorithmSHA256FisherYates,
-			PolicyVersion:  s.options.PolicyVersion,
-		})
-		return err
-	}); err != nil {
-		return fmt.Errorf("simulator: period %d lottery draw: %w", period, err)
+func (s *simState) findNextDeliveryQuota() *simQuota {
+	for _, quota := range s.quotas {
+		if quota.exited || quota.delivered {
+			continue
+		}
+		if quota.state != pool.QuotaStateActive && quota.state != pool.QuotaStateEligible {
+			continue
+		}
+		if quota.strategy == pool.DeliveryStrategySplit && quota.slicesFunded >= s.splitCount {
+			continue
+		}
+		return quota
 	}
-	s.totals.Draws++
-	var winnerEntry *pool.DrawEntry
-	for i := range draw.Entries {
-		if draw.Entries[i].Selected {
-			winnerEntry = &draw.Entries[i]
-			break
+	return nil
+}
+
+func (s *simState) createDelivery(ctx context.Context, db *pgxpool.Pool, period int32) error {
+	strategy := pool.DeliveryStrategyLottery
+	if s.campaign != nil {
+		strategy = s.campaign.DeliveryStrategy
+	}
+	var (
+		winner      *simQuota
+		drawEntryID string
+		plan        pool.AllocationPlan
+		draw        pool.Draw
+	)
+	switch strategy {
+	case pool.DeliveryStrategyLottery:
+		seed := deterministicSeed(fmt.Sprintf("%s|%d|%d", s.options.Scenario, s.options.Seed, period))
+		if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			var err error
+			draw, err = pool.RunDraw(ctx, tx, pool.DrawInput{
+				IdempotencyKey: s.token + ":draw:" + fmt.Sprintf("%d", period),
+				PoolID:         s.poolID,
+				Period:         period,
+				DrawNo:         1,
+				Seed:           seed,
+				Algorithm:      pool.LotteryAlgorithmSHA256FisherYates,
+				PolicyVersion:  s.policyVersion,
+			})
+			return err
+		}); err != nil {
+			return fmt.Errorf("simulator: period %d lottery draw: %w", period, err)
+		}
+		s.totals.Draws++
+		var winnerEntry *pool.DrawEntry
+		for i := range draw.Entries {
+			if draw.Entries[i].Selected {
+				winnerEntry = &draw.Entries[i]
+				break
+			}
+		}
+		if winnerEntry == nil {
+			return fmt.Errorf("simulator: period %d draw selected no quota", period)
+		}
+		winner = s.quotaByID[winnerEntry.QuotaID]
+		if winner == nil {
+			return fmt.Errorf("simulator: period %d draw selected unknown quota", period)
+		}
+		drawEntryID = winnerEntry.ID
+		current := winner.asPoolQuota(s.poolID, s.currency, s.scale)
+		var err error
+		plan, err = pool.BuildLotteryPlan(current, period)
+		if err != nil {
+			return fmt.Errorf("simulator: period %d build lottery plan: %w", period, err)
+		}
+	case pool.DeliveryStrategySplit:
+		winner = s.findNextDeliveryQuota()
+		if winner == nil {
+			return nil
+		}
+		sliceNo := winner.slicesFunded + 1
+		base := winner.targetAmount / int64(s.splitCount)
+		remainder := winner.targetAmount % int64(s.splitCount)
+		amount := base
+		if sliceNo == s.splitCount {
+			amount += remainder
+		}
+		if amount <= 0 {
+			return fmt.Errorf("simulator: period %d split slice amount must be positive", period)
+		}
+		plan = pool.AllocationPlan{
+			QuotaID:       winner.id,
+			Period:        period,
+			Currency:      s.currency,
+			Scale:         s.scale,
+			Amount:        amount,
+			FundingMix:    pool.FundingMix{Hold: amount},
+			Conditions:    []pool.AllocationCondition{{Code: "SPLIT_SLICE", Satisfied: true, Detail: fmt.Sprintf("slice=%d/%d", sliceNo, s.splitCount)}},
+			PolicyVersion: winner.policyVersion,
+			ReasonCode:    pool.ReasonCodeSplitDelivery,
+		}
+	default:
+		winner = s.findNextDeliveryQuota()
+		if winner == nil {
+			return nil
+		}
+		reason := pool.ReasonCodeSequentialDelivery
+		conditionCode := "SEQUENTIAL_ORDER"
+		switch strategy {
+		case pool.DeliveryStrategyAccelerated:
+			reason = pool.ReasonCodeAcceleratedDelivery
+			conditionCode = "ACCELERATED_SIMULATED"
+		case pool.DeliveryStrategyRevised:
+			reason = pool.ReasonCodeRevision
+			conditionCode = "REVISED_SCHEDULE"
+		}
+		plan = pool.AllocationPlan{
+			QuotaID:       winner.id,
+			Period:        period,
+			Currency:      s.currency,
+			Scale:         s.scale,
+			Amount:        winner.targetAmount,
+			FundingMix:    pool.FundingMix{Hold: winner.targetAmount},
+			Conditions:    []pool.AllocationCondition{{Code: conditionCode, Satisfied: true}},
+			PolicyVersion: winner.policyVersion,
+			ReasonCode:    reason,
 		}
 	}
-	if winnerEntry == nil {
-		return fmt.Errorf("simulator: period %d draw selected no quota", period)
-	}
-	winner := s.quotaByID[winnerEntry.QuotaID]
-	if winner == nil {
-		return fmt.Errorf("simulator: period %d draw selected unknown quota", period)
-	}
-	current := winner.asPoolQuota(s.poolID, s.options.Currency, s.options.Scale)
-	plan, err := pool.BuildLotteryPlan(current, period)
-	if err != nil {
-		return fmt.Errorf("simulator: period %d build lottery plan: %w", period, err)
+	allocationInput := pool.CreateAllocationInput{
+		IdempotencyKey: s.token + ":allocation:" + fmt.Sprintf("%d", period),
+		Plan:           plan,
+		DrawEntryID:    drawEntryID,
 	}
 	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-		_, err := pool.CreateAllocation(ctx, tx, pool.CreateAllocationInput{
-			IdempotencyKey: s.token + ":allocation:" + fmt.Sprintf("%d", period),
-			Plan:           plan,
-			DrawEntryID:    winnerEntry.ID,
-		})
+		_, err := pool.CreateAllocation(ctx, tx, allocationInput)
 		return err
 	}); err != nil {
 		return fmt.Errorf("simulator: period %d create allocation: %w", period, err)
@@ -758,14 +934,22 @@ func (s *simState) markDelivered(ctx context.Context, db *pgxpool.Pool, quota *s
 }
 
 func (s *simState) report() Report {
-	return Report{
+	report := Report{
 		Scenario:      s.options.Scenario,
+		Currency:      s.currency,
+		Scale:         s.scale,
 		Seed:          s.options.Seed,
 		Periods:       s.options.Periods,
 		Participants:  append([]Profile(nil), s.profiles...),
 		PeriodResults: append([]PeriodReport(nil), s.results...),
 		Totals:        s.totals,
 	}
+	if s.campaign != nil {
+		report.CampaignCode = s.campaign.Code
+		report.CampaignName = s.campaign.Name
+		report.ProductType = s.campaign.ProductType
+	}
+	return report
 }
 
 func computeFingerprint(report Report) string {

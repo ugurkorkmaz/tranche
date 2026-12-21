@@ -726,3 +726,56 @@ func toProtoEvalTrace(item policy.EvalTrace) *policyv1.EvalTrace {
 		CreatedAt:     protoTimestamp(item.CreatedAt),
 	}
 }
+
+func campaignStatusToProto(value string) poolv1.CampaignStatus {
+	switch value {
+	case pool.CampaignStatusDraft:
+		return poolv1.CampaignStatus_CAMPAIGN_STATUS_DRAFT
+	case pool.CampaignStatusActive:
+		return poolv1.CampaignStatus_CAMPAIGN_STATUS_ACTIVE
+	case pool.CampaignStatusArchived:
+		return poolv1.CampaignStatus_CAMPAIGN_STATUS_ARCHIVED
+	default:
+		return poolv1.CampaignStatus_CAMPAIGN_STATUS_UNSPECIFIED
+	}
+}
+
+func campaignStatusFromProto(value poolv1.CampaignStatus) string {
+	switch value {
+	case poolv1.CampaignStatus_CAMPAIGN_STATUS_DRAFT:
+		return pool.CampaignStatusDraft
+	case poolv1.CampaignStatus_CAMPAIGN_STATUS_ACTIVE:
+		return pool.CampaignStatusActive
+	case poolv1.CampaignStatus_CAMPAIGN_STATUS_ARCHIVED:
+		return pool.CampaignStatusArchived
+	default:
+		return ""
+	}
+}
+
+func toProtoCampaign(item pool.Campaign) *poolv1.Campaign {
+	return &poolv1.Campaign{
+		Id:                item.ID,
+		Code:              item.Code,
+		Name:              item.Name,
+		Description:       item.Description,
+		ProductType:       item.ProductType,
+		Status:            campaignStatusToProto(item.Status),
+		Currency:          protoCurrency(item.Currency, item.Scale),
+		TermMonths:        item.TermMonths,
+		InstallmentAmount: protoMoney(item.Currency, item.Scale, item.InstallmentAmount),
+		TargetAmount:      protoMoney(item.Currency, item.Scale, item.TargetAmount),
+		TargetPeriod:      item.TargetPeriod,
+		DeliveryStrategy:  deliveryStrategyToProto(item.DeliveryStrategy),
+		SplitCount:        item.SplitCount,
+		EarlyExitAllowed:  item.EarlyExitAllowed,
+		TransferAllowed:   item.TransferAllowed,
+		RevisionAllowed:   item.RevisionAllowed,
+		ReserveTarget:     protoMoney(item.Currency, item.Scale, item.ReserveTarget),
+		BridgeCap:         protoMoney(item.Currency, item.Scale, item.BridgeCap),
+		BridgeFeeBps:      item.BridgeFeeBps,
+		PolicyVersion:     item.PolicyVersion,
+		CreatedAt:         protoTimestamp(item.CreatedAt),
+		UpdatedAt:         protoTimestamp(item.UpdatedAt),
+	}
+}

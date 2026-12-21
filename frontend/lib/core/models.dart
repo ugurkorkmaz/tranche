@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'money.dart';
 
 Map<String, dynamic> mapFrom(Object? value) {
@@ -1356,6 +1358,313 @@ class EvalTraceInfo {
       durationUs: intFrom(json['duration_us']),
       snapshotId: stringFrom(json['snapshot_id']),
       createdAt: dateFrom(json['created_at']),
+    );
+  }
+}
+
+class CampaignInfo {
+  const CampaignInfo({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.description,
+    required this.productType,
+    required this.status,
+    required this.currency,
+    required this.scale,
+    required this.termMonths,
+    required this.installmentAmount,
+    required this.targetAmount,
+    required this.targetPeriod,
+    required this.deliveryStrategy,
+    required this.splitCount,
+    required this.earlyExitAllowed,
+    required this.transferAllowed,
+    required this.revisionAllowed,
+    required this.reserveTarget,
+    required this.bridgeCap,
+    required this.bridgeFeeBps,
+    required this.policyVersion,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String code;
+  final String name;
+  final String description;
+  final String productType;
+  final String status;
+  final String currency;
+  final int scale;
+  final int termMonths;
+  final Money installmentAmount;
+  final Money targetAmount;
+  final int targetPeriod;
+  final String deliveryStrategy;
+  final int splitCount;
+  final bool earlyExitAllowed;
+  final bool transferAllowed;
+  final bool revisionAllowed;
+  final Money reserveTarget;
+  final Money bridgeCap;
+  final int bridgeFeeBps;
+  final String policyVersion;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  factory CampaignInfo.fromJson(Map<String, dynamic> json) {
+    final currency = mapFrom(json['currency']);
+    return CampaignInfo(
+      id: stringFrom(json['id']),
+      code: stringFrom(json['code']),
+      name: stringFrom(json['name']),
+      description: stringFrom(json['description']),
+      productType: stringFrom(json['product_type']),
+      status: stringFrom(json['status']),
+      currency: stringFrom(currency['currency']),
+      scale: intFrom(currency['scale']),
+      termMonths: intFrom(json['term_months']),
+      installmentAmount: Money.fromJson(mapFrom(json['installment_amount'])),
+      targetAmount: Money.fromJson(mapFrom(json['target_amount'])),
+      targetPeriod: intFrom(json['target_period']),
+      deliveryStrategy: stringFrom(json['delivery_strategy']),
+      splitCount: intFrom(json['split_count']),
+      earlyExitAllowed: boolFrom(json['early_exit_allowed']),
+      transferAllowed: boolFrom(json['transfer_allowed']),
+      revisionAllowed: boolFrom(json['revision_allowed']),
+      reserveTarget: Money.fromJson(mapFrom(json['reserve_target'])),
+      bridgeCap: Money.fromJson(mapFrom(json['bridge_cap'])),
+      bridgeFeeBps: intFrom(json['bridge_fee_bps']),
+      policyVersion: stringFrom(json['policy_version']),
+      createdAt: dateFrom(json['created_at']),
+      updatedAt: dateFrom(json['updated_at']),
+    );
+  }
+}
+
+class CampaignStudioPeriodInfo {
+  const CampaignStudioPeriodInfo({
+    required this.period,
+    required this.payments,
+    required this.delayedPayments,
+    required this.openingCash,
+    required this.cashIn,
+    required this.exitsPaid,
+    required this.reserveUsed,
+    required this.reserveRefilled,
+    required this.bridgeDrawn,
+    required this.bridgeRepaid,
+    required this.bridgeFeesPaid,
+    required this.payouts,
+    required this.closingCash,
+    required this.fundedAllocations,
+    required this.slippedAllocations,
+    required this.heldAllocations,
+    required this.conservationBalanced,
+    required this.ledgerBalanced,
+    required this.idempotencyVerified,
+  });
+
+  final int period;
+  final int payments;
+  final int delayedPayments;
+  final int openingCash;
+  final int cashIn;
+  final int exitsPaid;
+  final int reserveUsed;
+  final int reserveRefilled;
+  final int bridgeDrawn;
+  final int bridgeRepaid;
+  final int bridgeFeesPaid;
+  final int payouts;
+  final int closingCash;
+  final int fundedAllocations;
+  final int slippedAllocations;
+  final int heldAllocations;
+  final bool conservationBalanced;
+  final bool ledgerBalanced;
+  final bool idempotencyVerified;
+
+  bool get allInvariantsPassed =>
+      conservationBalanced && ledgerBalanced && idempotencyVerified;
+
+  factory CampaignStudioPeriodInfo.fromJson(Map<String, dynamic> json) {
+    return CampaignStudioPeriodInfo(
+      period: intFrom(json['period']),
+      payments: intFrom(json['payments']),
+      delayedPayments: intFrom(json['delayed_payments']),
+      openingCash: intFrom(json['opening_cash']),
+      cashIn: intFrom(json['cash_in']),
+      exitsPaid: intFrom(json['exits_paid']),
+      reserveUsed: intFrom(json['reserve_used']),
+      reserveRefilled: intFrom(json['reserve_refilled']),
+      bridgeDrawn: intFrom(json['bridge_drawn']),
+      bridgeRepaid: intFrom(json['bridge_repaid']),
+      bridgeFeesPaid: intFrom(json['bridge_fees_paid']),
+      payouts: intFrom(json['payouts']),
+      closingCash: intFrom(json['closing_cash']),
+      fundedAllocations: intFrom(json['funded_allocations']),
+      slippedAllocations: intFrom(json['slipped_allocations']),
+      heldAllocations: intFrom(json['held_allocations']),
+      conservationBalanced: boolFrom(json['conservation_balanced']),
+      ledgerBalanced: boolFrom(json['ledger_balanced']),
+      idempotencyVerified: boolFrom(json['idempotency_verified']),
+    );
+  }
+}
+
+class CampaignStudioTotalsInfo {
+  const CampaignStudioTotalsInfo({
+    required this.payments,
+    required this.delayedPayments,
+    required this.earlyExits,
+    required this.transfers,
+    required this.revisions,
+    required this.draws,
+    required this.allocations,
+    required this.cashIn,
+    required this.exitsPaid,
+    required this.reserveUsed,
+    required this.reserveRefilled,
+    required this.bridgeDrawn,
+    required this.bridgeRepaid,
+    required this.bridgeFeesPaid,
+    required this.payouts,
+  });
+
+  final int payments;
+  final int delayedPayments;
+  final int earlyExits;
+  final int transfers;
+  final int revisions;
+  final int draws;
+  final int allocations;
+  final int cashIn;
+  final int exitsPaid;
+  final int reserveUsed;
+  final int reserveRefilled;
+  final int bridgeDrawn;
+  final int bridgeRepaid;
+  final int bridgeFeesPaid;
+  final int payouts;
+
+  factory CampaignStudioTotalsInfo.fromJson(Map<String, dynamic> json) {
+    return CampaignStudioTotalsInfo(
+      payments: intFrom(json['payments']),
+      delayedPayments: intFrom(json['delayed_payments']),
+      earlyExits: intFrom(json['early_exits']),
+      transfers: intFrom(json['transfers']),
+      revisions: intFrom(json['revisions']),
+      draws: intFrom(json['draws']),
+      allocations: intFrom(json['allocations']),
+      cashIn: intFrom(json['cash_in']),
+      exitsPaid: intFrom(json['exits_paid']),
+      reserveUsed: intFrom(json['reserve_used']),
+      reserveRefilled: intFrom(json['reserve_refilled']),
+      bridgeDrawn: intFrom(json['bridge_drawn']),
+      bridgeRepaid: intFrom(json['bridge_repaid']),
+      bridgeFeesPaid: intFrom(json['bridge_fees_paid']),
+      payouts: intFrom(json['payouts']),
+    );
+  }
+}
+
+class CampaignStudioReportInfo {
+  const CampaignStudioReportInfo({
+    required this.scenario,
+    required this.campaignCode,
+    required this.campaignName,
+    required this.productType,
+    required this.currency,
+    required this.scale,
+    required this.seed,
+    required this.periods,
+    required this.periodResults,
+    required this.totals,
+    required this.fingerprint,
+    required this.simRunId,
+  });
+
+  final String scenario;
+  final String campaignCode;
+  final String campaignName;
+  final String productType;
+  final String currency;
+  final int scale;
+  final int seed;
+  final int periods;
+  final List<CampaignStudioPeriodInfo> periodResults;
+  final CampaignStudioTotalsInfo totals;
+  final String fingerprint;
+  final String simRunId;
+
+  factory CampaignStudioReportInfo.fromJson(Map<String, dynamic> json) {
+    final totals = mapFrom(json['totals']);
+    final currencyText = stringFrom(json['currency']);
+    final currency = currencyText.isEmpty ? 'TRY' : currencyText;
+    final scale = json['scale'] == null ? 2 : intFrom(json['scale']);
+    return CampaignStudioReportInfo(
+      scenario: stringFrom(json['scenario']),
+      campaignCode: stringFrom(json['campaign_code']),
+      campaignName: stringFrom(json['campaign_name']),
+      productType: stringFrom(json['product_type']),
+      currency: currency,
+      scale: scale,
+      seed: intFrom(json['seed']),
+      periods: intFrom(json['periods']),
+      periodResults: mapListFrom(json['period_results'])
+          .map(CampaignStudioPeriodInfo.fromJson)
+          .toList(growable: false),
+      totals: CampaignStudioTotalsInfo.fromJson(totals),
+      fingerprint: stringFrom(json['fingerprint']),
+      simRunId: stringFrom(json['sim_run_id']),
+    );
+  }
+}
+
+class CampaignStudioResultInfo {
+  const CampaignStudioResultInfo({
+    required this.campaignId,
+    required this.campaignCode,
+    required this.campaignName,
+    required this.scenario,
+    required this.passed,
+    required this.fingerprint,
+    required this.reportJson,
+    required this.error,
+  });
+
+  final String campaignId;
+  final String campaignCode;
+  final String campaignName;
+  final String scenario;
+  final bool passed;
+  final String fingerprint;
+  final String reportJson;
+  final String error;
+
+  CampaignStudioReportInfo? get report {
+    if (reportJson.trim().isEmpty) return null;
+    try {
+      final decoded = mapFrom(jsonDecode(reportJson));
+      if (decoded.isEmpty) return null;
+      return CampaignStudioReportInfo.fromJson(decoded);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  factory CampaignStudioResultInfo.fromJson(Map<String, dynamic> json) {
+    return CampaignStudioResultInfo(
+      campaignId: stringFrom(json['campaign_id']),
+      campaignCode: stringFrom(json['campaign_code']),
+      campaignName: stringFrom(json['campaign_name']),
+      scenario: stringFrom(json['scenario']),
+      passed: boolFrom(json['passed']),
+      fingerprint: stringFrom(json['fingerprint']),
+      reportJson: stringFrom(json['report_json']),
+      error: stringFrom(json['error']),
     );
   }
 }
