@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -19,6 +20,7 @@ const (
 	trancheColumns = `
 		id::text, facility_id::text, pool_id::text,
 		principal_amount::bigint, outstanding_amount::bigint,
+		fee_amount::bigint, fee_paid::bigint,
 		currency, amount_scale, state, COALESCE(due_on::text, ''),
 		policy_version, reason_code, opened_at, repaid_at,
 		created_at, updated_at`
@@ -176,38 +178,56 @@ func OpenBridgeTranche(ctx context.Context, tx *database.Tx, input OpenBridgeTra
 	if err != nil {
 		return BridgeTranche{}, err
 	}
+	tranche, err := openTrancheCore(
+		ctx, liquidityTx, facility, poolID, currency, input.Scale,
+		input.PrincipalAmount, dueOn, policyVersion,
+	)
+	if err != nil {
+		return BridgeTranche{}, err
+	}
+	if err := completeCommand(ctx, ledgerTx, ScopeOpenBridgeTranche, key, statusCreated, tranche); err != nil {
+		return BridgeTranche{}, err
+	}
+	return tranche, nil
+}
+
+func openTrancheCore(
+	ctx context.Context,
+	liquidityTx *database.ModuleTx,
+	facility BridgeFacility,
+	poolID, currency string,
+	scale int32,
+	principal int64,
+	dueOn, policyVersion string,
+) (BridgeTranche, error) {
 	if facility.Status != BridgeFacilityStatusActive {
 		return BridgeTranche{}, fmt.Errorf(
 			"%w: facility %s is %s", ErrBridgeFacilityNotActive, facility.ID, facility.Status,
 		)
 	}
-	if facility.Currency != currency || facility.Scale != input.Scale {
+	if facility.Currency != currency || facility.Scale != scale {
 		return BridgeTranche{}, fmt.Errorf(
 			"%w: currency/scale %s/%d does not match facility %s/%d",
-			ErrInvalidInput, currency, input.Scale, facility.Currency, facility.Scale,
+			ErrInvalidInput, currency, scale, facility.Currency, facility.Scale,
 		)
 	}
 	if policyVersion == "" {
 		policyVersion = facility.PolicyVersion
 	}
-
-	var committed int64
-	if err := liquidityTx.QueryRow(ctx, `
-		SELECT COALESCE(SUM(principal_amount), 0)::bigint
-		FROM bridge_tranches
-		WHERE facility_id = $1::uuid
-		  AND state IN ('AVAILABLE', 'DRAWN', 'PARTIALLY_REPAID', 'OVERDUE_ESCALATED')`,
-		facility.ID).Scan(&committed); err != nil {
-		return BridgeTranche{}, fmt.Errorf("liquidity: sum committed bridge principal: %w", err)
+	if policyVersion == "" {
+		return BridgeTranche{}, fmt.Errorf("%w: policy_version is required", ErrInvalidInput)
 	}
-	if committed > facility.CapAmount || input.PrincipalAmount > facility.CapAmount-committed {
+	committed, err := committedBridgePrincipal(ctx, liquidityTx, facility.ID)
+	if err != nil {
+		return BridgeTranche{}, err
+	}
+	if committed > facility.CapAmount || principal > facility.CapAmount-committed {
 		return BridgeTranche{}, fmt.Errorf(
 			"%w: facility %s cap %d has %d remaining, requested %d",
 			ErrBridgeCapExceeded, facility.ID, facility.CapAmount,
-			facility.CapAmount-committed, input.PrincipalAmount,
+			facility.CapAmount-committed, principal,
 		)
 	}
-
 	tranche, err := scanBridgeTranche(liquidityTx.QueryRow(ctx, `
 		INSERT INTO bridge_tranches (
 			facility_id, pool_id, principal_amount, outstanding_amount,
@@ -220,17 +240,27 @@ func OpenBridgeTranche(ctx context.Context, tx *database.Tx, input OpenBridgeTra
 			$7, $8
 		)
 		RETURNING `+trancheColumns,
-		facility.ID, poolID, input.PrincipalAmount,
-		currency, input.Scale, dueOn,
+		facility.ID, poolID, principal,
+		currency, scale, dueOn,
 		policyVersion, ReasonCodeFundedByHybridBridge,
 	))
 	if err != nil {
 		return BridgeTranche{}, fmt.Errorf("liquidity: open bridge tranche: %w", err)
 	}
-	if err := completeCommand(ctx, ledgerTx, ScopeOpenBridgeTranche, key, statusCreated, tranche); err != nil {
-		return BridgeTranche{}, err
-	}
 	return tranche, nil
+}
+
+func committedBridgePrincipal(ctx context.Context, liquidityTx *database.ModuleTx, facilityID string) (int64, error) {
+	var committed int64
+	if err := liquidityTx.QueryRow(ctx, `
+		SELECT COALESCE(SUM(principal_amount), 0)::bigint
+		FROM bridge_tranches
+		WHERE facility_id = $1::uuid
+		  AND state IN ('AVAILABLE', 'DRAWN', 'PARTIALLY_REPAID', 'OVERDUE_ESCALATED')`,
+		facilityID).Scan(&committed); err != nil {
+		return 0, fmt.Errorf("liquidity: sum committed bridge principal: %w", err)
+	}
+	return committed, nil
 }
 
 // GetBridgeTranche loads one bridge tranche by id.
@@ -277,6 +307,17 @@ func DrawBridgeTranche(ctx context.Context, tx *database.Tx, input DrawBridgeTra
 		return result, nil
 	}
 
+	updated, err := drawTrancheCore(ctx, liquidityTx, trancheID)
+	if err != nil {
+		return BridgeTranche{}, err
+	}
+	if err := completeCommand(ctx, ledgerTx, ScopeDrawBridgeTranche, key, statusOK, updated); err != nil {
+		return BridgeTranche{}, err
+	}
+	return updated, nil
+}
+
+func drawTrancheCore(ctx context.Context, liquidityTx *database.ModuleTx, trancheID string) (BridgeTranche, error) {
 	tranche, err := loadBridgeTranche(ctx, liquidityTx, trancheID, true)
 	if err != nil {
 		return BridgeTranche{}, err
@@ -296,23 +337,36 @@ func DrawBridgeTranche(ctx context.Context, tx *database.Tx, input DrawBridgeTra
 			"%w: facility %s is %s", ErrBridgeFacilityNotActive, facility.ID, facility.Status,
 		)
 	}
+	fee, err := calculateBridgeFee(tranche.PrincipalAmount, facility.FeeBps)
+	if err != nil {
+		return BridgeTranche{}, err
+	}
 	updated, err := scanBridgeTranche(liquidityTx.QueryRow(ctx, `
 		UPDATE bridge_tranches
 		SET state = $2,
 		    outstanding_amount = principal_amount,
+		    fee_amount = $3,
+		    fee_paid = 0,
 		    opened_at = now(),
-		    reason_code = $3,
+		    reason_code = $4,
 		    updated_at = now()
 		WHERE id = $1::uuid
 		RETURNING `+trancheColumns,
-		tranche.ID, BridgeTrancheStateDrawn, ReasonCodeFundedByHybridBridge))
+		tranche.ID, BridgeTrancheStateDrawn, fee, ReasonCodeFundedByHybridBridge))
 	if err != nil {
 		return BridgeTranche{}, fmt.Errorf("liquidity: draw bridge tranche: %w", err)
 	}
-	if err := completeCommand(ctx, ledgerTx, ScopeDrawBridgeTranche, key, statusOK, updated); err != nil {
-		return BridgeTranche{}, err
-	}
 	return updated, nil
+}
+
+func calculateBridgeFee(principal int64, feeBps int32) (int64, error) {
+	if feeBps <= 0 || principal <= 0 {
+		return 0, nil
+	}
+	if principal > math.MaxInt64/int64(feeBps) {
+		return 0, fmt.Errorf("%w: bridge fee calculation overflows int64", ErrInvalidInput)
+	}
+	return principal * int64(feeBps) / 10000, nil
 }
 
 // RepayBridgeTranche applies a partial or full repayment to a drawn tranche.
@@ -370,6 +424,23 @@ func RepayBridgeTranche(ctx context.Context, tx *database.Tx, input RepayBridgeT
 			ErrInvalidInput, currency, input.Scale, tranche.Currency, tranche.Scale,
 		)
 	}
+	updated, err := applyTrancheRepayment(ctx, liquidityTx, tranche, input.Amount, policyVersion)
+	if err != nil {
+		return BridgeTranche{}, err
+	}
+	if err := completeCommand(ctx, ledgerTx, ScopeRepayBridgeTranche, key, statusOK, updated); err != nil {
+		return BridgeTranche{}, err
+	}
+	return updated, nil
+}
+
+func applyTrancheRepayment(
+	ctx context.Context,
+	liquidityTx *database.ModuleTx,
+	tranche BridgeTranche,
+	amount int64,
+	policyVersion string,
+) (BridgeTranche, error) {
 	switch tranche.State {
 	case BridgeTrancheStateDrawn, BridgeTrancheStatePartiallyRepaid, BridgeTrancheStateOverdueEscalated:
 	default:
@@ -377,12 +448,12 @@ func RepayBridgeTranche(ctx context.Context, tx *database.Tx, input RepayBridgeT
 			"%w: tranche %s is %s", ErrBridgeTrancheNotDrawn, tranche.ID, tranche.State,
 		)
 	}
-	if input.Amount > tranche.OutstandingAmount {
+	if amount > tranche.OutstandingAmount {
 		return BridgeTranche{}, fmt.Errorf(
-			"%w: amount %d exceeds outstanding %d", ErrBridgeOverpayment, input.Amount, tranche.OutstandingAmount,
+			"%w: amount %d exceeds outstanding %d", ErrBridgeOverpayment, amount, tranche.OutstandingAmount,
 		)
 	}
-	newOutstanding := tranche.OutstandingAmount - input.Amount
+	newOutstanding := tranche.OutstandingAmount - amount
 	targetState := BridgeTrancheStatePartiallyRepaid
 	if newOutstanding == 0 {
 		targetState = BridgeTrancheStateRepaid
@@ -396,7 +467,6 @@ func RepayBridgeTranche(ctx context.Context, tx *database.Tx, input RepayBridgeT
 	if policyVersion == "" {
 		policyVersion = tranche.PolicyVersion
 	}
-
 	updated, err := scanBridgeTranche(liquidityTx.QueryRow(ctx, `
 		UPDATE bridge_tranches
 		SET outstanding_amount = $2,
@@ -417,8 +487,33 @@ func RepayBridgeTranche(ctx context.Context, tx *database.Tx, input RepayBridgeT
 	if err != nil {
 		return BridgeTranche{}, fmt.Errorf("liquidity: repay bridge tranche: %w", err)
 	}
-	if err := completeCommand(ctx, ledgerTx, ScopeRepayBridgeTranche, key, statusOK, updated); err != nil {
-		return BridgeTranche{}, err
+	return updated, nil
+}
+
+func payBridgeFee(
+	ctx context.Context,
+	liquidityTx *database.ModuleTx,
+	tranche BridgeTranche,
+	amount int64,
+	policyVersion string,
+) (BridgeTranche, error) {
+	if amount <= 0 || tranche.FeePaid+amount > tranche.FeeAmount {
+		return BridgeTranche{}, fmt.Errorf("%w: invalid bridge fee payment", ErrInvalidInput)
+	}
+	if policyVersion == "" {
+		policyVersion = tranche.PolicyVersion
+	}
+	updated, err := scanBridgeTranche(liquidityTx.QueryRow(ctx, `
+		UPDATE bridge_tranches
+		SET fee_paid = fee_paid + $2,
+		    policy_version = $3,
+		    reason_code = $4,
+		    updated_at = now()
+		WHERE id = $1::uuid
+		RETURNING `+trancheColumns,
+		tranche.ID, amount, policyVersion, ReasonCodeBridgeRepayment))
+	if err != nil {
+		return BridgeTranche{}, fmt.Errorf("liquidity: pay bridge fee: %w", err)
 	}
 	return updated, nil
 }

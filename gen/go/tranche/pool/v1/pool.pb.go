@@ -899,6 +899,7 @@ type FundingMix struct {
 	Bridge        *v1.Money              `protobuf:"bytes,2,opt,name=bridge,proto3" json:"bridge,omitempty"`
 	Slipped       *v1.Money              `protobuf:"bytes,3,opt,name=slipped,proto3" json:"slipped,omitempty"`
 	Hold          *v1.Money              `protobuf:"bytes,4,opt,name=hold,proto3" json:"hold,omitempty"`
+	Cash          *v1.Money              `protobuf:"bytes,5,opt,name=cash,proto3" json:"cash,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -957,6 +958,13 @@ func (x *FundingMix) GetSlipped() *v1.Money {
 func (x *FundingMix) GetHold() *v1.Money {
 	if x != nil {
 		return x.Hold
+	}
+	return nil
+}
+
+func (x *FundingMix) GetCash() *v1.Money {
+	if x != nil {
+		return x.Cash
 	}
 	return nil
 }
@@ -3229,13 +3237,14 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xd4\x01\n" +
+	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\x82\x02\n" +
 	"\n" +
 	"FundingMix\x122\n" +
 	"\areserve\x18\x01 \x01(\v2\x18.tranche.common.v1.MoneyR\areserve\x120\n" +
 	"\x06bridge\x18\x02 \x01(\v2\x18.tranche.common.v1.MoneyR\x06bridge\x122\n" +
 	"\aslipped\x18\x03 \x01(\v2\x18.tranche.common.v1.MoneyR\aslipped\x12,\n" +
-	"\x04hold\x18\x04 \x01(\v2\x18.tranche.common.v1.MoneyR\x04hold\"_\n" +
+	"\x04hold\x18\x04 \x01(\v2\x18.tranche.common.v1.MoneyR\x04hold\x12,\n" +
+	"\x04cash\x18\x05 \x01(\v2\x18.tranche.common.v1.MoneyR\x04cash\"_\n" +
 	"\x13AllocationCondition\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x1c\n" +
 	"\tsatisfied\x18\x02 \x01(\bR\tsatisfied\x12\x16\n" +
@@ -3603,96 +3612,97 @@ var file_tranche_pool_v1_pool_proto_depIdxs = []int32{
 	44, // 13: tranche.pool.v1.FundingMix.bridge:type_name -> tranche.common.v1.Money
 	44, // 14: tranche.pool.v1.FundingMix.slipped:type_name -> tranche.common.v1.Money
 	44, // 15: tranche.pool.v1.FundingMix.hold:type_name -> tranche.common.v1.Money
-	44, // 16: tranche.pool.v1.AllocationPlan.amount:type_name -> tranche.common.v1.Money
-	12, // 17: tranche.pool.v1.AllocationPlan.funding_mix:type_name -> tranche.pool.v1.FundingMix
-	13, // 18: tranche.pool.v1.AllocationPlan.conditions:type_name -> tranche.pool.v1.AllocationCondition
-	14, // 19: tranche.pool.v1.PoolAllocation.plan:type_name -> tranche.pool.v1.AllocationPlan
-	3,  // 20: tranche.pool.v1.PoolAllocation.state:type_name -> tranche.pool.v1.AllocationState
-	45, // 21: tranche.pool.v1.PoolAllocation.reason_code:type_name -> tranche.common.v1.ReasonCode
-	43, // 22: tranche.pool.v1.PoolAllocation.created_at:type_name -> google.protobuf.Timestamp
-	43, // 23: tranche.pool.v1.PoolAllocation.updated_at:type_name -> google.protobuf.Timestamp
-	45, // 24: tranche.pool.v1.LotteryDraw.reason_code:type_name -> tranche.common.v1.ReasonCode
-	43, // 25: tranche.pool.v1.LotteryDraw.drawn_at:type_name -> google.protobuf.Timestamp
-	16, // 26: tranche.pool.v1.LotteryDraw.entries:type_name -> tranche.pool.v1.LotteryDrawEntry
-	44, // 27: tranche.pool.v1.QuotaRevision.old_target_amount:type_name -> tranche.common.v1.Money
-	44, // 28: tranche.pool.v1.QuotaRevision.new_target_amount:type_name -> tranche.common.v1.Money
-	44, // 29: tranche.pool.v1.QuotaRevision.old_installment_amount:type_name -> tranche.common.v1.Money
-	44, // 30: tranche.pool.v1.QuotaRevision.new_installment_amount:type_name -> tranche.common.v1.Money
-	45, // 31: tranche.pool.v1.QuotaRevision.reason_code:type_name -> tranche.common.v1.ReasonCode
-	43, // 32: tranche.pool.v1.QuotaRevision.created_at:type_name -> google.protobuf.Timestamp
-	44, // 33: tranche.pool.v1.ExitInstallment.amount:type_name -> tranche.common.v1.Money
-	7,  // 34: tranche.pool.v1.ExitInstallment.status:type_name -> tranche.pool.v1.InstallmentStatus
-	43, // 35: tranche.pool.v1.ExitInstallment.paid_at:type_name -> google.protobuf.Timestamp
-	4,  // 36: tranche.pool.v1.QuotaExit.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
-	5,  // 37: tranche.pool.v1.QuotaExit.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
-	44, // 38: tranche.pool.v1.QuotaExit.principal_base:type_name -> tranche.common.v1.Money
-	44, // 39: tranche.pool.v1.QuotaExit.withheld_amount:type_name -> tranche.common.v1.Money
-	44, // 40: tranche.pool.v1.QuotaExit.settlement_amount:type_name -> tranche.common.v1.Money
-	44, // 41: tranche.pool.v1.QuotaExit.paid_amount:type_name -> tranche.common.v1.Money
-	6,  // 42: tranche.pool.v1.QuotaExit.state:type_name -> tranche.pool.v1.ExitState
-	45, // 43: tranche.pool.v1.QuotaExit.reason_code:type_name -> tranche.common.v1.ReasonCode
-	19, // 44: tranche.pool.v1.QuotaExit.installments:type_name -> tranche.pool.v1.ExitInstallment
-	43, // 45: tranche.pool.v1.QuotaExit.created_at:type_name -> google.protobuf.Timestamp
-	43, // 46: tranche.pool.v1.QuotaExit.updated_at:type_name -> google.protobuf.Timestamp
-	44, // 47: tranche.pool.v1.QuotaTransfer.transfer_fee:type_name -> tranche.common.v1.Money
-	8,  // 48: tranche.pool.v1.QuotaTransfer.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
-	9,  // 49: tranche.pool.v1.QuotaTransfer.state:type_name -> tranche.pool.v1.TransferState
-	45, // 50: tranche.pool.v1.QuotaTransfer.reason_code:type_name -> tranche.common.v1.ReasonCode
-	43, // 51: tranche.pool.v1.QuotaTransfer.created_at:type_name -> google.protobuf.Timestamp
-	43, // 52: tranche.pool.v1.QuotaTransfer.completed_at:type_name -> google.protobuf.Timestamp
-	42, // 53: tranche.pool.v1.CreatePoolRequest.currency:type_name -> tranche.common.v1.CurrencySpec
-	0,  // 54: tranche.pool.v1.CreatePoolRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	10, // 55: tranche.pool.v1.CreatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	10, // 56: tranche.pool.v1.GetPoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	44, // 57: tranche.pool.v1.CreateQuotaRequest.target_amount:type_name -> tranche.common.v1.Money
-	44, // 58: tranche.pool.v1.CreateQuotaRequest.installment_amount:type_name -> tranche.common.v1.Money
-	0,  // 59: tranche.pool.v1.CreateQuotaRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	11, // 60: tranche.pool.v1.CreateQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	11, // 61: tranche.pool.v1.GetQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	17, // 62: tranche.pool.v1.RunDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
-	14, // 63: tranche.pool.v1.CreateAllocationRequest.plan:type_name -> tranche.pool.v1.AllocationPlan
-	15, // 64: tranche.pool.v1.CreateAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
-	44, // 65: tranche.pool.v1.ReviseQuotaRequest.new_target_amount:type_name -> tranche.common.v1.Money
-	44, // 66: tranche.pool.v1.ReviseQuotaRequest.new_installment_amount:type_name -> tranche.common.v1.Money
-	18, // 67: tranche.pool.v1.ReviseQuotaResponse.revision:type_name -> tranche.pool.v1.QuotaRevision
-	11, // 68: tranche.pool.v1.ReviseQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	4,  // 69: tranche.pool.v1.RequestExitRequest.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
-	5,  // 70: tranche.pool.v1.RequestExitRequest.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
-	44, // 71: tranche.pool.v1.RequestExitRequest.principal_base:type_name -> tranche.common.v1.Money
-	44, // 72: tranche.pool.v1.RequestExitRequest.withheld_amount:type_name -> tranche.common.v1.Money
-	44, // 73: tranche.pool.v1.RequestExitRequest.settlement_amount:type_name -> tranche.common.v1.Money
-	20, // 74: tranche.pool.v1.RequestExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
-	43, // 75: tranche.pool.v1.SettleExitInstallmentRequest.paid_at:type_name -> google.protobuf.Timestamp
-	20, // 76: tranche.pool.v1.SettleExitInstallmentResponse.exit:type_name -> tranche.pool.v1.QuotaExit
-	44, // 77: tranche.pool.v1.TransferQuotaRequest.transfer_fee:type_name -> tranche.common.v1.Money
-	8,  // 78: tranche.pool.v1.TransferQuotaRequest.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
-	21, // 79: tranche.pool.v1.TransferQuotaResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
-	11, // 80: tranche.pool.v1.TransferQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	22, // 81: tranche.pool.v1.PoolService.CreatePool:input_type -> tranche.pool.v1.CreatePoolRequest
-	24, // 82: tranche.pool.v1.PoolService.GetPool:input_type -> tranche.pool.v1.GetPoolRequest
-	26, // 83: tranche.pool.v1.PoolService.CreateQuota:input_type -> tranche.pool.v1.CreateQuotaRequest
-	28, // 84: tranche.pool.v1.PoolService.GetQuota:input_type -> tranche.pool.v1.GetQuotaRequest
-	30, // 85: tranche.pool.v1.PoolService.RunDraw:input_type -> tranche.pool.v1.RunDrawRequest
-	32, // 86: tranche.pool.v1.PoolService.CreateAllocation:input_type -> tranche.pool.v1.CreateAllocationRequest
-	34, // 87: tranche.pool.v1.PoolService.ReviseQuota:input_type -> tranche.pool.v1.ReviseQuotaRequest
-	36, // 88: tranche.pool.v1.PoolService.RequestExit:input_type -> tranche.pool.v1.RequestExitRequest
-	38, // 89: tranche.pool.v1.PoolService.SettleExitInstallment:input_type -> tranche.pool.v1.SettleExitInstallmentRequest
-	40, // 90: tranche.pool.v1.PoolService.TransferQuota:input_type -> tranche.pool.v1.TransferQuotaRequest
-	23, // 91: tranche.pool.v1.PoolService.CreatePool:output_type -> tranche.pool.v1.CreatePoolResponse
-	25, // 92: tranche.pool.v1.PoolService.GetPool:output_type -> tranche.pool.v1.GetPoolResponse
-	27, // 93: tranche.pool.v1.PoolService.CreateQuota:output_type -> tranche.pool.v1.CreateQuotaResponse
-	29, // 94: tranche.pool.v1.PoolService.GetQuota:output_type -> tranche.pool.v1.GetQuotaResponse
-	31, // 95: tranche.pool.v1.PoolService.RunDraw:output_type -> tranche.pool.v1.RunDrawResponse
-	33, // 96: tranche.pool.v1.PoolService.CreateAllocation:output_type -> tranche.pool.v1.CreateAllocationResponse
-	35, // 97: tranche.pool.v1.PoolService.ReviseQuota:output_type -> tranche.pool.v1.ReviseQuotaResponse
-	37, // 98: tranche.pool.v1.PoolService.RequestExit:output_type -> tranche.pool.v1.RequestExitResponse
-	39, // 99: tranche.pool.v1.PoolService.SettleExitInstallment:output_type -> tranche.pool.v1.SettleExitInstallmentResponse
-	41, // 100: tranche.pool.v1.PoolService.TransferQuota:output_type -> tranche.pool.v1.TransferQuotaResponse
-	91, // [91:101] is the sub-list for method output_type
-	81, // [81:91] is the sub-list for method input_type
-	81, // [81:81] is the sub-list for extension type_name
-	81, // [81:81] is the sub-list for extension extendee
-	0,  // [0:81] is the sub-list for field type_name
+	44, // 16: tranche.pool.v1.FundingMix.cash:type_name -> tranche.common.v1.Money
+	44, // 17: tranche.pool.v1.AllocationPlan.amount:type_name -> tranche.common.v1.Money
+	12, // 18: tranche.pool.v1.AllocationPlan.funding_mix:type_name -> tranche.pool.v1.FundingMix
+	13, // 19: tranche.pool.v1.AllocationPlan.conditions:type_name -> tranche.pool.v1.AllocationCondition
+	14, // 20: tranche.pool.v1.PoolAllocation.plan:type_name -> tranche.pool.v1.AllocationPlan
+	3,  // 21: tranche.pool.v1.PoolAllocation.state:type_name -> tranche.pool.v1.AllocationState
+	45, // 22: tranche.pool.v1.PoolAllocation.reason_code:type_name -> tranche.common.v1.ReasonCode
+	43, // 23: tranche.pool.v1.PoolAllocation.created_at:type_name -> google.protobuf.Timestamp
+	43, // 24: tranche.pool.v1.PoolAllocation.updated_at:type_name -> google.protobuf.Timestamp
+	45, // 25: tranche.pool.v1.LotteryDraw.reason_code:type_name -> tranche.common.v1.ReasonCode
+	43, // 26: tranche.pool.v1.LotteryDraw.drawn_at:type_name -> google.protobuf.Timestamp
+	16, // 27: tranche.pool.v1.LotteryDraw.entries:type_name -> tranche.pool.v1.LotteryDrawEntry
+	44, // 28: tranche.pool.v1.QuotaRevision.old_target_amount:type_name -> tranche.common.v1.Money
+	44, // 29: tranche.pool.v1.QuotaRevision.new_target_amount:type_name -> tranche.common.v1.Money
+	44, // 30: tranche.pool.v1.QuotaRevision.old_installment_amount:type_name -> tranche.common.v1.Money
+	44, // 31: tranche.pool.v1.QuotaRevision.new_installment_amount:type_name -> tranche.common.v1.Money
+	45, // 32: tranche.pool.v1.QuotaRevision.reason_code:type_name -> tranche.common.v1.ReasonCode
+	43, // 33: tranche.pool.v1.QuotaRevision.created_at:type_name -> google.protobuf.Timestamp
+	44, // 34: tranche.pool.v1.ExitInstallment.amount:type_name -> tranche.common.v1.Money
+	7,  // 35: tranche.pool.v1.ExitInstallment.status:type_name -> tranche.pool.v1.InstallmentStatus
+	43, // 36: tranche.pool.v1.ExitInstallment.paid_at:type_name -> google.protobuf.Timestamp
+	4,  // 37: tranche.pool.v1.QuotaExit.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
+	5,  // 38: tranche.pool.v1.QuotaExit.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
+	44, // 39: tranche.pool.v1.QuotaExit.principal_base:type_name -> tranche.common.v1.Money
+	44, // 40: tranche.pool.v1.QuotaExit.withheld_amount:type_name -> tranche.common.v1.Money
+	44, // 41: tranche.pool.v1.QuotaExit.settlement_amount:type_name -> tranche.common.v1.Money
+	44, // 42: tranche.pool.v1.QuotaExit.paid_amount:type_name -> tranche.common.v1.Money
+	6,  // 43: tranche.pool.v1.QuotaExit.state:type_name -> tranche.pool.v1.ExitState
+	45, // 44: tranche.pool.v1.QuotaExit.reason_code:type_name -> tranche.common.v1.ReasonCode
+	19, // 45: tranche.pool.v1.QuotaExit.installments:type_name -> tranche.pool.v1.ExitInstallment
+	43, // 46: tranche.pool.v1.QuotaExit.created_at:type_name -> google.protobuf.Timestamp
+	43, // 47: tranche.pool.v1.QuotaExit.updated_at:type_name -> google.protobuf.Timestamp
+	44, // 48: tranche.pool.v1.QuotaTransfer.transfer_fee:type_name -> tranche.common.v1.Money
+	8,  // 49: tranche.pool.v1.QuotaTransfer.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
+	9,  // 50: tranche.pool.v1.QuotaTransfer.state:type_name -> tranche.pool.v1.TransferState
+	45, // 51: tranche.pool.v1.QuotaTransfer.reason_code:type_name -> tranche.common.v1.ReasonCode
+	43, // 52: tranche.pool.v1.QuotaTransfer.created_at:type_name -> google.protobuf.Timestamp
+	43, // 53: tranche.pool.v1.QuotaTransfer.completed_at:type_name -> google.protobuf.Timestamp
+	42, // 54: tranche.pool.v1.CreatePoolRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	0,  // 55: tranche.pool.v1.CreatePoolRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	10, // 56: tranche.pool.v1.CreatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	10, // 57: tranche.pool.v1.GetPoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	44, // 58: tranche.pool.v1.CreateQuotaRequest.target_amount:type_name -> tranche.common.v1.Money
+	44, // 59: tranche.pool.v1.CreateQuotaRequest.installment_amount:type_name -> tranche.common.v1.Money
+	0,  // 60: tranche.pool.v1.CreateQuotaRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	11, // 61: tranche.pool.v1.CreateQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	11, // 62: tranche.pool.v1.GetQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	17, // 63: tranche.pool.v1.RunDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
+	14, // 64: tranche.pool.v1.CreateAllocationRequest.plan:type_name -> tranche.pool.v1.AllocationPlan
+	15, // 65: tranche.pool.v1.CreateAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
+	44, // 66: tranche.pool.v1.ReviseQuotaRequest.new_target_amount:type_name -> tranche.common.v1.Money
+	44, // 67: tranche.pool.v1.ReviseQuotaRequest.new_installment_amount:type_name -> tranche.common.v1.Money
+	18, // 68: tranche.pool.v1.ReviseQuotaResponse.revision:type_name -> tranche.pool.v1.QuotaRevision
+	11, // 69: tranche.pool.v1.ReviseQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	4,  // 70: tranche.pool.v1.RequestExitRequest.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
+	5,  // 71: tranche.pool.v1.RequestExitRequest.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
+	44, // 72: tranche.pool.v1.RequestExitRequest.principal_base:type_name -> tranche.common.v1.Money
+	44, // 73: tranche.pool.v1.RequestExitRequest.withheld_amount:type_name -> tranche.common.v1.Money
+	44, // 74: tranche.pool.v1.RequestExitRequest.settlement_amount:type_name -> tranche.common.v1.Money
+	20, // 75: tranche.pool.v1.RequestExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
+	43, // 76: tranche.pool.v1.SettleExitInstallmentRequest.paid_at:type_name -> google.protobuf.Timestamp
+	20, // 77: tranche.pool.v1.SettleExitInstallmentResponse.exit:type_name -> tranche.pool.v1.QuotaExit
+	44, // 78: tranche.pool.v1.TransferQuotaRequest.transfer_fee:type_name -> tranche.common.v1.Money
+	8,  // 79: tranche.pool.v1.TransferQuotaRequest.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
+	21, // 80: tranche.pool.v1.TransferQuotaResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
+	11, // 81: tranche.pool.v1.TransferQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	22, // 82: tranche.pool.v1.PoolService.CreatePool:input_type -> tranche.pool.v1.CreatePoolRequest
+	24, // 83: tranche.pool.v1.PoolService.GetPool:input_type -> tranche.pool.v1.GetPoolRequest
+	26, // 84: tranche.pool.v1.PoolService.CreateQuota:input_type -> tranche.pool.v1.CreateQuotaRequest
+	28, // 85: tranche.pool.v1.PoolService.GetQuota:input_type -> tranche.pool.v1.GetQuotaRequest
+	30, // 86: tranche.pool.v1.PoolService.RunDraw:input_type -> tranche.pool.v1.RunDrawRequest
+	32, // 87: tranche.pool.v1.PoolService.CreateAllocation:input_type -> tranche.pool.v1.CreateAllocationRequest
+	34, // 88: tranche.pool.v1.PoolService.ReviseQuota:input_type -> tranche.pool.v1.ReviseQuotaRequest
+	36, // 89: tranche.pool.v1.PoolService.RequestExit:input_type -> tranche.pool.v1.RequestExitRequest
+	38, // 90: tranche.pool.v1.PoolService.SettleExitInstallment:input_type -> tranche.pool.v1.SettleExitInstallmentRequest
+	40, // 91: tranche.pool.v1.PoolService.TransferQuota:input_type -> tranche.pool.v1.TransferQuotaRequest
+	23, // 92: tranche.pool.v1.PoolService.CreatePool:output_type -> tranche.pool.v1.CreatePoolResponse
+	25, // 93: tranche.pool.v1.PoolService.GetPool:output_type -> tranche.pool.v1.GetPoolResponse
+	27, // 94: tranche.pool.v1.PoolService.CreateQuota:output_type -> tranche.pool.v1.CreateQuotaResponse
+	29, // 95: tranche.pool.v1.PoolService.GetQuota:output_type -> tranche.pool.v1.GetQuotaResponse
+	31, // 96: tranche.pool.v1.PoolService.RunDraw:output_type -> tranche.pool.v1.RunDrawResponse
+	33, // 97: tranche.pool.v1.PoolService.CreateAllocation:output_type -> tranche.pool.v1.CreateAllocationResponse
+	35, // 98: tranche.pool.v1.PoolService.ReviseQuota:output_type -> tranche.pool.v1.ReviseQuotaResponse
+	37, // 99: tranche.pool.v1.PoolService.RequestExit:output_type -> tranche.pool.v1.RequestExitResponse
+	39, // 100: tranche.pool.v1.PoolService.SettleExitInstallment:output_type -> tranche.pool.v1.SettleExitInstallmentResponse
+	41, // 101: tranche.pool.v1.PoolService.TransferQuota:output_type -> tranche.pool.v1.TransferQuotaResponse
+	92, // [92:102] is the sub-list for method output_type
+	82, // [82:92] is the sub-list for method input_type
+	82, // [82:82] is the sub-list for extension type_name
+	82, // [82:82] is the sub-list for extension extendee
+	0,  // [0:82] is the sub-list for field type_name
 }
 
 func init() { file_tranche_pool_v1_pool_proto_init() }

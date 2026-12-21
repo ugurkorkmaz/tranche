@@ -50,6 +50,25 @@ const (
 	TransferStateCompleted = "COMPLETED"
 	// TransferStateCancelled means the transfer was cancelled before completion.
 	TransferStateCancelled = "CANCELLED"
+
+	// AllocationStateDraft means the allocation is planned and not funded.
+	AllocationStateDraft = "DRAFT"
+	// AllocationStateFundabilityChecked means the allocation passed fundability checks.
+	AllocationStateFundabilityChecked = "FUNDABILITY_CHECKED"
+	// AllocationStateFundedByReserve means the allocation is funded by internal liquidity.
+	AllocationStateFundedByReserve = "FUNDED_BY_RESERVE"
+	// AllocationStateFundedByHybridBridge means the allocation is funded with bridge liquidity.
+	AllocationStateFundedByHybridBridge = "FUNDED_BY_HYBRID_BRIDGE"
+	// AllocationStateSlippedRescheduled means the allocation slipped to a later period.
+	AllocationStateSlippedRescheduled = "SLIPPED_RESCHEDULED"
+	// AllocationStateOnHold means the allocation is held until liquidity exists.
+	AllocationStateOnHold = "ON_HOLD"
+	// AllocationStateSettlementPending means settlement is pending.
+	AllocationStateSettlementPending = "SETTLEMENT_PENDING"
+	// AllocationStateSettled means the allocation settled.
+	AllocationStateSettled = "SETTLED"
+	// AllocationStateCompensated means the allocation was compensated.
+	AllocationStateCompensated = "COMPENSATED"
 )
 
 var poolStatusTransitions = map[string]map[string]bool{
@@ -70,6 +89,7 @@ var quotaStateTransitions = map[string]map[string]bool{
 		QuotaStateEligible:         true,
 		QuotaStateEarlyExitSettled: true,
 		QuotaStateTransferred:      true,
+		QuotaStateRescheduled:      true,
 	},
 	QuotaStateDelinquent: {
 		QuotaStateActive:            true,
@@ -77,7 +97,8 @@ var quotaStateTransitions = map[string]map[string]bool{
 		QuotaStateCollateralDefault: true,
 	},
 	QuotaStateEligible: {
-		QuotaStateScheduled: true,
+		QuotaStateScheduled:   true,
+		QuotaStateRescheduled: true,
 	},
 	QuotaStateScheduled: {
 		QuotaStateDelivered:   true,
@@ -122,6 +143,47 @@ var transferStateTransitions = map[string]map[string]bool{
 	},
 }
 
+var allocationStateTransitions = map[string]map[string]bool{
+	AllocationStateDraft: {
+		AllocationStateFundabilityChecked:   true,
+		AllocationStateFundedByReserve:      true,
+		AllocationStateFundedByHybridBridge: true,
+		AllocationStateSlippedRescheduled:   true,
+		AllocationStateOnHold:               true,
+	},
+	AllocationStateFundabilityChecked: {
+		AllocationStateFundedByReserve:      true,
+		AllocationStateFundedByHybridBridge: true,
+		AllocationStateSlippedRescheduled:   true,
+		AllocationStateOnHold:               true,
+	},
+	AllocationStateOnHold: {
+		AllocationStateFundedByReserve:      true,
+		AllocationStateFundedByHybridBridge: true,
+		AllocationStateSlippedRescheduled:   true,
+	},
+	AllocationStateSlippedRescheduled: {
+		AllocationStateFundedByReserve:      true,
+		AllocationStateFundedByHybridBridge: true,
+		AllocationStateOnHold:               true,
+	},
+	AllocationStateFundedByReserve: {
+		AllocationStateSettlementPending: true,
+		AllocationStateCompensated:       true,
+	},
+	AllocationStateFundedByHybridBridge: {
+		AllocationStateSettlementPending: true,
+		AllocationStateCompensated:       true,
+	},
+	AllocationStateSettlementPending: {
+		AllocationStateSettled:     true,
+		AllocationStateCompensated: true,
+	},
+	AllocationStateSettled: {
+		AllocationStateCompensated: true,
+	},
+}
+
 // CanTransitionPoolStatus reports whether a pool status change is allowed.
 func CanTransitionPoolStatus(from, to string) bool {
 	return poolStatusTransitions[from][to]
@@ -135,6 +197,11 @@ func CanTransitionQuotaState(from, to string) bool {
 // CanTransitionTransferState reports whether a transfer state change is allowed.
 func CanTransitionTransferState(from, to string) bool {
 	return transferStateTransitions[from][to]
+}
+
+// CanTransitionAllocationState reports whether an allocation state change is allowed.
+func CanTransitionAllocationState(from, to string) bool {
+	return allocationStateTransitions[from][to]
 }
 
 func isValidQuotaState(state string) bool {

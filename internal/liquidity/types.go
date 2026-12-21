@@ -29,6 +29,8 @@ const (
 	ScopeRepayBridgeTranche = "liquidity.repay_bridge_tranche"
 	// ScopeRecordSlip is the idempotency scope for RecordSlip.
 	ScopeRecordSlip = "liquidity.record_slip"
+	// ScopeClosePeriod is the idempotency scope for ClosePeriod.
+	ScopeClosePeriod = "liquidity.close_period"
 
 	// ReasonCodeFundedByReserve is the reason code for reserve funding.
 	ReasonCodeFundedByReserve = "FUNDED_BY_RESERVE"
@@ -70,6 +72,8 @@ var (
 	ErrInvalidSlip = errors.New("liquidity: invalid slip event")
 	// ErrInvalidTransition means a liquidity state change is not allowed.
 	ErrInvalidTransition = errors.New("liquidity: invalid state transition")
+	// ErrConservationDrift means period cash sources and uses do not balance.
+	ErrConservationDrift = errors.New("liquidity: conservation drift")
 )
 
 var (
@@ -115,6 +119,8 @@ type BridgeTranche struct {
 	PoolID            string     `json:"pool_id"`
 	PrincipalAmount   int64      `json:"principal_amount"`
 	OutstandingAmount int64      `json:"outstanding_amount"`
+	FeeAmount         int64      `json:"fee_amount"`
+	FeePaid           int64      `json:"fee_paid"`
 	Currency          string     `json:"currency"`
 	Scale             int32      `json:"scale"`
 	State             string     `json:"state"`

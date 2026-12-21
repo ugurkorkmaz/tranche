@@ -62,6 +62,7 @@ type AllocationCondition struct {
 
 // FundingMix is the funding split of one allocation amount.
 type FundingMix struct {
+	Cash    int64 `json:"cash"`
 	Reserve int64 `json:"reserve"`
 	Bridge  int64 `json:"bridge"`
 	Slipped int64 `json:"slipped"`

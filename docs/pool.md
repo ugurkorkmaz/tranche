@@ -79,14 +79,24 @@ database errors roll back the claim.
 `AllocationPlan` is the single plan shape for every delivery strategy:
 
 - `quota_id`, `period`, `currency`, `scale`, `amount`
-- `funding_mix` (`reserve`, `bridge`, `slipped`, `hold`) with non-negative
-  integer parts that sum to `amount`
+- `funding_mix` (`cash`, `reserve`, `bridge`, `slipped`, `hold`) with
+  non-negative integer parts that sum to `amount`
 - `conditions`: ordered `code` / `satisfied` / `detail` entries
 - `policy_version` and `reason_code`
 
 M2-2 strategies build hold-funded plans (`hold = amount`) with state `DRAFT`.
-The liquidity waterfall in #7 later replaces the funding mix and state.
-`conditions` is stored as a JSON array in `pool.allocations`.
+The period-close waterfall in #7 replaces the funding mix and state through
+`liquidity.ClosePeriod`: funded allocations record `cash`, `reserve`, and
+`bridge` parts, slipped allocations record `slipped = amount`, and held
+allocations record `hold = amount`. `conditions` is stored as a JSON array in
+`pool.allocations`.
+
+Allocation states follow the RFC-0001 state machine exposed through
+`CanTransitionAllocationState`: `DRAFT -> FUNDABILITY_CHECKED -> FUNDED_* |
+SLIPPED_RESCHEDULED | ON_HOLD -> SETTLEMENT_PENDING -> SETTLED` (and
+`COMPENSATED`). Waterfall helpers in `internal/pool` let the liquidity module
+list period and on-hold allocations, apply funding decisions, and reschedule a
+quota target period to `RESCHEDULED` without cross-schema SQL.
 
 `CreateAllocation` validates the plan, persists it with idempotency scope
 `pool.create_allocation`, and returns it with `Replayed: true` on a repeated
@@ -256,6 +266,6 @@ Lifecycle and persistence:
 
 ## Scope boundary
 
-M2-4 does not write ledger cash entries or outbox events, and does not make
-reserve/bridge/slip/hold funding decisions. The real collateral rules (#9) and
-the liquidity waterfall (#7) are handled by later slices.
+`internal/pool` does not write ledger cash entries or outbox events. Funding
+decisions (reserve/bridge/slip/hold) live in `internal/liquidity` (#7), and the
+real collateral rules (#9) are handled by a later slice.
