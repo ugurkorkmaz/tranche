@@ -1020,3 +1020,74 @@ class OutboxEventInfo {
     );
   }
 }
+
+class BridgeFacilityInfo {
+  const BridgeFacilityInfo({
+    required this.id,
+    required this.code,
+    required this.providerName,
+    required this.capAmount,
+    required this.feeBps,
+    required this.status,
+    required this.policyVersion,
+  });
+
+  final String id;
+  final String code;
+  final String providerName;
+  final Money capAmount;
+  final int feeBps;
+  final String status;
+  final String policyVersion;
+
+  factory BridgeFacilityInfo.fromJson(Map<String, dynamic> json) {
+    return BridgeFacilityInfo(
+      id: stringFrom(json['id']),
+      code: stringFrom(json['code']),
+      providerName: stringFrom(json['provider_name']),
+      capAmount: Money.fromJson(mapFrom(json['cap_amount'])),
+      feeBps: intFrom(json['fee_bps']),
+      status: stringFrom(json['status']),
+      policyVersion: stringFrom(json['policy_version']),
+    );
+  }
+}
+
+class PoolAllocationInfo {
+  const PoolAllocationInfo({
+    required this.id,
+    required this.quotaId,
+    required this.poolId,
+    required this.period,
+    required this.amount,
+    required this.state,
+    required this.policyVersion,
+    required this.reasonCode,
+    required this.drawEntryId,
+  });
+
+  final String id;
+  final String quotaId;
+  final String poolId;
+  final int period;
+  final Money amount;
+  final String state;
+  final String policyVersion;
+  final String reasonCode;
+  final String drawEntryId;
+
+  factory PoolAllocationInfo.fromJson(Map<String, dynamic> json) {
+    final plan = mapFrom(json['plan']);
+    return PoolAllocationInfo(
+      id: stringFrom(json['id']),
+      quotaId: stringFrom(json['quota_id']),
+      poolId: stringFrom(json['pool_id']),
+      period: intFrom(plan['period']),
+      amount: Money.fromJson(mapFrom(plan['amount'])),
+      state: stringFrom(json['state']),
+      policyVersion: stringFrom(plan['policy_version']),
+      reasonCode: stringFrom(json['reason_code']),
+      drawEntryId: stringFrom(json['draw_entry_id']),
+    );
+  }
+}

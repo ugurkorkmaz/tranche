@@ -10,16 +10,27 @@ import 'operator/operator_liquidity_tab.dart';
 import 'operator/operator_pools_tab.dart';
 
 class OperatorView extends StatefulWidget {
-  const OperatorView({super.key, required this.controller});
+  const OperatorView({
+    super.key,
+    required this.controller,
+    this.initialTab = 0,
+  });
 
   final AppController controller;
+  final int initialTab;
 
   @override
   State<OperatorView> createState() => _OperatorViewState();
 }
 
 class _OperatorViewState extends State<OperatorView> {
-  int _tab = 0;
+  late int _tab;
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.initialTab.clamp(0, 3);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,16 +38,16 @@ class _OperatorViewState extends State<OperatorView> {
     return RoleGate(
       controller: controller,
       requiredRole: Role.operator,
-      featureName: 'Operator view',
+      featureName: 'Operatör görünümü',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const PageHeader(
-            eyebrow: 'Operations workspace',
-            title: 'Operator view',
+            eyebrow: 'Operasyon alanı',
+            title: 'Operatör görünümü',
             description:
-                'Run the pool lifecycle, inspect the liquidity waterfall, manage collateral and defaults, and look up ledger and outbox records. '
-                'Reason codes, policy versions, and error details are always shown from API responses.',
+                'Havuzu ve katılımcıları yönetin, likidite şelalesini inceleyin, teminat ve temerrüt adımlarını uygulayın, muhasebe ve olay kayıtlarına bakın. '
+                'Karar nedenleri ve politika sürümleri her zaman API yanıtlarından gösterilir.',
           ),
           const SizedBox(height: 18),
           Wrap(
@@ -44,25 +55,25 @@ class _OperatorViewState extends State<OperatorView> {
             runSpacing: 8,
             children: <Widget>[
               _TabChip(
-                label: 'Pools & quotas',
+                label: 'Havuzlar & Katılımcılar',
                 icon: Icons.account_balance_wallet_outlined,
                 selected: _tab == 0,
                 onTap: () => setState(() => _tab = 0),
               ),
               _TabChip(
-                label: 'Liquidity',
+                label: 'Likidite & Kapanış',
                 icon: Icons.waterfall_chart_rounded,
                 selected: _tab == 1,
                 onTap: () => setState(() => _tab = 1),
               ),
               _TabChip(
-                label: 'Collateral & defaults',
+                label: 'Teminat & Temerrüt',
                 icon: Icons.home_work_outlined,
                 selected: _tab == 2,
                 onTap: () => setState(() => _tab = 2),
               ),
               _TabChip(
-                label: 'Audit & ledger',
+                label: 'Kayıt & Denetim',
                 icon: Icons.receipt_long_outlined,
                 selected: _tab == 3,
                 onTap: () => setState(() => _tab = 3),

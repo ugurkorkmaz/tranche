@@ -8,6 +8,11 @@ The client calls the Tranche gRPC-Gateway REST API using the generated
 OpenAPI contract (snake_case field names, scaled integer money, protobuf JSON
 timestamps and durations).
 
+The visible UI copy is Turkish so the product story is easy to follow. API
+reason codes, policy versions, and IDs stay visible as supporting technical
+detail. A full ARB localization layer is a later step; the code stays in
+English.
+
 ## Requirements
 
 - Flutter 3.50.1 or newer on the stable channel (Dart 3.14 or newer).
@@ -79,32 +84,67 @@ this public metadata to decide how to connect and which views to show.
 Tokens and recent ids live in browser memory for the current session. A page
 refresh starts a new session and asks you to connect again.
 
+## Overview and guided demo
+
+`Genel Bakış` is the default landing view. It explains the savings-pool model in
+plain Turkish: participants pay installments into a pool, a lottery or order
+selects who receives a delivery, and liquidity layers protect the pool.
+
+The **Demo havuzunu oluştur** button (operator role) runs a complete story
+through the public API with one click:
+
+1. Creates and activates a lottery pool.
+2. Creates four named participants and active quotas (Ayşe, Mehmet, Zeynep,
+   Ali), each with a 12.000,00 TRY target and 1.000,00 TRY monthly installment.
+3. Configures a 5.000,00 TRY reserve and closes period 1 to pre-fund it.
+4. Runs a seeded lottery draw for period 2.
+5. Registers a demo bridge facility and creates the winner's delivery plan.
+6. Closes period 2, showing how the 12.000,00 TRY delivery is funded from pool
+   cash, reserve, and bridge, plus the zero-tolerance conservation report.
+
+The overview then shows the winner, funding bars, story steps, conservation
+equation, and participant cards. **Kotayı aç** opens that participant's quota
+in the Member view. Demo records stay selectable in memory for the browser
+session. The tour cards at the top of the page link directly to the relevant
+operator tabs.
+
 ## Views
 
-- **Member view**: load a quota by id or from recent session items, review its
-  pool header, schedule and payment status, and request an early exit. Exit
-  forms show `reason_code`, `policy_version`, and full API error details from
-  responses instead of hard-coded policy rules.
-- **Operator view**
-  - **Pools & quotas**: create, activate, and close pools; create, load, and
-    transition quotas; run deterministic lottery draws.
-  - **Liquidity**: load liquidity positions, configure the reserve target, and
-    close periods with the cash conservation report.
-  - **Collateral & defaults**: create and load collateral, append valuations,
-    create/release liens, release collateral, open defaults, and record
-    audited default actions.
-  - **Audit & ledger**: chart of accounts, ledger transaction lookup, and
+- **Genel Bakış (Overview)**: product explanation, one-click demo story,
+  funding breakdown, conservation report, and participant shortcuts.
+- **Katılımcı (Member)**: choose a quota from session chips (or use the
+  advanced UUID lookup), review the pool, schedule, and payment status, and
+  request an early exit. Exit forms show Turkish reason labels with the raw
+  `reason_code`, `policy_version`, and full API error details.
+- **Operatör (Operator)**
+  - **Havuzlar & Katılımcılar**: create, activate, and close pools; create
+    quotas with a participant name (the client generates the UUID) or select
+    session quotas; transition quota states; run lottery draws.
+  - **Likidite & Kapanış**: session pool chips, auto-loaded liquidity
+    position, reserve target setup, and period close with the conservation
+    report.
+  - **Teminat & Temerrüt**: collateral create/load, valuations, liens,
+    collateral release, defaults, and audited default actions.
+  - **Kayıt & Denetim**: chart of accounts, ledger transaction lookup, and
     outbox event lookup/replay.
-- **Simulation view**: read and advance the virtual clock, create, start,
-  finish, and load simulation runs, and inspect invariant report JSON. Scenario
-  names are stored with each run; the scenario engine is tracked in #13.
+- **Simülasyon (Simulation)**: read and advance the virtual clock with quick
+  `+1 saat`, `+1 gün`, and `+30 gün` buttons; create, start, finish, and load
+  simulation runs; and inspect invariant report JSON. Hidden when demo mode is
+  off. Scenario names are stored with each run; the scenario engine is tracked
+  in #13.
 
 ## Money and contracts
 
-All amounts use integer minor units. `lib/core/money.dart` formats and parses
-money with integer math only; no floating-point arithmetic is used for money.
-API int64 values are accepted as protojson strings. Mutations include a fresh
-`idempotency_key` per attempt.
+All amounts use integer minor units. `lib/core/money.dart` formats money in
+Turkish style (`12.000,00 TRY`) and parses both Turkish (`12.345,67`) and
+dot-decimal (`12345.67`) input with integer math only; no floating-point
+arithmetic is used for money. API int64 values are accepted as protojson
+strings. Mutations include a fresh `idempotency_key` per attempt.
+
+Shared formatters in `lib/core/formatting.dart` translate API states,
+strategies, actions, and reason codes into Turkish labels while keeping the raw
+API values available in technical badges and the overview's expandable
+"Teknik kayıtlar" section.
 
 The REST client lives in `lib/core/api_client.dart` and its models live in
 `lib/core/models.dart`. It is hand-written against the generated OpenAPI
@@ -131,8 +171,9 @@ make web-check
 ## Known gaps
 
 - Payment capture and list endpoints for pools, quotas, collateral, and
-  defaults are not in the public API yet, so those views use lookup by id and
-  session recents.
+  defaults are not in the public API yet. Member views therefore show paid
+  amount as 0,00 TRY until those endpoints arrive; known items stay selectable
+  through session workspace chips.
 - Quota revision, quota transfer, allocation creation, and bridge facility
   management forms are not in the web UI yet.
 - Audit log listing and policy evaluation trace listing are internal APIs for

@@ -130,17 +130,14 @@ void main() {
     );
     expect(await controller.connect(), isFalse);
     expect(controller.connected, isFalse);
-    expect(controller.connectionError, contains('requires a bearer token'));
+    expect(controller.connectionError, contains('bearer token'));
 
     final noRoles = fakeJwt(<String, dynamic>{
       'sub': 'user',
       'roles': <String>['guest'],
     });
     expect(await controller.connect(token: noRoles), isFalse);
-    expect(
-      controller.connectionError,
-      contains('no member, operator, or admin role'),
-    );
+    expect(controller.connectionError, contains('rolü yok'));
 
     final valid = fakeJwt(<String, dynamic>{'sub': 'user', 'role': 'member'});
     expect(await controller.connect(token: valid), isTrue);
@@ -206,7 +203,7 @@ void main() {
       expect(controller.selectedPoolId, 'p-1');
       expect(controller.selectedQuotaId, 'q-1');
       expect(controller.recentPools.single.id, 'p-1');
-      expect(controller.recentQuotas.single.label, 'Q-101 · PENDING');
+      expect(controller.recentQuotas.single.label, 'Q-101 · Katılımcı u-1');
 
       await controller.connect(baseUrl: 'http://127.0.0.1:8080');
       expect(controller.baseUrl, 'http://127.0.0.1:8080');

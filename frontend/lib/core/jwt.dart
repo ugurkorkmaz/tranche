@@ -12,6 +12,23 @@ enum Role {
   final int rank;
 }
 
+String roleLabel(Role? role) {
+  return switch (role) {
+    Role.member => 'katılımcı',
+    Role.operator => 'operatör',
+    Role.admin => 'yönetici',
+    null => 'rol yok',
+  };
+}
+
+String roleTitle(Role role) {
+  return switch (role) {
+    Role.member => 'Katılımcı',
+    Role.operator => 'Operatör',
+    Role.admin => 'Yönetici',
+  };
+}
+
 Role? roleFromWire(String? value) {
   switch (value?.trim().toLowerCase()) {
     case 'member':
@@ -55,7 +72,7 @@ class JwtClaims {
 JwtClaims decodeJwtClaims(String token) {
   final parts = token.trim().split('.');
   if (parts.length != 3) {
-    throw const FormatException('Token is not a valid JWT.');
+    throw const FormatException('Token geçerli bir JWT değil.');
   }
   Object? decoded;
   try {
@@ -64,10 +81,10 @@ JwtClaims decodeJwtClaims(String token) {
     );
     decoded = jsonDecode(payload);
   } on FormatException {
-    throw const FormatException('Token payload is not valid base64 JSON.');
+    throw const FormatException('Token içeriği geçerli bir base64 JSON değil.');
   }
   if (decoded is! Map<String, dynamic>) {
-    throw const FormatException('Token payload must be a JSON object.');
+    throw const FormatException('Token içeriği bir JSON nesnesi olmalıdır.');
   }
   final roles = <Role>[];
   final rawRoles = decoded['roles'];

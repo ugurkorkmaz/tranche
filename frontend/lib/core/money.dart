@@ -1,4 +1,7 @@
 /// Scaled-integer money helpers. No floating-point math is used anywhere.
+///
+/// Display follows Turkish conventions: `12.345,67 TRY`. Input parsing accepts
+/// both Turkish (`12.345,67`) and dot-decimal (`12345.67`) forms.
 library;
 
 class Money {
@@ -60,7 +63,7 @@ String groupThousands(String digits) {
   final buffer = StringBuffer();
   for (var i = 0; i < digits.length; i++) {
     if (i > 0 && (digits.length - i) % 3 == 0) {
-      buffer.write(',');
+      buffer.write('.');
     }
     buffer.write(digits[i]);
   }
@@ -77,13 +80,14 @@ String _formatMinorParts(int amount, String currency, int scale) {
   final wholeText = groupThousands(whole.toString());
   final fractionText = safeScale == 0
       ? ''
-      : '.${fraction.toString().padLeft(safeScale, '0')}';
+      : ',${fraction.toString().padLeft(safeScale, '0')}';
   final sign = negative ? '-' : '';
-  final prefix = currency.isEmpty ? '' : '$currency ';
-  return '$prefix$sign$wholeText$fractionText';
+  final number = '$sign$wholeText$fractionText';
+  if (currency.isEmpty) return number;
+  return '$number $currency';
 }
 
-/// Formats scaled integer minor units with thousands separators.
+/// Formats scaled integer minor units as `12.345,67 TRY`.
 String formatMinorUnits(
   int amount,
   String currency,
@@ -93,14 +97,15 @@ String formatMinorUnits(
   return _formatMinorParts(amount, withCurrency ? currency : '', scale);
 }
 
-/// Formats a [Money] value.
+/// Formats a [Money] value as `12.345,67 TRY`.
 String formatMoney(Money? money) {
   if (money == null) return '—';
   return _formatMinorParts(money.amount, money.currency, money.scale);
 }
 
 /// Returns a plain major-unit input string for a form field, such as
-/// "1200.00" for 120000 minor units at scale 2.
+/// "1200.50" for 120000 minor units at scale 2. Dot-decimal keeps form input
+/// unambiguous with Turkish thousands grouping.
 String majorInputFromMoney(Money money) {
   final safeScale = money.scale.clamp(0, 9);
   final factor = pow10(safeScale);
@@ -115,43 +120,88 @@ String majorInputFromMoney(Money money) {
   return '$sign$whole.${fraction.toString().padLeft(safeScale, '0')}';
 }
 
-/// Parses a decimal major-unit input into integer minor units without using
-/// floating-point conversion. Throws [FormatException] for invalid input.
+/// Parses a major-unit amount into integer minor units without floating point.
+///
+/// Accepts Turkish style (`12.345,67`), dot-decimal style (`12345.67`), plain
+/// integers, and grouping separators. Throws [FormatException] for invalid or
+/// negative input.
 int parseMajorToMinor(String input, int scale) {
-  var text = input.trim().replaceAll(',', '').replaceAll(' ', '');
+  var text = input
+      .trim()
+      .replaceAll(' ', '')
+      .replaceAll('\u00A0', '')
+      .replaceAll('₺', '')
+      .replaceAll('TL', '')
+      .replaceAll('TRY', '');
   if (text.isEmpty) {
-    throw const FormatException('Amount is required.');
+    throw const FormatException('Tutar gerekli.');
   }
   if (text.startsWith('-')) {
-    throw const FormatException('Amount cannot be negative.');
+    throw const FormatException('Tutar negatif olamaz.');
   }
   if (text.startsWith('+')) {
     text = text.substring(1);
   }
   final safeScale = scale.clamp(0, 9);
-  final parts = text.split('.');
+  final hasComma = text.contains(',');
+  final hasDot = text.contains('.');
+  var normalized = text;
+  if (hasComma && hasDot) {
+    final decimalIsComma = text.lastIndexOf(',') > text.lastIndexOf('.');
+    final grouping = decimalIsComma ? '.' : ',';
+    normalized = text.replaceAll(grouping, '');
+    if (decimalIsComma) {
+      normalized = normalized.replaceAll(',', '.');
+    }
+  } else if (hasComma) {
+    final parts = text.split(',');
+    if (parts.length > 2) {
+      if (parts.skip(1).every((part) => part.length == 3)) {
+        normalized = parts.join();
+      }
+    } else if (safeScale == 0) {
+      if (parts[1].length == 3) {
+        normalized = parts.join();
+      }
+    } else {
+      normalized = '${parts[0]}.${parts[1]}';
+    }
+  } else if (hasDot) {
+    final parts = text.split('.');
+    if (parts.length > 2) {
+      if (parts.skip(1).every((part) => part.length == 3)) {
+        normalized = parts.join();
+      }
+    } else {
+      final fraction = parts[1];
+      if (fraction.length > safeScale && fraction.length == 3) {
+        normalized = parts.join();
+      }
+    }
+  }
+  final parts = normalized.split('.');
   if (parts.length > 2) {
-    throw const FormatException('Use a single decimal point.');
+    throw const FormatException('Tek bir ondalık ayırıcı kullanın.');
   }
   final wholeText = parts[0].isEmpty ? '0' : parts[0];
   final fractionText = parts.length == 2 ? parts[1] : '';
   final digitsOnly = RegExp(r'^\d+$');
   if (!digitsOnly.hasMatch(wholeText) ||
       (fractionText.isNotEmpty && !digitsOnly.hasMatch(fractionText))) {
-    throw const FormatException('Amount must contain digits only.');
+    throw const FormatException('Tutar yalnızca rakamlardan oluşmalıdır.');
   }
   if (safeScale == 0) {
     if (fractionText.isNotEmpty) {
-      throw const FormatException('This currency does not use decimal places.');
+      throw const FormatException('Bu para birimi ondalık basamak kullanmaz.');
     }
   } else if (fractionText.length > safeScale) {
     throw FormatException(
-      'Use at most $safeScale decimal places for this currency.',
+      'Bu para birimi için en fazla $safeScale ondalık basamak kullanın.',
     );
   }
   final whole = int.tryParse(wholeText);
   if (whole == null) {
-    throw const FormatException('Amount is too large.');
+    throw const FormatException('Tutar çok büyük.');
   }
   final factor = pow10(safeScale);
   final fraction = fractionText.isEmpty
@@ -159,7 +209,7 @@ int parseMajorToMinor(String input, int scale) {
       : int.parse(fractionText.padRight(safeScale, '0'));
   final total = whole * factor + fraction;
   if (total < 0) {
-    throw const FormatException('Amount is too large.');
+    throw const FormatException('Tutar çok büyük.');
   }
   return total;
 }

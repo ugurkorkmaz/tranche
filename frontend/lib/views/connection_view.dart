@@ -108,11 +108,11 @@ class _ConnectionViewState extends State<ConnectionView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text('Connect to the API', style: theme.textTheme.headlineSmall),
+            Text('API’ye bağlanın', style: theme.textTheme.headlineSmall),
             const SizedBox(height: 6),
             Text(
-              'Use a running Tranche Gateway. In local development the default URL is '
-              'http://localhost:8080 and auth is disabled.',
+              'Çalışan Tranche API adresini girin. Yerel geliştirmede varsayılan adres '
+              'http://localhost:8080 ve yetki kapalıdır.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 22),
@@ -122,7 +122,7 @@ class _ConnectionViewState extends State<ConnectionView> {
               keyboardType: TextInputType.url,
               autocorrect: false,
               decoration: const InputDecoration(
-                labelText: 'API base URL',
+                labelText: 'API adresi',
                 hintText: 'http://localhost:8080',
                 prefixIcon: Icon(Icons.link_rounded, size: 18),
               ),
@@ -135,11 +135,10 @@ class _ConnectionViewState extends State<ConnectionView> {
               obscureText: true,
               autocorrect: false,
               decoration: const InputDecoration(
-                labelText: 'Bearer token (only for JWT auth)',
-                hintText: 'Paste an OIDC or JWT access token',
+                labelText: 'Bearer token (yalnızca JWT yetkisi için)',
+                hintText: 'Kimlik sağlayıcınızdan aldığınız token',
                 prefixIcon: Icon(Icons.key_rounded, size: 18),
-                helperText:
-                    'Leave empty when the server runs with auth disabled.',
+                helperText: 'Sunucu yerel modda çalışıyorsa boş bırakın.',
               ),
               onSubmitted: (_) => _submit(),
             ),
@@ -148,24 +147,24 @@ class _ConnectionViewState extends State<ConnectionView> {
               isExpanded: true,
               initialValue: _previewRole,
               decoration: const InputDecoration(
-                labelText: 'Local preview role',
+                labelText: 'Yerel önizleme rolü',
                 prefixIcon: Icon(Icons.badge_outlined, size: 18),
-                helperText: 'Used only when the API runs with auth disabled.',
+                helperText: 'Yalnızca yetki kapalıyken kullanılır.',
               ),
               items: Role.values
                   .map(
                     (role) => DropdownMenuItem<Role>(
                       value: role,
-                      child: Text(
-                        '${role.label[0].toUpperCase()}${role.label.substring(1)}',
-                      ),
+                      child: Text(roleTitle(role)),
                     ),
                   )
                   .toList(growable: false),
               onChanged: connecting
                   ? null
                   : (value) {
-                      if (value != null) setState(() => _previewRole = value);
+                      if (value != null) {
+                        setState(() => _previewRole = value);
+                      }
                     },
             ),
             if (error != null) ...<Widget>[
@@ -184,13 +183,13 @@ class _ConnectionViewState extends State<ConnectionView> {
                 icon: connecting
                     ? const InlineSpinner(size: 16)
                     : const Icon(Icons.arrow_forward_rounded, size: 18),
-                label: Text(connecting ? 'Connecting…' : 'Connect'),
+                label: Text(connecting ? 'Bağlanıyor…' : 'Bağlan'),
               ),
             ),
             const SizedBox(height: 14),
             Text(
-              'The web client calls the REST Gateway. The API must allow this origin through '
-              'TRANCHE_CORS_ORIGINS; localhost:3000 is allowed by default.',
+              'Tarayıcı bu adrese doğrudan bağlanır. API sunucusunda bu kökenin '
+              'TRANCHE_CORS_ORIGINS listesinde olması gerekir; localhost:3000 varsayılan olarak açıktır.',
               style: theme.textTheme.bodySmall,
             ),
           ],
@@ -254,7 +253,7 @@ class _IntroPanel extends StatelessWidget {
           ),
           const SizedBox(height: 34),
           Text(
-            'Savings pool operations, made visible.',
+            'Tasarruf havuzu işlemleri, görünür ve anlaşılır.',
             style: theme.textTheme.headlineMedium?.copyWith(
               color: Colors.white,
               height: 1.12,
@@ -262,8 +261,8 @@ class _IntroPanel extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'One workspace for participants, operators, and demo simulations on top of the same '
-            'ledger-backed Tranche API.',
+            'Katılımcılar, operatörler ve demo simülasyonları için tek çalışma alanı. '
+            'Tranche, tasarruf finansmanı modelinin arkasındaki havuz, taksit, teslimat ve muhasebe motorunu yönetir.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: Colors.white.withValues(alpha: 0.82),
               height: 1.5,
@@ -271,21 +270,27 @@ class _IntroPanel extends StatelessWidget {
           ),
           const SizedBox(height: 28),
           const _IntroPoint(
+            icon: Icons.space_dashboard_outlined,
+            title: 'Genel Bakış',
+            detail: 'Ürünün nasıl çalıştığını görün ve tek tıkla demo havuzu oluşturun.',
+          ),
+          const SizedBox(height: 14),
+          const _IntroPoint(
             icon: Icons.person_outline_rounded,
-            title: 'Member',
-            detail: 'Quota, schedule, payment status, and early-exit requests.',
+            title: 'Katılımcı',
+            detail: 'Kota, taksit planı, ödeme durumu ve erken çıkış talebi.',
           ),
           const SizedBox(height: 14),
           const _IntroPoint(
             icon: Icons.tune_rounded,
-            title: 'Operator',
-            detail: 'Pools, quotas, liquidity waterfall, collateral, defaults, and ledger lookups.',
+            title: 'Operatör',
+            detail: 'Havuzlar, kotalar, likidite şelalesi, teminat, temerrüt ve kayıtlar.',
           ),
           const SizedBox(height: 14),
           const _IntroPoint(
             icon: Icons.science_outlined,
-            title: 'Simulation',
-            detail: 'Virtual clock, sim runs, and invariant reports when demo mode is on.',
+            title: 'Simülasyon',
+            detail: 'Demo modu açıkken sanal saat, simülasyon çalıştırmaları ve koruma raporları.',
           ),
           const SizedBox(height: 28),
           Container(
@@ -295,7 +300,7 @@ class _IntroPanel extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              'Web preview · API docs live at /docs on your Tranche server.',
+              'Web önizleme · API dokümantasyonu Tranche sunucunuzdaki /docs adresinde.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: Colors.white.withValues(alpha: 0.72),
               ),

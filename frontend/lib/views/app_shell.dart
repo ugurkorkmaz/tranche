@@ -4,11 +4,11 @@ import '../core/jwt.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
+import 'app_section.dart';
 import 'member_view.dart';
 import 'operator_view.dart';
+import 'overview_view.dart';
 import 'simulation_view.dart';
-
-enum AppSection { member, operator, simulation }
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.controller});
@@ -20,18 +20,18 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  AppSection? _selected;
+  AppSection _selected = AppSection.overview;
+  int _operatorTab = 0;
+  Key _operatorKey = UniqueKey();
 
-  AppSection _defaultSection(AppController controller) {
-    return controller.allows(Role.operator)
-        ? AppSection.operator
-        : AppSection.member;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = _defaultSection(widget.controller);
+  void _navigate(AppSection section, {int? operatorTab}) {
+    setState(() {
+      _selected = section;
+      if (operatorTab != null) {
+        _operatorTab = operatorTab;
+        _operatorKey = UniqueKey();
+      }
+    });
   }
 
   Future<void> _openConnectionDialog() async {
@@ -44,6 +44,7 @@ class _AppShellState extends State<AppShell> {
 
   List<AppSection> _availableSections(AppController controller) {
     return <AppSection>[
+      AppSection.overview,
       AppSection.member,
       AppSection.operator,
       if (controller.demoMode) AppSection.simulation,
@@ -52,30 +53,41 @@ class _AppShellState extends State<AppShell> {
 
   Widget _pageFor(AppController controller, AppSection section) {
     return switch (section) {
+      AppSection.overview => OverviewView(
+        controller: controller,
+        onNavigate: _navigate,
+      ),
       AppSection.member => MemberView(controller: controller),
-      AppSection.operator => OperatorView(controller: controller),
+      AppSection.operator => OperatorView(
+        key: _operatorKey,
+        controller: controller,
+        initialTab: _operatorTab,
+      ),
       AppSection.simulation => SimulationView(controller: controller),
     };
   }
 
   String _titleFor(AppSection section) {
     return switch (section) {
-      AppSection.member => 'Member view',
-      AppSection.operator => 'Operator view',
-      AppSection.simulation => 'Simulation view',
+      AppSection.overview => 'Genel Bakış',
+      AppSection.member => 'Katılımcı',
+      AppSection.operator => 'Operatör',
+      AppSection.simulation => 'Simülasyon',
     };
   }
 
   String _captionFor(AppSection section) {
     return switch (section) {
-      AppSection.member => 'Quota and early exit',
-      AppSection.operator => 'Pools, liquidity, collateral',
-      AppSection.simulation => 'Clock and sim runs',
+      AppSection.overview => 'Ürünü gör ve dene',
+      AppSection.member => 'Kota ve erken çıkış',
+      AppSection.operator => 'Havuz, likidite, teminat',
+      AppSection.simulation => 'Saat ve simülasyon',
     };
   }
 
   IconData _iconFor(AppSection section) {
     return switch (section) {
+      AppSection.overview => Icons.space_dashboard_outlined,
       AppSection.member => Icons.person_outline_rounded,
       AppSection.operator => Icons.tune_rounded,
       AppSection.simulation => Icons.science_outlined,
@@ -83,20 +95,20 @@ class _AppShellState extends State<AppShell> {
   }
 
   Role _requiredRoleFor(AppSection section) {
-    return section == AppSection.member ? Role.member : Role.operator;
+    return section == AppSection.member || section == AppSection.overview
+        ? Role.member
+        : Role.operator;
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final available = _availableSections(controller);
-    var selected = _selected ?? _defaultSection(controller);
+    var selected = _selected;
     if (!available.contains(selected)) {
-      selected = _defaultSection(controller);
+      selected = AppSection.overview;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          setState(() => _selected = _defaultSection(widget.controller));
-        }
+        if (mounted) setState(() => _selected = AppSection.overview);
       });
     }
     return Scaffold(
@@ -138,8 +150,7 @@ class _AppShellState extends State<AppShell> {
                         captionFor: _captionFor,
                         iconFor: _iconFor,
                         requiredRoleFor: _requiredRoleFor,
-                        onSelect: (section) =>
-                            setState(() => _selected = section),
+                        onSelect: _navigate,
                       ),
                       const VerticalDivider(width: 1),
                       Expanded(child: content),
@@ -155,8 +166,7 @@ class _AppShellState extends State<AppShell> {
                       titleFor: _titleFor,
                       iconFor: _iconFor,
                       requiredRoleFor: _requiredRoleFor,
-                      onSelect: (section) =>
-                          setState(() => _selected = section),
+                      onSelect: _navigate,
                     ),
                     const Divider(height: 1),
                     Expanded(child: content),
@@ -183,6 +193,7 @@ class _TopBar extends StatelessWidget {
     final role = controller.effectiveRole;
     final host =
         Uri.tryParse(controller.baseUrl)?.authority ?? controller.baseUrl;
+    final authText = config?.authJwt == true ? 'JWT yetkisi' : 'yerel mod';
     final actions = <Widget>[
       _StatusPill(
         icon: Icons.circle,
@@ -192,19 +203,19 @@ class _TopBar extends StatelessWidget {
       ),
       _StatusPill(
         icon: Icons.shield_outlined,
-        text: 'auth: ${config?.authMode ?? 'unknown'}',
+        text: authText,
         tooltip: 'TRANCHE_AUTH_MODE',
       ),
       if (controller.demoMode)
         const _StatusPill(
           icon: Icons.science_outlined,
-          text: 'demo on',
+          text: 'demo açık',
           tone: _PillTone.warning,
-          tooltip: 'TRANCHE_DEMO_MODE is enabled',
+          tooltip: 'TRANCHE_DEMO_MODE açık',
         ),
       if (controller.authDisabled)
         PopupMenuButton<Role>(
-          tooltip: 'Change local preview role',
+          tooltip: 'Önizleme rolünü değiştir',
           onSelected: controller.setPreviewRole,
           itemBuilder: (context) => Role.values
               .map(
@@ -219,7 +230,7 @@ class _TopBar extends StatelessWidget {
                         size: 18,
                       ),
                       const SizedBox(width: 8),
-                      Text('Preview as ${item.label}'),
+                      Text('${roleTitle(item)} olarak önizle'),
                     ],
                   ),
                 ),
@@ -227,17 +238,16 @@ class _TopBar extends StatelessWidget {
               .toList(growable: false),
           child: _StatusPill(
             icon: Icons.badge_outlined,
-            text: 'preview: ${role?.label ?? 'none'}',
+            text: 'önizleme: ${roleLabel(role)}',
             trailing: const Icon(Icons.expand_more_rounded, size: 16),
-            tooltip: 'Local preview role (auth disabled)',
+            tooltip: 'Yerel önizleme rolü (yetki kapalı)',
           ),
         )
       else
         _StatusPill(
           icon: Icons.badge_outlined,
-          text:
-              '${role?.label ?? 'no role'} · ${controller.subject ?? 'token'}',
-          tooltip: 'Role from JWT claims for ${controller.subject ?? 'token'}',
+          text: '${roleLabel(role)} · ${controller.subject ?? 'token'}',
+          tooltip: 'JWT içindeki rol: ${roleLabel(role)}',
         ),
       OutlinedButton.icon(
         onPressed: onOpenConnection,
@@ -248,7 +258,7 @@ class _TopBar extends StatelessWidget {
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
         ),
         icon: const Icon(Icons.settings_ethernet_rounded, size: 16),
-        label: const Text('Connection'),
+        label: const Text('Bağlantı'),
       ),
     ];
     return Container(
@@ -412,7 +422,7 @@ class _SideNav extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8),
             child: Text(
-              'WORKSPACE',
+              'ÇALIŞMA ALANI',
               style: TextStyle(
                 color: AppColors.muted,
                 fontSize: 10.5,
@@ -439,7 +449,7 @@ class _SideNav extends StatelessWidget {
               padding: EdgeInsets.only(bottom: 10),
               child: InlineBanner(
                 icon: Icons.science_outlined,
-                message: 'Simulation view is hidden because demo mode is off.',
+                message: 'Demo kapalı olduğu için Simülasyon gizli.',
               ),
             ),
           Container(
@@ -453,7 +463,7 @@ class _SideNav extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  'Role gate: ${controller.effectiveRole?.label ?? 'none'}',
+                  'Rol: ${roleLabel(controller.effectiveRole)}',
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
@@ -461,9 +471,7 @@ class _SideNav extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  controller.authJwt
-                      ? 'Roles come from the bearer token claims.'
-                      : 'Auth is disabled. Use the preview role menu in the top bar to test access.',
+                  controller.authJwt ? 'Rol bilgisi JWT token içinden okunur.' : 'Yetki kapalı. Üst çubuktaki önizleme menüsüyle rolleri deneyebilirsiniz.',
                   style: const TextStyle(
                     color: AppColors.muted,
                     fontSize: 11.5,
@@ -516,7 +524,7 @@ class _SideNavItem extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      title.replaceFirst(' view', ''),
+                      title,
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13.5,
@@ -650,7 +658,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     }
     setState(() {
       _submitting = false;
-      _error = widget.controller.connectionError ?? 'Connection failed.';
+      _error = widget.controller.connectionError ?? 'Bağlantı kurulamadı.';
     });
   }
 
@@ -659,7 +667,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
     final theme = Theme.of(context);
     final controller = widget.controller;
     return AlertDialog(
-      title: const Text('API connection'),
+      title: const Text('API bağlantısı'),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(
@@ -668,7 +676,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                'Change the API URL or token. The browser origin must be listed in TRANCHE_CORS_ORIGINS on the server.',
+                'API adresini veya token bilgisini değiştirin. Tarayıcının bağlandığı adres sunucudaki TRANCHE_CORS_ORIGINS listesinde olmalıdır.',
                 style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: 16),
@@ -677,7 +685,7 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 enabled: !_submitting,
                 keyboardType: TextInputType.url,
                 autocorrect: false,
-                decoration: const InputDecoration(labelText: 'API base URL'),
+                decoration: const InputDecoration(labelText: 'API adresi'),
                 onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 12),
@@ -688,7 +696,8 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 autocorrect: false,
                 decoration: const InputDecoration(
                   labelText: 'Bearer token',
-                  helperText: 'Required only when the server uses JWT auth.',
+                  helperText:
+                      'Yalnızca sunucu JWT yetkisi kullanıyorsa gerekir.',
                 ),
                 onSubmitted: (_) => _submit(),
               ),
@@ -698,13 +707,13 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                   isExpanded: true,
                   initialValue: _previewRole,
                   decoration: const InputDecoration(
-                    labelText: 'Local preview role',
+                    labelText: 'Yerel önizleme rolü',
                   ),
                   items: Role.values
                       .map(
                         (role) => DropdownMenuItem<Role>(
                           value: role,
-                          child: Text(role.label),
+                          child: Text(roleTitle(role)),
                         ),
                       )
                       .toList(growable: false),
@@ -732,13 +741,13 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: const Text('Vazgeç'),
         ),
         FilledButton(
           onPressed: _submitting ? null : _submit,
           child: _submitting
-              ? const BusyLabel(label: 'Connecting')
-              : const Text('Connect'),
+              ? const BusyLabel(label: 'Bağlanıyor')
+              : const Text('Bağlan'),
         ),
       ],
     );

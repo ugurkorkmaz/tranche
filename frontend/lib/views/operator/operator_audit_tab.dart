@@ -76,8 +76,8 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
       setState(
         () => _transactionError = const ApiException(
           statusCode: null,
-          code: 'TRANSACTION_ID_REQUIRED',
-          message: 'Enter a ledger transaction id.',
+          code: 'REQUEST_VALIDATION_FAILED',
+          message: 'Bir muhasebe işlem kimliği girin.',
         ),
       );
       return;
@@ -110,8 +110,8 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
       setState(
         () => _eventError = const ApiException(
           statusCode: null,
-          code: 'EVENT_ID_REQUIRED',
-          message: 'Enter an outbox event id.',
+          code: 'REQUEST_VALIDATION_FAILED',
+          message: 'Bir olay kimliği girin.',
         ),
       );
       return;
@@ -168,8 +168,8 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
         const InlineBanner(
           icon: Icons.info_outline_rounded,
           message:
-              'Public audit surfaces in this release: chart of accounts, ledger transaction lookup, outbox event lookup/replay, and the default action trail in the Collateral tab. '
-              'Audit-log listing and policy evaluation trace listing are internal APIs for now.',
+              'Bu sürümde açık denetim yüzeyleri: hesap planı, muhasebe işlemi sorgulama, olay kuyruğu kaydı sorgulama/yeniden kuyruklama ve Teminat sekmesindeki temerrüt adım geçmişi. '
+              'Denetim günlüğü ve politika değerlendirme izi listeleme şimdilik yalnızca iç API’lerde bulunur.',
         ),
         const SizedBox(height: 16),
         _buildAccountsCard(),
@@ -184,14 +184,15 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Widget _buildAccountsCard() {
     final accounts = _accounts;
     return SectionCard(
-      title: 'Chart of accounts',
-      subtitle: 'Accounts seeded by migrations, ordered by code from GET /v1/ledger/accounts.',
+      title: 'Hesap planı',
+      subtitle:
+          'Muhasebe modülündeki hazır hesaplar; kod sırasına göre listelenir.',
       trailing: OutlinedButton.icon(
         onPressed: _accountsBusy ? null : _loadAccounts,
         icon: _accountsBusy
             ? const InlineSpinner(size: 15)
             : const Icon(Icons.refresh_rounded, size: 16),
-        label: const Text('Reload'),
+        label: const Text('Yenile'),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,14 +202,14 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
           else if (accounts == null)
             const EmptyState(
               icon: Icons.account_tree_outlined,
-              title: 'Loading chart of accounts',
-              message: 'The client is reading accounts from the ledger module.',
+              title: 'Hesap planı yükleniyor',
+              message: 'Muhasebe modülünden hesaplar okunuyor.',
             )
           else if (accounts.isEmpty)
             const EmptyState(
               icon: Icons.account_tree_outlined,
-              title: 'No accounts returned',
-              message: 'The ledger returned an empty chart of accounts.',
+              title: 'Hesap dönmedi',
+              message: 'Muhasebe modülü boş bir hesap planı döndürdü.',
             )
           else
             SingleChildScrollView(
@@ -219,11 +220,11 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 dataRowMaxHeight: 46,
                 columnSpacing: 24,
                 columns: const <DataColumn>[
-                  DataColumn(label: Text('Code')),
-                  DataColumn(label: Text('Name')),
-                  DataColumn(label: Text('Type')),
-                  DataColumn(label: Text('Normal balance')),
-                  DataColumn(label: Text('System')),
+                  DataColumn(label: Text('Kod')),
+                  DataColumn(label: Text('Ad')),
+                  DataColumn(label: Text('Tür')),
+                  DataColumn(label: Text('Normal taraf')),
+                  DataColumn(label: Text('Sistem')),
                 ],
                 rows: <DataRow>[
                   for (final account in accounts)
@@ -241,7 +242,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                         DataCell(Text(account.name)),
                         DataCell(Text(enumLabel(account.accountType))),
                         DataCell(Text(enumLabel(account.normalBalance))),
-                        DataCell(Text(account.isSystem ? 'Yes' : 'No')),
+                        DataCell(Text(account.isSystem ? 'Evet' : 'Hayır')),
                       ],
                     ),
                 ],
@@ -255,8 +256,8 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Widget _buildTransactionCard() {
     final transaction = _transaction;
     return SectionCard(
-      title: 'Ledger transaction lookup',
-      subtitle: 'Read one posted transaction and its debit and credit entries from GET /v1/ledger/transactions/{transaction_id}.',
+      title: 'Muhasebe işlemi sorgulama',
+      subtitle: 'Kaydedilmiş bir işlemi ve borç/alacak satırlarını işlem kimliğiyle görüntüleyin.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -268,7 +269,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   controller: _transactionId,
                   enabled: !_transactionBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Transaction id',
+                    labelText: 'İşlem kimliği (gelişmiş)',
                     prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                   ),
                   onSubmitted: (_) => _loadTransaction(),
@@ -280,7 +281,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 icon: _transactionBusy
                     ? const InlineSpinner(size: 16)
                     : const Icon(Icons.search_rounded, size: 18),
-                label: const Text('Load transaction'),
+                label: const Text('İşlemi yükle'),
               ),
             ],
           ),
@@ -292,8 +293,8 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
           if (transaction == null)
             const EmptyState(
               icon: Icons.receipt_long_outlined,
-              title: 'No ledger transaction loaded',
-              message: 'Paste a transaction id from a close-period or ledger response to inspect its balanced entries.',
+              title: 'Henüz muhasebe işlemi yüklenmedi',
+              message: 'Dönem kapanışı veya muhasebe yanıtındaki bir işlem kimliğini girerek dengeli kayıtlarını inceleyebilirsiniz.',
             )
           else ...<Widget>[
             Row(
@@ -301,14 +302,15 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 Expanded(
                   child: Text(
                     transaction.description.isEmpty
-                        ? 'Ledger transaction'
+                        ? 'Muhasebe işlemi'
                         : transaction.description,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
                 CodeBadge(
-                  label: 'Currency',
-                  value: '${transaction.currency} · scale ${transaction.scale}',
+                  label: 'Para birimi',
+                  value:
+                      '${transaction.currency} · ${transaction.scale} basamak',
                   mono: false,
                 ),
               ],
@@ -322,21 +324,24 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
             InfoGrid(
               entries: <InfoEntry>[
                 InfoEntry(
-                  'Reference',
+                  'Referans',
                   transaction.reference.isEmpty ? '—' : transaction.reference,
                 ),
                 InfoEntry(
-                  'Occurred at',
+                  'İşlem zamanı',
                   formatTimestamp(transaction.occurredAt),
                 ),
-                InfoEntry('Created at', formatTimestamp(transaction.createdAt)),
                 InfoEntry(
-                  'Transaction id',
+                  'Kayıt zamanı',
+                  formatTimestamp(transaction.createdAt),
+                ),
+                InfoEntry(
+                  'İşlem kimliği',
                   CodeBadge(
                     value: transaction.id,
                     copyable: true,
-                    label: 'Transaction',
-                    copyLabel: 'Transaction id',
+                    label: 'İşlem',
+                    copyLabel: 'İşlem kimliği',
                   ),
                 ),
               ],
@@ -351,9 +356,9 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 columnSpacing: 24,
                 columns: const <DataColumn>[
                   DataColumn(label: Text('#')),
-                  DataColumn(label: Text('Account')),
-                  DataColumn(label: Text('Debit')),
-                  DataColumn(label: Text('Credit')),
+                  DataColumn(label: Text('Hesap')),
+                  DataColumn(label: Text('Borç')),
+                  DataColumn(label: Text('Alacak')),
                 ],
                 rows: <DataRow>[
                   for (final entry in transaction.entries)
@@ -405,8 +410,8 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Widget _buildOutboxCard() {
     final event = _event;
     return SectionCard(
-      title: 'Outbox event lookup & replay',
-      subtitle: 'Inspect delivery state, attempts, and lease details, or requeue an event as PENDING for at-least-once delivery.',
+      title: 'Olay kuyruğu kaydı ve yeniden kuyruklama',
+      subtitle: 'Teslimat durumunu, deneme sayısını ve sahiplenme bilgisini inceleyin; gerekirse olayı yeniden kuyruğa alın.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -418,7 +423,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   controller: _eventId,
                   enabled: !_eventBusy && !_replayBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Outbox event id',
+                    labelText: 'Olay kimliği (UUID)',
                     prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                   ),
                   onSubmitted: (_) => _loadEvent(),
@@ -430,7 +435,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                 icon: _eventBusy
                     ? const InlineSpinner(size: 16)
                     : const Icon(Icons.search_rounded, size: 18),
-                label: const Text('Load event'),
+                label: const Text('Olayı yükle'),
               ),
             ],
           ),
@@ -442,15 +447,17 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
           if (event == null)
             const EmptyState(
               icon: Icons.mark_email_unread_outlined,
-              title: 'No outbox event loaded',
-              message: 'Paste an outbox event UUID to inspect its delivery state and replay it when needed.',
+              title: 'Henüz olay yüklenmedi',
+              message: 'Bir olay UUID’si girerek teslimat durumunu görebilir ve gerekirse yeniden kuyruğa alabilirsiniz.',
             )
           else ...<Widget>[
             Row(
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    event.eventType.isEmpty ? 'Outbox event' : event.eventType,
+                    event.eventType.isEmpty
+                        ? 'Olay kuyruğu kaydı'
+                        : event.eventType,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -461,33 +468,39 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
             InfoGrid(
               entries: <InfoEntry>[
                 InfoEntry(
-                  'Aggregate',
+                  'İlgili kayıt',
                   '${event.aggregateType} · ${event.aggregateId}',
                 ),
-                InfoEntry('Dedupe key', event.dedupeKey),
-                InfoEntry('Attempts', '${event.attempts}'),
-                InfoEntry('Available at', formatTimestamp(event.availableAt)),
+                InfoEntry('Tekilleştirme anahtarı', event.dedupeKey),
+                InfoEntry('Deneme sayısı', '${event.attempts}'),
                 InfoEntry(
-                  'Claimed by',
+                  'Uygunluk zamanı',
+                  formatTimestamp(event.availableAt),
+                ),
+                InfoEntry(
+                  'Sahiplenen',
                   event.claimedBy.isEmpty ? '—' : event.claimedBy,
                 ),
-                InfoEntry('Claimed until', formatTimestamp(event.claimedUntil)),
-                InfoEntry('Last attempt', formatTimestamp(event.lastAttemptAt)),
-                InfoEntry('Published at', formatTimestamp(event.publishedAt)),
                 InfoEntry(
-                  'Last error',
+                  'Sahiplik bitişi',
+                  formatTimestamp(event.claimedUntil),
+                ),
+                InfoEntry('Son deneme', formatTimestamp(event.lastAttemptAt)),
+                InfoEntry('Yayınlanma', formatTimestamp(event.publishedAt)),
+                InfoEntry(
+                  'Son hata',
                   event.lastError.isEmpty ? '—' : event.lastError,
                 ),
                 InfoEntry(
-                  'Event id',
+                  'Olay kimliği',
                   CodeBadge(
                     value: event.eventId,
                     copyable: true,
-                    label: 'Event',
-                    copyLabel: 'Event id',
+                    label: 'Olay',
+                    copyLabel: 'Olay kimliği',
                   ),
                 ),
-                InfoEntry('Created at', formatTimestamp(event.createdAt)),
+                InfoEntry('Kayıt zamanı', formatTimestamp(event.createdAt)),
               ],
             ),
             const SizedBox(height: 14),
@@ -495,7 +508,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Payload',
+                    'Olay içeriği (JSON)',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
@@ -504,7 +517,9 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
                   icon: _replayBusy
                       ? const InlineSpinner(size: 15)
                       : const Icon(Icons.replay_rounded, size: 17),
-                  label: Text(_replayBusy ? 'Replaying' : 'Replay event'),
+                  label: Text(
+                    _replayBusy ? 'Kuyruğa alınıyor' : 'Yeniden kuyruğa al',
+                  ),
                 ),
               ],
             ),

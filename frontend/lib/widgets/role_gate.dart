@@ -25,15 +25,14 @@ class RoleGate extends StatelessWidget {
       return child;
     }
     final current = controller.effectiveRole;
-    final currentLabel = current?.label ?? 'none';
     final hint = controller.authJwt
-        ? 'Ask an administrator for a token with the ${requiredRole.label} role.'
-        : 'Switch the local preview role in the top bar to ${requiredRole.label} to open this view.';
+        ? 'Bu görünüm için yöneticinizden ${roleLabel(requiredRole)} rolü olan bir token isteyin.'
+        : 'Bu görünümü açmak için üst çubuktaki önizleme rolünü ${roleLabel(requiredRole)} yapın.';
     return EmptyState(
       icon: Icons.lock_outline_rounded,
-      title: '$featureName needs the ${requiredRole.label} role',
+      title: '$featureName ${roleLabel(requiredRole)} rolü ister',
       message:
-          'The current role is $currentLabel. $hint The API also enforces this permission on every request.',
+          'Şu anki rolünüz: ${roleLabel(current)}. $hint API de bu yetkiyi her istekte ayrıca kontrol eder.',
     );
   }
 }

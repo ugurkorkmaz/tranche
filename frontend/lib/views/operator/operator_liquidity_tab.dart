@@ -54,6 +54,11 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     _poolId = TextEditingController(
       text: widget.controller.selectedPoolId ?? '',
     );
+    if (_poolId.text.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadPosition();
+      });
+    }
   }
 
   @override
@@ -93,8 +98,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     if (poolId.isEmpty) {
       setState(
         () => _positionError = _localError(
-          'POOL_ID_REQUIRED',
-          'Enter a pool id.',
+          'REQUEST_VALIDATION_FAILED',
+          'Bir havuz kimliği girin.',
         ),
       );
       return;
@@ -127,8 +132,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     if (scale == null || scale < 0 || scale > 9) {
       setState(
         () => _reserveError = _localError(
-          'INVALID_SCALE',
-          'Scale must be a whole number from 0 to 9.',
+          'REQUEST_VALIDATION_FAILED',
+          'Basamak 0 ile 9 arasında bir tam sayı olmalıdır.',
         ),
       );
       return;
@@ -138,7 +143,10 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
       target = parseMajorToMinor(_reserveTarget.text, scale);
     } on FormatException catch (error) {
       setState(
-        () => _reserveError = _localError('INVALID_AMOUNT', error.message),
+        () => _reserveError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          error.message,
+        ),
       );
       return;
     }
@@ -181,8 +189,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     if (period == null || period <= 0) {
       setState(
         () => _closeError = _localError(
-          'INVALID_PERIOD',
-          'Period must be a positive whole number.',
+          'REQUEST_VALIDATION_FAILED',
+          'Dönem pozitif bir tam sayı olmalıdır.',
         ),
       );
       return;
@@ -190,8 +198,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     if (scale == null || scale < 0 || scale > 9) {
       setState(
         () => _closeError = _localError(
-          'INVALID_SCALE',
-          'Scale must be a whole number from 0 to 9.',
+          'REQUEST_VALIDATION_FAILED',
+          'Basamak 0 ile 9 arasında bir tam sayı olmalıdır.',
         ),
       );
       return;
@@ -199,8 +207,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     if (slipDelta == null || slipDelta <= 0) {
       setState(
         () => _closeError = _localError(
-          'INVALID_SLIP',
-          'Slip delta periods must be a positive whole number.',
+          'REQUEST_VALIDATION_FAILED',
+          'Erteleme dönem sayısı pozitif bir tam sayı olmalıdır.',
         ),
       );
       return;
@@ -208,8 +216,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     if (maxSlip == null || maxSlip < 0) {
       setState(
         () => _closeError = _localError(
-          'INVALID_SLIP',
-          'Max slip count must not be negative.',
+          'REQUEST_VALIDATION_FAILED',
+          'En fazla erteleme sayısı negatif olamaz.',
         ),
       );
       return;
@@ -217,8 +225,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
     if (maxFee == null || maxFee < 0 || maxFee > 100000) {
       setState(
         () => _closeError = _localError(
-          'INVALID_FEE',
-          'Max bridge fee bps must be between 0 and 100000.',
+          'REQUEST_VALIDATION_FAILED',
+          'En fazla köprü ücreti 0 ile 100000 baz puan arasında olmalıdır.',
         ),
       );
       return;
@@ -232,7 +240,10 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
       exitsPaid = parseMajorToMinor(_exitsPaid.text, scale);
     } on FormatException catch (error) {
       setState(
-        () => _closeError = _localError('INVALID_AMOUNT', error.message),
+        () => _closeError = _localError(
+          'REQUEST_VALIDATION_FAILED',
+          error.message,
+        ),
       );
       return;
     }
@@ -288,11 +299,31 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
   Widget _buildPositionCard() {
     final position = _position;
     return SectionCard(
-      title: 'Liquidity position',
-      subtitle: 'Load the reserve and bridge tranches for a pool from GET /v1/pools/{pool_id}/liquidity.',
+      title: 'Likidite durumu',
+      subtitle: 'Havuzun rezervini ve köprü kullanımlarını görün. Demo havuzu seçiliyse bilgiler otomatik yüklenir.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
+          if (widget.controller.recentPools.isNotEmpty) ...<Widget>[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                for (final ref in widget.controller.recentPools)
+                  ActionChip(
+                    avatar: const Icon(Icons.history_rounded, size: 16),
+                    label: Text(ref.label),
+                    onPressed: _positionBusy
+                        ? null
+                        : () {
+                            _poolId.text = ref.id;
+                            _loadPosition();
+                          },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
@@ -301,7 +332,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   controller: _poolId,
                   enabled: !_positionBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Pool id',
+                    labelText: 'Havuz kimliği (gelişmiş)',
                     prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
                   ),
                   onSubmitted: (_) => _loadPosition(),
@@ -313,7 +344,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                 icon: _positionBusy
                     ? const InlineSpinner(size: 16)
                     : const Icon(Icons.search_rounded, size: 18),
-                label: const Text('Load position'),
+                label: const Text('Durumu yükle'),
               ),
             ],
           ),
@@ -325,27 +356,26 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
           if (position == null)
             const EmptyState(
               icon: Icons.waterfall_chart_rounded,
-              title: 'No liquidity position loaded',
-              message:
-                  'Load a pool to see its reserve buffer and bridge tranches.',
+              title: 'Henüz likidite durumu yüklenmedi',
+              message: 'Bir havuz seçin veya bu oturumdaki havuzlardan birine dokunun.',
             )
           else ...<Widget>[
             if (position.reserve == null)
               const InlineBanner(
                 icon: Icons.savings_outlined,
-                message: 'This pool has no reserve configured yet. Configure one below before closing a period.',
+                message: 'Bu havuzda henüz rezerv tanımlı değil. Dönem kapanışından önce aşağıdan rezerv hedefi belirleyin.',
               )
             else ...<Widget>[
               Row(
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'Reserve · ${formatMoney(position.reserve!.availableAmount)} available',
+                      'Rezerv · kullanılabilir ${formatMoney(position.reserve!.availableAmount)}',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                   CodeBadge(
-                    label: 'Policy',
+                    label: 'Politika',
                     value: position.reserve!.policyVersion,
                     mono: false,
                   ),
@@ -355,20 +385,20 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
               InfoGrid(
                 entries: <InfoEntry>[
                   InfoEntry(
-                    'Target',
+                    'Hedef',
                     formatMoney(position.reserve!.targetAmount),
                   ),
                   InfoEntry(
-                    'Available',
+                    'Kullanılabilir',
                     formatMoney(position.reserve!.availableAmount),
                   ),
                   InfoEntry(
-                    'Reserve id',
+                    'Rezerv kimliği',
                     CodeBadge(
                       value: position.reserve!.id,
                       copyable: true,
-                      label: 'Reserve',
-                      copyLabel: 'Reserve id',
+                      label: 'Rezerv',
+                      copyLabel: 'Rezerv kimliği',
                     ),
                   ),
                 ],
@@ -376,13 +406,13 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             ],
             const SizedBox(height: 16),
             Text(
-              'Bridge tranches (${position.bridgeTranches.length})',
+              'Köprü kullanımları (${position.bridgeTranches.length})',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
             if (position.bridgeTranches.isEmpty)
               Text(
-                'No bridge tranches have been opened for this pool.',
+                'Bu havuz için henüz köprü kullanımı açılmadı.',
                 style: Theme.of(context).textTheme.bodySmall,
               )
             else
@@ -394,12 +424,12 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   dataRowMaxHeight: 54,
                   columnSpacing: 22,
                   columns: const <DataColumn>[
-                    DataColumn(label: Text('Tranche')),
-                    DataColumn(label: Text('Principal')),
-                    DataColumn(label: Text('Outstanding')),
-                    DataColumn(label: Text('State')),
-                    DataColumn(label: Text('Due on')),
-                    DataColumn(label: Text('Reason')),
+                    DataColumn(label: Text('Kullanım')),
+                    DataColumn(label: Text('Anapara')),
+                    DataColumn(label: Text('Kalan borç')),
+                    DataColumn(label: Text('Durum')),
+                    DataColumn(label: Text('Vade')),
+                    DataColumn(label: Text('Karar')),
                   ],
                   rows: <DataRow>[
                     for (final tranche in position.bridgeTranches)
@@ -409,8 +439,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                             CodeBadge(
                               value: tranche.id,
                               copyable: true,
-                              label: 'Tranche',
-                              copyLabel: 'Tranche id',
+                              label: 'Kullanım',
+                              copyLabel: 'Köprü kullanım kimliği',
                             ),
                           ),
                           DataCell(Text(formatMoney(tranche.principalAmount))),
@@ -418,12 +448,10 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                             Text(formatMoney(tranche.outstandingAmount)),
                           ),
                           DataCell(StatusChip(label: tranche.state)),
-                          DataCell(
-                            Text(tranche.dueOn.isEmpty ? '—' : tranche.dueOn),
-                          ),
+                          DataCell(Text(formatDateOnly(tranche.dueOn))),
                           DataCell(
                             Text(
-                              formatReason(tranche.reasonCode),
+                              reasonLabel(tranche.reasonCode),
                               style: const TextStyle(fontSize: 11.5),
                             ),
                           ),
@@ -440,8 +468,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
 
   Widget _buildReserveCard() {
     return SectionCard(
-      title: 'Reserve target',
-      subtitle: 'Create or update the reserve target for the pool id above. Updating keeps the available balance.',
+      title: 'Rezerv hedefi',
+      subtitle: 'Havuzun rezerv hedefini belirleyin. Güncelleme mevcut rezerv bakiyesini korur.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -457,7 +485,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Target amount'),
+                  decoration: const InputDecoration(labelText: 'Hedef tutar'),
                 ),
               ),
               _field(
@@ -465,7 +493,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                 TextField(
                   controller: _reserveCurrency,
                   enabled: !_reserveBusy,
-                  decoration: const InputDecoration(labelText: 'Currency'),
+                  decoration: const InputDecoration(labelText: 'Para birimi'),
                 ),
               ),
               _field(
@@ -474,7 +502,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   controller: _reserveScale,
                   enabled: !_reserveBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Scale'),
+                  decoration: const InputDecoration(labelText: 'Basamak'),
                 ),
               ),
               _field(
@@ -483,7 +511,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   controller: _reservePolicy,
                   enabled: !_reserveBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Policy version',
+                    labelText: 'Politika sürümü',
                   ),
                 ),
               ),
@@ -495,7 +523,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             icon: _reserveBusy
                 ? const InlineSpinner(size: 16)
                 : const Icon(Icons.savings_outlined, size: 18),
-            label: Text(_reserveBusy ? 'Saving' : 'Configure reserve'),
+            label: Text(_reserveBusy ? 'Kaydediliyor' : 'Rezervi kaydet'),
           ),
           if (_reserveError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -507,16 +535,19 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             const SizedBox(height: 12),
             InfoGrid(
               entries: <InfoEntry>[
-                InfoEntry('Target', formatMoney(_reserve!.targetAmount)),
-                InfoEntry('Available', formatMoney(_reserve!.availableAmount)),
-                InfoEntry('Policy version', _reserve!.policyVersion),
+                InfoEntry('Hedef', formatMoney(_reserve!.targetAmount)),
                 InfoEntry(
-                  'Reserve id',
+                  'Kullanılabilir',
+                  formatMoney(_reserve!.availableAmount),
+                ),
+                InfoEntry('Politika sürümü', _reserve!.policyVersion),
+                InfoEntry(
+                  'Rezerv kimliği',
                   CodeBadge(
                     value: _reserve!.id,
                     copyable: true,
-                    label: 'Reserve',
-                    copyLabel: 'Reserve id',
+                    label: 'Rezerv',
+                    copyLabel: 'Rezerv kimliği',
                   ),
                 ),
               ],
@@ -530,8 +561,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
   Widget _buildClosePeriodCard() {
     final result = _closeResult;
     return SectionCard(
-      title: 'Period close waterfall',
-      subtitle: 'Repay bridge debt first, rebalance on-hold allocations, fund drafts from cash → reserve → bridge, slip or hold unfunded drafts, refill reserve, then verify zero-tolerance conservation.',
+      title: 'Dönem kapanışı',
+      subtitle: 'Önce köprü borcu ödenir; bekleyen teslimatlar fonlanır; yeni teslimatlar sırayla havuz nakdi, rezerv ve köprü ile karşılanır. Karşılanamayanlar ertelenir veya bekletilir. En sonda para girişi çıkışa tam eşit mi diye kontrol edilir.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -545,7 +576,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   controller: _closePeriod,
                   enabled: !_closeBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Period'),
+                  decoration: const InputDecoration(labelText: 'Dönem'),
                 ),
               ),
               _field(
@@ -553,7 +584,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                 TextField(
                   controller: _closeCurrency,
                   enabled: !_closeBusy,
-                  decoration: const InputDecoration(labelText: 'Currency'),
+                  decoration: const InputDecoration(labelText: 'Para birimi'),
                 ),
               ),
               _field(
@@ -562,7 +593,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   controller: _closeScale,
                   enabled: !_closeBusy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Scale'),
+                  decoration: const InputDecoration(labelText: 'Basamak'),
                 ),
               ),
               _field(
@@ -571,7 +602,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   controller: _closePolicy,
                   enabled: !_closeBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Policy version',
+                    labelText: 'Politika sürümü',
                   ),
                 ),
               ),
@@ -583,7 +614,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Opening cash'),
+                  decoration: const InputDecoration(labelText: 'Açılış nakdi'),
                 ),
               ),
               _field(
@@ -594,7 +625,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Cash in'),
+                  decoration: const InputDecoration(labelText: 'Dönem girişi'),
                 ),
               ),
               _field(
@@ -605,7 +636,9 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Exits paid'),
+                  decoration: const InputDecoration(
+                    labelText: 'Erken çıkış ödemesi',
+                  ),
                 ),
               ),
               _field(
@@ -615,7 +648,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   enabled: !_closeBusy,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Slip delta periods',
+                    labelText: 'Erteleme dönemi',
                   ),
                 ),
               ),
@@ -626,8 +659,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   enabled: !_closeBusy,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Max slip count',
-                    helperText: '0 = unlimited',
+                    labelText: 'En fazla erteleme',
+                    helperText: '0 = sınırsız',
                   ),
                 ),
               ),
@@ -638,7 +671,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   enabled: !_closeBusy,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Max bridge fee bps',
+                    labelText: 'En fazla köprü ücreti (bps)',
                   ),
                 ),
               ),
@@ -648,8 +681,8 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   controller: _facilityId,
                   enabled: !_closeBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Facility id (optional)',
-                    helperText: 'Empty picks the lowest-fee active facility',
+                    labelText: 'Köprü tesisi kimliği (isteğe bağlı)',
+                    helperText: 'Boşsa en düşük ücretli uygun tesis seçilir',
                   ),
                 ),
               ),
@@ -659,7 +692,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   controller: _bridgeDueOn,
                   enabled: !_closeBusy,
                   decoration: const InputDecoration(
-                    labelText: 'Bridge due on (optional)',
+                    labelText: 'Köprü vadesi (isteğe bağlı)',
                     hintText: 'YYYY-MM-DD',
                   ),
                 ),
@@ -672,7 +705,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             icon: _closeBusy
                 ? const InlineSpinner(size: 16)
                 : const Icon(Icons.play_circle_outline_rounded, size: 18),
-            label: Text(_closeBusy ? 'Closing period' : 'Close period'),
+            label: Text(_closeBusy ? 'Kapanıyor' : 'Dönemi kapat'),
           ),
           if (_closeError != null) ...<Widget>[
             const SizedBox(height: 12),
@@ -686,12 +719,12 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
               children: <Widget>[
                 Expanded(
                   child: Text(
-                    'Period ${result.period} result',
+                    '${result.period}. dönem sonucu',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
                 CodeBadge(
-                  label: 'Policy',
+                  label: 'Politika',
                   value: result.policyVersion,
                   mono: false,
                 ),
@@ -701,7 +734,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             InfoGrid(
               entries: <InfoEntry>[
                 InfoEntry(
-                  'Reserve used',
+                  'Kullanılan rezerv',
                   formatMinorUnits(
                     result.reserveUsed,
                     result.currency,
@@ -709,7 +742,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Reserve refilled',
+                  'Rezerve aktarılan',
                   formatMinorUnits(
                     result.reserveRefilled,
                     result.currency,
@@ -717,7 +750,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Bridge drawn',
+                  'Köprüden kullanılan',
                   formatMinorUnits(
                     result.bridgeDrawn,
                     result.currency,
@@ -725,7 +758,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Bridge repaid',
+                  'Köprü geri ödemesi',
                   formatMinorUnits(
                     result.bridgeRepaid,
                     result.currency,
@@ -733,7 +766,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Bridge fees paid',
+                  'Köprü ücreti',
                   formatMinorUnits(
                     result.bridgeFeesPaid,
                     result.currency,
@@ -741,7 +774,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Payouts',
+                  'Teslimat ödemeleri',
                   formatMinorUnits(
                     result.payouts,
                     result.currency,
@@ -749,7 +782,7 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
                   ),
                 ),
                 InfoEntry(
-                  'Closing cash',
+                  'Kapanış nakdi',
                   formatMinorUnits(
                     result.closingCash,
                     result.currency,
@@ -764,21 +797,24 @@ class _OperatorLiquidityTabState extends State<OperatorLiquidityTab> {
             ],
             const SizedBox(height: 16),
             _IdGroup(
-              title: 'Funded allocations',
+              title: 'Fonlanan teslimatlar',
               ids: result.fundedAllocationIds,
             ),
             _IdGroup(
-              title: 'Rebalanced on-hold allocations',
+              title: 'Beklemeden fonlananlar',
               ids: result.rebalancedAllocationIds,
             ),
             _IdGroup(
-              title: 'Slipped allocations',
+              title: 'Ertelenen teslimatlar',
               ids: result.slippedAllocationIds,
             ),
-            _IdGroup(title: 'Held allocations', ids: result.heldAllocationIds),
-            _IdGroup(title: 'Slip events', ids: result.slipEventIds),
             _IdGroup(
-              title: 'Bridge tranches touched',
+              title: 'Beklemeye alınanlar',
+              ids: result.heldAllocationIds,
+            ),
+            _IdGroup(title: 'Erteleme kayıtları', ids: result.slipEventIds),
+            _IdGroup(
+              title: 'Etkilenen köprü kullanımları',
               ids: result.bridgeTrancheIds,
             ),
           ],
@@ -813,18 +849,21 @@ class _ConservationPanel extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  'Conservation report',
+                  'Para koruma raporu',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              StatusChip(label: report.balanced ? 'BALANCED' : 'DRIFT'),
+              StatusChip(
+                label: report.balanced ? 'BALANCED' : 'DRIFT',
+                display: report.balanced ? 'Dengede' : 'Fark var',
+              ),
             ],
           ),
           const SizedBox(height: 10),
           InfoGrid(
             entries: <InfoEntry>[
               InfoEntry(
-                'Opening cash',
+                'Açılış nakdi',
                 formatMinorUnits(
                   report.openingCash,
                   report.currency,
@@ -832,11 +871,11 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Cash in',
+                'Dönem girişi',
                 formatMinorUnits(report.cashIn, report.currency, report.scale),
               ),
               InfoEntry(
-                'Reserve used',
+                'Kullanılan rezerv',
                 formatMinorUnits(
                   report.reserveUsed,
                   report.currency,
@@ -844,7 +883,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Bridge drawn',
+                'Köprüden kullanılan',
                 formatMinorUnits(
                   report.bridgeDrawn,
                   report.currency,
@@ -852,7 +891,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Exits paid',
+                'Erken çıkış ödemesi',
                 formatMinorUnits(
                   report.exitsPaid,
                   report.currency,
@@ -860,11 +899,11 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Payouts',
+                'Teslimat ödemeleri',
                 formatMinorUnits(report.payouts, report.currency, report.scale),
               ),
               InfoEntry(
-                'Bridge repaid',
+                'Köprü geri ödemesi',
                 formatMinorUnits(
                   report.bridgeRepaid,
                   report.currency,
@@ -872,7 +911,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Bridge fees paid',
+                'Köprü ücreti',
                 formatMinorUnits(
                   report.bridgeFeesPaid,
                   report.currency,
@@ -880,7 +919,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Reserve refilled',
+                'Rezerve aktarılan',
                 formatMinorUnits(
                   report.reserveRefilled,
                   report.currency,
@@ -888,7 +927,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Closing cash',
+                'Kapanış nakdi',
                 formatMinorUnits(
                   report.closingCash,
                   report.currency,
@@ -896,7 +935,7 @@ class _ConservationPanel extends StatelessWidget {
                 ),
               ),
               InfoEntry(
-                'Difference',
+                'Fark',
                 formatMinorUnits(
                   report.difference,
                   report.currency,
@@ -930,7 +969,7 @@ class _IdGroup extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           if (ids.isEmpty)
-            Text('None', style: Theme.of(context).textTheme.bodySmall)
+            Text('Yok', style: Theme.of(context).textTheme.bodySmall)
           else
             Wrap(
               spacing: 8,
