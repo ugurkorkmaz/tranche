@@ -6,10 +6,11 @@ The design is fixed in [RFC-0001](./RFC.md) (v1.0.0). Read it before you write c
 
 ## Status
 
-Database foundation, API contracts, and the ledger core are in place: isolated
-module schemas, capability roles, forward-only migrations, idempotent postings,
-reversals, reconciliation, and snapshots. Policy and the remaining domain
-modules are next.
+Database foundation, API contracts, the ledger core, and the sandboxed policy
+engine are in place: isolated module schemas, capability roles, forward-only
+migrations, idempotent postings, reversals, reconciliation, snapshots, versioned
+CEL policies, signed snapshots, evaluation traces, and runtime limits. Remaining
+domain modules are next.
 
 ## Development
 
@@ -27,8 +28,10 @@ make db-down        # stop local PostgreSQL
 
 Run `make help` for all targets. See [docs/database.md](./docs/database.md) for
 roles, grants, and the `SET LOCAL search_path` rule,
-[docs/api.md](./docs/api.md) for the protobuf and Gateway contract rules, and
-[docs/ledger.md](./docs/ledger.md) for the ledger core API.
+[docs/api.md](./docs/api.md) for the protobuf and Gateway contract rules,
+[docs/ledger.md](./docs/ledger.md) for the ledger core API, and
+[docs/policy.md](./docs/policy.md) for the policy engine, limits, signed
+activation, and evaluation traces.
 
 ## How we work
 
