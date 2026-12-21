@@ -70,21 +70,27 @@ this public metadata to decide how to connect and which views to show.
   needed. A local preview role menu in the top bar lets you test `member`,
   `operator`, and `admin` gates. The API still enforces its own rules when auth
   is enabled.
-- **JWT auth** (`TRANCHE_AUTH_MODE=jwt`): paste a bearer token from your
-  identity provider on the connection screen. The client decodes `sub`, `roles`,
-  and `role` claims only to show or lock views; the API verifies the signature,
-  issuer, audience, and expiry on every request. There is no login flow yet.
-- **Demo mode off**: the Simulation view and its controls are hidden. When the
-  API runs with `TRANCHE_DEMO_MODE=true`, operators and admins can use the
-  virtual clock and simulation runs.
-- Role hierarchy is `member < operator < admin`. The Member view needs `member`,
-  the Operator view needs `operator`, and the Simulation view needs `operator`
-  plus demo mode.
-
-Tokens and recent simulation-run ids live in browser memory for the current
-session. Workspace lists are loaded from the public API when the shell opens,
-after reconnects, and after mutations. A page refresh starts a new session and
-asks you to connect again.
+- **JWT auth** (`TRANCHE_AUTH_MODE=jwt`): when the server also advertises
+  `github_oauth_enabled`, the connection screen shows **GitHub ile giriş yap**
+  / **Sign in with GitHub** as the primary action. The browser goes to
+  `/v1/auth/github/login`, returns to the web client with
+  `#access_token=<jwt>`, stores the token in `localStorage`, and strips it from
+  the address bar. On reload the client restores the saved session. If GitHub
+  OAuth is not configured, the screen falls back to pasting a bearer token.
+  The client only decodes `sub`, `roles`, `role`, `name`, and `avatar_url` to
+  show or lock views; the API verifies the signature, issuer, audience, and
+  expiry on every request.
+- **Developer connection**: API URL and manual bearer token fields live under
+  a collapsed advanced section on the login screen.
+- **Demo mode off**: Simulation controls are hidden; demo APIs are still gated
+  server-side. (Simulation UI is being removed from the product; see the demo
+  polish issue.)
+- **Language**: Turkish and English are available from the login screen and the
+  top bar. The choice is persisted in `localStorage`; browsers with a Turkish
+  locale default to Turkish, others to English.
+- Role hierarchy is `member < operator < admin`. The Member view needs `member`
+  and the Operator view needs `operator`; admins satisfy both.
+- Signing out from the connection dialog clears the stored browser token.
 
 ## Overview and guided demo
 

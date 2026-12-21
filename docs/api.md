@@ -30,6 +30,13 @@ alongside `tranche migrate`. Configuration comes from environment variables:
 | `TRANCHE_JWT_AUDIENCE` | required for `jwt` | expected `aud` claim (string or array) |
 | `TRANCHE_JWT_HMAC_SECRET` | required for HS256 | shared secret, at least 16 bytes |
 | `TRANCHE_JWT_PUBLIC_KEY_PEM` | required for RS256 | RSA public key PEM; set exactly one of secret/PEM |
+| `TRANCHE_GITHUB_CLIENT_ID` | empty | GitHub OAuth App client ID; enables GitHub login when set with the fields below |
+| `TRANCHE_GITHUB_CLIENT_SECRET` | empty | GitHub OAuth App client secret |
+| `TRANCHE_GITHUB_REDIRECT_URL` | empty | public callback URL registered on the GitHub OAuth App, e.g. `http://localhost:8080/v1/auth/github/callback` |
+| `TRANCHE_GITHUB_FRONTEND_URL` | empty | web client origin that receives the `#access_token=...` redirect |
+| `TRANCHE_GITHUB_OPERATOR_LOGINS` | empty | comma-separated GitHub logins mapped to the `operator` role |
+| `TRANCHE_GITHUB_ADMIN_LOGINS` | empty | comma-separated GitHub logins mapped to the `admin` role |
+| `TRANCHE_GITHUB_DEFAULT_ROLE` | `member` | role used for GitHub logins not listed in the operator/admin allowlists |
 
 Every non-health RPC runs inside a coordinator transaction created by the unary
 interceptor; the transaction is available to handlers through
@@ -44,8 +51,10 @@ The Gateway listener also exposes public, unauthenticated utility routes:
 - `GET /docs` serves a Swagger UI page that loads `/openapi.json`. The viewer
   assets come from a pinned CDN package; the spec itself is served locally.
 - `GET /v1/client-config` returns public bootstrap metadata for the web client:
-  `{"api_version":"v1","auth_mode":"disabled|jwt","demo_mode":true|false}`. It
-  contains no secrets and does not call gRPC.
+  `{"api_version":"v1","auth_mode":"disabled|jwt","demo_mode":true|false,"github_oauth_enabled":true|false,"github_login_url":"/v1/auth/github/login"}`.
+  It contains no secrets and does not call gRPC.
+- `GET /v1/auth/github/login` and `GET /v1/auth/github/callback` implement
+  GitHub OAuth login when GitHub OAuth is configured (see below).
 
 ## Web client and CORS
 
@@ -114,6 +123,56 @@ same demo-mode gate. Campaign reads require at least the member role; campaign
 writes and studio runs require the operator role.
 `TRANCHE_AUTH_MODE=disabled` explicitly bypasses token and role checks for local
 development.
+
+### GitHub OAuth login
+
+GitHub OAuth is the interim browser login for the demo. It is enabled only when
+`TRANCHE_AUTH_MODE=jwt` with an HMAC JWT secret and all four
+`TRANCHE_GITHUB_*` connection variables (`CLIENT_ID`, `CLIENT_SECRET`,
+`REDIRECT_URL`, `FRONTEND_URL`) are set; `ConfigFromEnv` rejects partial
+configuration, so the server never starts with a half-configured login.
+
+1. `GET /v1/auth/github/login` generates a random CSRF state, stores it in an
+   `HttpOnly`, `SameSite=Lax` `tranche_oauth_state` cookie scoped to
+   `/v1/auth/github`, and redirects to GitHub's authorize URL with
+   `scope=read:user`.
+2. `GET /v1/auth/github/callback` verifies the state against the cookie, clears
+   the cookie, exchanges the authorization code at
+   `https://github.com/login/oauth/access_token`, and reads
+   `https://api.github.com/user`.
+3. The GitHub login is mapped to a Tranche role: admin allowlist, then operator
+   allowlist, then `TRANCHE_GITHUB_DEFAULT_ROLE`.
+4. The server issues a short-lived HS256 JWT with the existing
+   `TRANCHE_JWT_ISSUER`, `TRANCHE_JWT_AUDIENCE`, and HMAC secret, and redirects
+   to `TRANCHE_GITHUB_FRONTEND_URL#access_token=<jwt>` (or
+   `#auth_error=<message>` on failure). The fragment is not sent to servers or
+   proxies.
+5. API calls then use the same bearer verification described above. The
+   frontend stores the token in browser `localStorage`, strips it from the
+   address bar, and restores the session on reload.
+
+GitHub OAuth App configuration for local development:
+
+- Homepage URL: `http://localhost:3000`
+- Authorization callback URL: `http://localhost:8080/v1/auth/github/callback`
+- Environment:
+  `TRANCHE_AUTH_MODE=jwt`, `TRANCHE_JWT_ISSUER`, `TRANCHE_JWT_AUDIENCE`,
+  `TRANCHE_JWT_HMAC_SECRET` (at least 16 bytes), `TRANCHE_GITHUB_CLIENT_ID`,
+  `TRANCHE_GITHUB_CLIENT_SECRET`, `TRANCHE_GITHUB_REDIRECT_URL`,
+  `TRANCHE_GITHUB_FRONTEND_URL`, and optional
+  `TRANCHE_GITHUB_OPERATOR_LOGINS`, `TRANCHE_GITHUB_ADMIN_LOGINS`,
+  `TRANCHE_GITHUB_DEFAULT_ROLE`.
+
+In `TRANCHE_AUTH_MODE=disabled` local demo mode the login screen still offers a
+role picker and no token is needed.
+
+### Localization
+
+The web client ships Turkish (`tr`) and English (`en`). It picks the initial
+language from `localStorage` or the browser locale (Turkish browsers start in
+Turkish, others in English), and the language menu in the header and login
+screen switches immediately. Enum and reason-code labels share the selected
+language through `setFormattingLanguage`.
 
 ## Implemented services
 

@@ -134,6 +134,146 @@ const Map<String, String> _enumLabels = <String, String>{
   'SIGNING_KEY_STATUS_RETIRED': 'Kullanımdan kaldırıldı',
 };
 
+String _formatLanguageCode = 'tr';
+
+/// Updates the language used by shared enum and reason formatters.
+void setFormattingLanguage(String code) {
+  _formatLanguageCode = code == 'en' ? 'en' : 'tr';
+}
+
+bool get _isEnglish => _formatLanguageCode == 'en';
+
+const Map<String, String> _enumLabelsEn = <String, String>{
+  // Pool
+  'POOL_STATUS_DRAFT': 'Draft',
+  'POOL_STATUS_ACTIVE': 'Active',
+  'POOL_STATUS_CLOSED': 'Closed',
+  // Campaigns
+  'CAMPAIGN_STATUS_DRAFT': 'Draft',
+  'CAMPAIGN_STATUS_ACTIVE': 'Active',
+  'CAMPAIGN_STATUS_ARCHIVED': 'Archived',
+  // Delivery strategies
+  'DELIVERY_STRATEGY_LOTTERY': 'Lottery',
+  'DELIVERY_STRATEGY_SEQUENTIAL': 'Sequential',
+  'DELIVERY_STRATEGY_ACCELERATED': 'Accelerated delivery',
+  'DELIVERY_STRATEGY_SPLIT': 'Split delivery',
+  'DELIVERY_STRATEGY_REVISED': 'Revised',
+  // Quota states
+  'QUOTA_STATE_PENDING': 'Pending approval',
+  'QUOTA_STATE_ACTIVE': 'Active',
+  'QUOTA_STATE_DELINQUENT': 'Delinquent',
+  'QUOTA_STATE_ELIGIBLE': 'Eligible for delivery',
+  'QUOTA_STATE_SCHEDULED': 'Delivery scheduled',
+  'QUOTA_STATE_DELIVERED': 'Delivered',
+  'QUOTA_STATE_RESCHEDULED': 'Rescheduled',
+  'QUOTA_STATE_EARLY_EXIT_SETTLED': 'Settled by early exit',
+  'QUOTA_STATE_TRANSFERRED': 'Transferred',
+  'QUOTA_STATE_COLLATERAL_DEFAULT': 'Collateral default',
+  // Allocation states
+  'ALLOCATION_STATE_DRAFT': 'Draft plan',
+  'ALLOCATION_STATE_FUNDABILITY_CHECKED': 'Fundability checked',
+  'ALLOCATION_STATE_FUNDED_BY_RESERVE': 'Funded by pool',
+  'ALLOCATION_STATE_FUNDED_BY_HYBRID_BRIDGE': 'Funded by bridge',
+  'ALLOCATION_STATE_SLIPPED_RESCHEDULED': 'Deferred to next period',
+  'ALLOCATION_STATE_ON_HOLD': 'On hold',
+  'ALLOCATION_STATE_SETTLEMENT_PENDING': 'Settlement pending',
+  'ALLOCATION_STATE_SETTLED': 'Settled',
+  'ALLOCATION_STATE_COMPENSATED': 'Compensated',
+  // Early exit
+  'SETTLEMENT_MODE_LUMP_SUM': 'Lump sum',
+  'SETTLEMENT_MODE_INSTALLMENTS': 'Installments',
+  'INSTALLMENT_TRIGGER_FIXED_DATE': 'Fixed date',
+  'INSTALLMENT_TRIGGER_LIQUIDITY_TRIGGERED': 'Liquidity triggered',
+  'INSTALLMENT_TRIGGER_HYBRID': 'Hybrid',
+  'EXIT_STATE_REQUESTED': 'Requested',
+  'EXIT_STATE_APPROVED': 'Approved',
+  'EXIT_STATE_SETTLING': 'Settling',
+  'EXIT_STATE_SETTLED': 'Settled',
+  'EXIT_STATE_CANCELLED': 'Cancelled',
+  // Installments and schedules
+  'INSTALLMENT_STATUS_PLANNED': 'Planned',
+  'INSTALLMENT_STATUS_DUE': 'Due',
+  'INSTALLMENT_STATUS_PAID': 'Paid',
+  'INSTALLMENT_STATUS_CANCELLED': 'Cancelled',
+  'PLANNED': 'Planned',
+  'DUE': 'Due',
+  'PAID': 'Paid',
+  'WAIVED': 'Waived',
+  'CANCELLED': 'Cancelled',
+  // Transfers
+  'TRANSFER_STATE_REQUESTED': 'Requested',
+  'TRANSFER_STATE_COLLATERAL_VERIFIED': 'Collateral verified',
+  'TRANSFER_STATE_APPROVED': 'Approved',
+  'TRANSFER_STATE_COMPLETED': 'Completed',
+  'TRANSFER_STATE_CANCELLED': 'Cancelled',
+  'TRANSFER_FEE_PAYER_NONE': 'No fee',
+  'TRANSFER_FEE_PAYER_TRANSFEROR': 'Paid by transferor',
+  'TRANSFER_FEE_PAYER_TRANSFEREE': 'Paid by transferee',
+  'TRANSFER_FEE_PAYER_SHARED': 'Shared',
+  // Liquidity
+  'BRIDGE_FACILITY_STATUS_ACTIVE': 'Active',
+  'BRIDGE_FACILITY_STATUS_SUSPENDED': 'Suspended',
+  'BRIDGE_FACILITY_STATUS_CLOSED': 'Closed',
+  'BRIDGE_TRANCHE_STATE_AVAILABLE': 'Available',
+  'BRIDGE_TRANCHE_STATE_DRAWN': 'Drawn',
+  'BRIDGE_TRANCHE_STATE_PARTIALLY_REPAID': 'Partially repaid',
+  'BRIDGE_TRANCHE_STATE_REPAID': 'Repaid',
+  'BRIDGE_TRANCHE_STATE_CAPPED_REJECTED': 'Rejected by cap',
+  'BRIDGE_TRANCHE_STATE_OVERDUE_ESCALATED': 'Overdue escalated',
+  // Collateral
+  'COLLATERAL_STATE_NONE': 'None',
+  'COLLATERAL_STATE_PENDING_APPRAISAL': 'Pending appraisal',
+  'COLLATERAL_STATE_PLEDGED': 'Pledged',
+  'COLLATERAL_STATE_RELEASED': 'Released',
+  'COLLATERAL_STATE_DEFAULT_TRIGGERED': 'Default triggered',
+  'COLLATERAL_STATE_ENFORCEMENT': 'Under enforcement',
+  'COLLATERAL_STATE_LIQUIDATED': 'Liquidated',
+  'DEFAULT_STATE_OPEN': 'Open',
+  'DEFAULT_STATE_NOTICE': 'Notice sent',
+  'DEFAULT_STATE_RESTRUCTURED': 'Restructured',
+  'DEFAULT_STATE_ENFORCEMENT': 'Enforcement started',
+  'DEFAULT_STATE_LIQUIDATED': 'Liquidated',
+  'DEFAULT_STATE_RESOLVED': 'Resolved',
+  'DEFAULT_ACTION_TYPE_NOTICE': 'Notice',
+  'DEFAULT_ACTION_TYPE_RESTRUCTURE': 'Restructure',
+  'DEFAULT_ACTION_TYPE_REVALUATION': 'Revaluation',
+  'DEFAULT_ACTION_TYPE_LIEN_HARDENING': 'Lien hardening',
+  'DEFAULT_ACTION_TYPE_ENFORCEMENT': 'Start enforcement',
+  'DEFAULT_ACTION_TYPE_LIQUIDATION': 'Liquidate',
+  'DEFAULT_ACTION_TYPE_RESOLUTION': 'Resolve',
+  'ACTION_STATUS_PLANNED': 'Planned',
+  'ACTION_STATUS_DONE': 'Done',
+  'ACTION_STATUS_CANCELLED': 'Cancelled',
+  'LIEN_STATUS_ACTIVE': 'Active',
+  'LIEN_STATUS_RELEASED': 'Released',
+  'LIEN_STATUS_ENFORCED': 'Under enforcement',
+  // Simulation and outbox
+  'SIM_RUN_STATUS_PENDING': 'Queued',
+  'SIM_RUN_STATUS_RUNNING': 'Running',
+  'SIM_RUN_STATUS_COMPLETED': 'Completed',
+  'SIM_RUN_STATUS_FAILED': 'Failed',
+  'OUTBOX_STATUS_PENDING': 'Pending',
+  'OUTBOX_STATUS_PUBLISHED': 'Published',
+  'OUTBOX_STATUS_FAILED': 'Failed',
+  // Ledger and policy
+  'ACCOUNT_TYPE_ASSET': 'Asset',
+  'ACCOUNT_TYPE_LIABILITY': 'Liability',
+  'ACCOUNT_TYPE_EQUITY': 'Equity',
+  'ACCOUNT_TYPE_REVENUE': 'Revenue',
+  'ACCOUNT_TYPE_EXPENSE': 'Expense',
+  'NORMAL_BALANCE_DEBIT': 'Debit',
+  'NORMAL_BALANCE_CREDIT': 'Credit',
+  'POLICY_STATUS_DRAFT': 'Draft',
+  'POLICY_STATUS_ACTIVE': 'Active',
+  'POLICY_STATUS_RETIRED': 'Retired',
+  'POLICY_VERSION_STATUS_DRAFT': 'Draft',
+  'POLICY_VERSION_STATUS_ACTIVE': 'Active',
+  'POLICY_VERSION_STATUS_SUPERSEDED': 'Superseded',
+  'POLICY_VERSION_STATUS_RETIRED': 'Retired',
+  'SIGNING_KEY_STATUS_ACTIVE': 'Active',
+  'SIGNING_KEY_STATUS_RETIRED': 'Retired',
+};
+
 const List<String> _enumPrefixes = <String>[
   'REASON_CODE_',
   'DELIVERY_STRATEGY_',
@@ -193,11 +333,42 @@ const Map<String, String> _reasonLabels = <String, String>{
   'OUTBOX_EVENT': 'Olay kuyruğu kaydı',
 };
 
+const Map<String, String> _reasonLabelsEn = <String, String>{
+  'EARLY_EXIT': 'Early exit',
+  'LOTTERY_DRAW': 'Lottery draw',
+  'FUNDED_BY_RESERVE': 'Funded by pool cash or reserve',
+  'FUNDED_BY_HYBRID_BRIDGE': 'Bridge funding used',
+  'SLIPPED_RESCHEDULED': 'Deferred to next period',
+  'ON_HOLD': 'On hold',
+  'POLICY_APPROVED': 'Policy rule approved',
+  'POLICY_REJECTED': 'Policy rule rejected',
+  'REQUEST_VALIDATION_FAILED': 'Request validation failed',
+  'IDEMPOTENCY_CONFLICT': 'Idempotency key reused with a different request',
+  'IDEMPOTENCY_REPLAY': 'Idempotency replay',
+  'SEQUENTIAL_DELIVERY': 'Sequential delivery',
+  'SPLIT_DELIVERY': 'Split delivery',
+  'ACCELERATED_DELIVERY': 'Accelerated delivery',
+  'TRANSFER': 'Quota transfer',
+  'TRANSFER_FEE': 'Transfer fee',
+  'REVISION': 'Quota revision',
+  'QUOTA_PAYMENT': 'Quota installment payment',
+  'DEFAULT_ESCALATION': 'Default escalation',
+  'COLLATERAL_DEFAULT': 'Collateral default',
+  'ENFORCEMENT': 'Enforcement',
+  'LIQUIDATED': 'Liquidation',
+  'SETTLEMENT_PENDING': 'Settlement pending',
+  'SETTLED': 'Settled',
+  'BRIDGE_REPAYMENT': 'Bridge repayment',
+  'ROUNDING_DRIFT': 'Rounding drift',
+  'RECONCILIATION_DRIFT': 'Reconciliation drift',
+  'OUTBOX_EVENT': 'Outbox event',
+};
+
 /// Human-friendly Turkish label for an API enum value.
 String enumLabel(String? raw) {
   final value = raw?.trim() ?? '';
   if (value.isEmpty || value.endsWith('_UNSPECIFIED')) return '—';
-  final known = _enumLabels[value];
+  final known = _isEnglish ? _enumLabelsEn[value] : _enumLabels[value];
   if (known != null) return known;
   var label = value;
   for (final prefix in _enumPrefixes) {
@@ -213,13 +384,14 @@ String enumLabel(String? raw) {
 String reasonLabel(String? raw) {
   final value = raw?.trim() ?? '';
   if (value.isEmpty || value == 'REASON_CODE_UNSPECIFIED') {
-    return 'Belirtilmedi';
+    return _isEnglish ? 'Unspecified' : 'Belirtilmedi';
   }
-  if (value == 'REVERSAL') return 'Ters kayıt';
+  if (value == 'REVERSAL') return _isEnglish ? 'Reversal' : 'Ters kayıt';
   final key = value.startsWith('REASON_CODE_')
       ? value.substring('REASON_CODE_'.length)
       : value;
-  return _reasonLabels[key] ?? enumLabel(value);
+  return (_isEnglish ? _reasonLabelsEn[key] : _reasonLabels[key]) ??
+      enumLabel(value);
 }
 
 const Map<String, String> _scenarioLabels = <String, String>{
@@ -230,11 +402,20 @@ const Map<String, String> _scenarioLabels = <String, String>{
   'stress': 'Stres senaryosu',
 };
 
-/// Turkish label for a built-in simulator scenario name.
+const Map<String, String> _scenarioLabelsEn = <String, String>{
+  'baseline': 'Regular payments',
+  'delay_wave': 'Delay wave',
+  'early_exit': 'Early exit',
+  'transfer_revision': 'Transfer and revision',
+  'stress': 'Stress scenario',
+};
+
+/// Turkish or English label for a built-in simulator scenario name.
 String scenarioLabel(String? raw) {
   final value = raw?.trim() ?? '';
   if (value.isEmpty) return '—';
-  return _scenarioLabels[value] ?? value;
+  return (_isEnglish ? _scenarioLabelsEn[value] : _scenarioLabels[value]) ??
+      value;
 }
 
 /// Keeps reason codes verbatim so decisions match API responses.

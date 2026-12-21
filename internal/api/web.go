@@ -10,9 +10,11 @@ import (
 )
 
 type clientConfigResponse struct {
-	APIVersion string `json:"api_version"`
-	AuthMode   string `json:"auth_mode"`
-	DemoMode   bool   `json:"demo_mode"`
+	APIVersion         string `json:"api_version"`
+	AuthMode           string `json:"auth_mode"`
+	DemoMode           bool   `json:"demo_mode"`
+	GitHubOAuthEnabled bool   `json:"github_oauth_enabled"`
+	GitHubLoginURL     string `json:"github_login_url,omitempty"`
 }
 
 // registerClientConfigRoute serves public, read-only metadata that browser
@@ -22,10 +24,21 @@ func registerClientConfigRoute(mux *runtime.ServeMux, cfg Config) error {
 	if authMode == "" {
 		authMode = AuthModeDisabled
 	}
+	oauthSettings, err := newGitHubOAuthSettings(cfg)
+	if err != nil {
+		return err
+	}
+	githubEnabled := oauthSettings != nil
+	githubLoginURL := ""
+	if githubEnabled {
+		githubLoginURL = "/v1/auth/github/login"
+	}
 	payload, err := json.Marshal(clientConfigResponse{
-		APIVersion: "v1",
-		AuthMode:   authMode,
-		DemoMode:   cfg.DemoMode,
+		APIVersion:         "v1",
+		AuthMode:           authMode,
+		DemoMode:           cfg.DemoMode,
+		GitHubOAuthEnabled: githubEnabled,
+		GitHubLoginURL:     githubLoginURL,
 	})
 	if err != nil {
 		return fmt.Errorf("api: encode client config: %w", err)

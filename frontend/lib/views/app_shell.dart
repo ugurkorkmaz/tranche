@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/jwt.dart';
+import '../core/l10n.dart';
+import '../core/session_store.dart';
 import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ui.dart';
@@ -260,6 +262,7 @@ class _TopBar extends StatelessWidget {
           text: '${roleLabel(role)} · ${controller.subject ?? 'token'}',
           tooltip: 'JWT içindeki rol: ${roleLabel(role)}',
         ),
+      LanguageMenuButton(controller: controller),
       OutlinedButton.icon(
         onPressed: onOpenConnection,
         style: OutlinedButton.styleFrom(
@@ -690,6 +693,29 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
                 'API adresini veya token bilgisini değiştirin. Tarayıcının bağlandığı adres sunucudaki TRANCHE_CORS_ORIGINS listesinde olmalıdır.',
                 style: theme.textTheme.bodySmall,
               ),
+              if (controller.config?.githubOAuthEnabled == true &&
+                  controller.config?.authJwt == true) ...<Widget>[
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _submitting
+                        ? null
+                        : () {
+                            final loginPath =
+                                controller.config!.githubLoginUrl.isEmpty
+                                ? '/v1/auth/github/login'
+                                : controller.config!.githubLoginUrl;
+                            openExternalUrl('${controller.baseUrl}$loginPath');
+                          },
+                    icon: const Icon(Icons.login_rounded, size: 18),
+                    label: Text(
+                      context.s('GitHub ile giriş yap', 'Sign in with GitHub'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
               const SizedBox(height: 16),
               TextField(
                 controller: _urlController,
@@ -750,15 +776,25 @@ class _ConnectionDialogState extends State<_ConnectionDialog> {
         ),
       ),
       actions: <Widget>[
+        if (controller.authJwt && controller.token != null)
+          TextButton(
+            onPressed: _submitting
+                ? null
+                : () {
+                    controller.disconnect();
+                    Navigator.of(context).pop();
+                  },
+            child: Text(context.s('Çıkış yap', 'Sign out')),
+          ),
         TextButton(
           onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text('Vazgeç'),
+          child: Text(context.s('Vazgeç', 'Cancel')),
         ),
         FilledButton(
           onPressed: _submitting ? null : _submit,
           child: _submitting
-              ? const BusyLabel(label: 'Bağlanıyor')
-              : const Text('Bağlan'),
+              ? BusyLabel(label: context.s('Bağlanıyor', 'Connecting'))
+              : Text(context.s('Bağlan', 'Connect')),
         ),
       ],
     );

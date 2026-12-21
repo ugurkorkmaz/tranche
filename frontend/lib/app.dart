@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'core/l10n.dart';
 import 'state/app_controller.dart';
 import 'theme/app_theme.dart';
 import 'views/app_shell.dart';
@@ -26,7 +27,7 @@ class _TrancheAppState extends State<TrancheApp> {
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? AppController();
     if (_ownsController) {
-      _controller.connect();
+      _controller.restoreSession();
     }
   }
 
@@ -40,19 +41,21 @@ class _TrancheAppState extends State<TrancheApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Tranche',
-      debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-      home: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          if (_controller.connected) {
-            return AppShell(controller: _controller);
-          }
-          return ConnectionView(controller: _controller);
-        },
-      ),
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'Tranche',
+          debugShowCheckedModeBanner: false,
+          theme: buildAppTheme(),
+          locale: Locale(_controller.languageCode),
+          supportedLocales: AppStrings.supportedLocales,
+          localizationsDelegates: AppStrings.localizationsDelegates,
+          home: _controller.connected
+              ? AppShell(controller: _controller)
+              : ConnectionView(controller: _controller),
+        );
+      },
     );
   }
 }

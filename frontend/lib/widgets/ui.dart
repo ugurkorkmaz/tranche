@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/api_exception.dart';
 import '../core/formatting.dart';
+import '../core/l10n.dart';
+import '../state/app_controller.dart';
 import '../theme/app_theme.dart';
 
 class PageHeader extends StatelessWidget {
@@ -743,6 +745,74 @@ class SelectField<T> extends StatelessWidget {
           ),
       ],
       onChanged: enabled ? onChanged : null,
+    );
+  }
+}
+
+/// Compact language selector persisted by [AppController].
+class LanguageMenuButton extends StatelessWidget {
+  const LanguageMenuButton({super.key, required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = controller.languageCode;
+    return PopupMenuButton<String>(
+      tooltip: context.s('Dili değiştir', 'Change language'),
+      onSelected: controller.setLanguage,
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'tr',
+          child: Row(
+            children: <Widget>[
+              Icon(
+                code == 'tr'
+                    ? Icons.check_circle_rounded
+                    : Icons.circle_outlined,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              const Text('Türkçe'),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'en',
+          child: Row(
+            children: <Widget>[
+              Icon(
+                code == 'en'
+                    ? Icons.check_circle_rounded
+                    : Icons.circle_outlined,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              const Text('English'),
+            ],
+          ),
+        ),
+      ],
+      child: Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.border),
+          borderRadius: BorderRadius.circular(9),
+          color: Colors.white,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Icon(Icons.translate_rounded, size: 16),
+            const SizedBox(width: 5),
+            Text(
+              code == 'en' ? 'EN' : 'TR',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
