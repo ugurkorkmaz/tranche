@@ -12,8 +12,8 @@ cross-schema SQL or joins.
 | `pool` | `tranche_pool` | `pools`, `quotas`, `schedules`, `allocations`, `revisions`, `draws`, `draw_entries`, `exits`, `exit_installments`, `transfers` |
 | `liquidity` | `tranche_liquidity` | `reserves`, `bridge_facilities`, `bridge_tranches`, `slip_events` |
 | `collateral` | `tranche_collateral` | `collaterals`, `liens`, `valuations`, `defaults`, `actions` |
-| `policy` | `tranche_policy` | `policies`, `policy_versions`, `eval_traces` |
-| `runtime` | `tranche_runtime` | `virtual_clock`, `outbox_events`, `audit_logs`, `branches`, `sim_runs` |
+| `policy` | `tranche_policy` | `policies`, `policy_versions`, `signing_keys`, `policy_snapshots`, `eval_traces` |
+| `runtime` | `tranche_runtime` | `virtual_clock`, `outbox_events`, `audit_logs`, `branches`, `leases`, `sim_runs` |
 
 The migration creates one `NOLOGIN` capability role per module. Each role:
 
@@ -38,7 +38,7 @@ have triggers that reject `UPDATE` and `DELETE`:
 - `pool.revisions`, `pool.draws`, and `pool.draw_entries`
 - `liquidity.slip_events`
 - `collateral.valuations`
-- `policy.eval_traces`
+- `policy.eval_traces` and `policy.policy_snapshots`
 - `runtime.audit_logs`
 
 Integrity trigger functions run as the table owner with a fixed `search_path`,
@@ -57,6 +57,24 @@ links a lottery allocation to its selected entry.
 Installment exits keep rows in `pool.exit_installments` whose amounts must sum to
 `settlement_amount`; lump-sum exits must not have installment rows. Deferred
 triggers check these rules at commit.
+
+`policy.signing_keys` stores public keys only; private keys stay outside the
+database and repo. Key material is immutable, and a retired key cannot become
+active again. `policy.policy_snapshots` stores the canonical signed payload,
+checksum, signature, signing key, and signing time for a policy version; snapshots
+are append-only.
+
+Policy version content (`expression`, `input_schema_version`, `checksum`, and
+identity fields) cannot change after the version leaves `DRAFT` or after a
+snapshot exists. A deferred trigger requires an active policy version to have a
+signed snapshot at commit. `eval_traces.snapshot_id` links every new evaluation
+trace to the signed snapshot it used; old rows may keep a null value.
+
+`runtime.outbox_events` has `claimed_by`, `claimed_until`, and `last_attempt_at`
+for worker leases. A claim sets both `claimed_by` and `claimed_until`; completion
+or release clears both. Delivery is at-least-once, so consumers must be
+idempotent by event id or dedupe key. `runtime.leases` stores expiring leases for
+periodic and singleton worker tasks.
 
 ## Migrations
 
@@ -151,6 +169,21 @@ ledger service with the ledger-scoped handle inside the same transaction:
 `scope` names the command (for example `pool.deliver_quota`). `requestHash` must
 be a canonical hash of the request. `body` must be valid JSON when present, and
 money values in it must use scaled integers.
+
+## Participant references
+
+`participant_id` values in `pool` and `collateral` tables are opaque UUIDs. The
+identity provider or external onboarding system owns the mapping between a login
+and its participant id, and owns all profile data. The core database has no
+participant table and stores no personal data.
+
+- The OIDC/JWT token carries `participant_id` and role claims. Member requests
+  derive the participant from the token, not from the request body. Operator
+  actions for another participant need explicit RBAC permission.
+- Do not put names, emails, phone numbers, or identity numbers in `description`,
+  `note`, `metadata`, `payload`, `input_summary`, `response_body`, or
+  `audit_logs.actor_ref`. Use opaque ids or hashes.
+- Demo and simulation runs use synthetic UUIDs and a separate database.
 
 ## Tests
 

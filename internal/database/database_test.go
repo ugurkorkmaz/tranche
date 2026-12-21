@@ -27,8 +27,8 @@ var expectedTables = map[database.Module][]string{
 	database.Pool:       {"allocations", "draw_entries", "draws", "exit_installments", "exits", "pools", "quotas", "revisions", "schedules", "transfers"},
 	database.Liquidity:  {"bridge_facilities", "bridge_tranches", "reserves", "slip_events"},
 	database.Collateral: {"actions", "collaterals", "defaults", "liens", "valuations"},
-	database.Policy:     {"eval_traces", "policies", "policy_versions"},
-	database.Runtime:    {"audit_logs", "branches", "outbox_events", "sim_runs", "virtual_clock"},
+	database.Policy:     {"eval_traces", "policies", "policy_snapshots", "policy_versions", "signing_keys"},
+	database.Runtime:    {"audit_logs", "branches", "leases", "outbox_events", "sim_runs", "virtual_clock"},
 }
 
 var appendOnlyTables = map[database.Module][]string{
@@ -36,7 +36,7 @@ var appendOnlyTables = map[database.Module][]string{
 	database.Pool:       {"draw_entries", "draws", "revisions"},
 	database.Liquidity:  {"slip_events"},
 	database.Collateral: {"valuations"},
-	database.Policy:     {"eval_traces"},
+	database.Policy:     {"eval_traces", "policy_snapshots"},
 	database.Runtime:    {"audit_logs"},
 }
 
@@ -106,8 +106,8 @@ func TestDatabaseFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}
-	if len(results) != 12 {
-		t.Fatalf("applied %d migrations, want 12", len(results))
+	if len(results) != 14 {
+		t.Fatalf("applied %d migrations, want 14", len(results))
 	}
 
 	results, err = database.Migrate(ctx, pool)
@@ -138,6 +138,12 @@ func TestDatabaseFoundation(t *testing.T) {
 	})
 	t.Run("pool draws and exits", func(t *testing.T) {
 		checkPoolDeliveryAndExits(t, ctx, pool)
+	})
+	t.Run("policy snapshots", func(t *testing.T) {
+		checkPolicySnapshots(t, ctx, pool)
+	})
+	t.Run("runtime leases", func(t *testing.T) {
+		checkRuntimeLeases(t, ctx, pool)
 	})
 	t.Run("runtime writes", func(t *testing.T) {
 		checkRuntimeWrites(t, ctx, pool)
@@ -1229,6 +1235,261 @@ func insertTestQuota(ctx context.Context, tx *database.ModuleTx, poolID, quotaNo
 		VALUES ($1::uuid, $2, $3::uuid, 'ACTIVE', 12000, 1000, 12, 1, $4, 'TRY', 2, 'v1')
 		RETURNING id::text`, poolID, quotaNo, participantID, strategy).Scan(&id)
 	return id, err
+}
+
+func checkPolicySnapshots(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+
+	var policyID, versionID, snapshotID string
+	err := database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO signing_keys (id, algorithm, public_key)
+			VALUES ('test-key-1', 'ed25519', $1)`, []byte("test-public-key")); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO policies (policy_key, name, status)
+			VALUES ('test.policy', 'Test policy', 'DRAFT')
+			RETURNING id::text`).Scan(&policyID); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO policy_versions (
+				policy_id, version, expression, input_schema_version, checksum, status
+			)
+			VALUES ($1::uuid, 1, 'true', 'v1', $2, 'DRAFT')
+			RETURNING id::text`, policyID, []byte("draft-checksum")).Scan(&versionID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE policy_versions
+			SET expression = 'false', checksum = $1
+			WHERE id = $2::uuid`, []byte("final-checksum"), versionID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE policies SET status = 'ACTIVE' WHERE id = $1::uuid`, policyID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE policy_versions
+			SET status = 'ACTIVE', activated_at = now()
+			WHERE id = $1::uuid`, versionID); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			INSERT INTO policy_snapshots (
+				policy_version_id, payload, payload_checksum,
+				signature_algorithm, signing_key_id, signature, signed_at
+			)
+			VALUES ($1::uuid, $2, $3, 'ed25519', 'test-key-1', $4, now())
+			RETURNING id::text`,
+			versionID,
+			[]byte(`{"policy_key":"test.policy","version":1,"expression":"false"}`),
+			[]byte("snapshot-checksum"),
+			[]byte("test-signature")).Scan(&snapshotID)
+	})
+	if err != nil {
+		t.Fatalf("create signed active policy version: %v", err)
+	}
+
+	_, err = pool.Exec(ctx, `
+		UPDATE policy.policy_versions SET expression = 'changed' WHERE id = $1::uuid`, versionID)
+	requirePgCode(t, err, "55000")
+	_, err = pool.Exec(ctx, `
+		UPDATE policy.policy_snapshots SET payload = $1 WHERE id = $2::uuid`, []byte("changed"), snapshotID)
+	requirePgCode(t, err, "55000")
+	_, err = pool.Exec(ctx, `
+		DELETE FROM policy.policy_snapshots WHERE id = $1::uuid`, snapshotID)
+	requirePgCode(t, err, "55000")
+
+	var draftVersionID string
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		var draftPolicyID string
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO policies (policy_key, name, status)
+			VALUES ('test.policy.draft', 'Draft policy', 'DRAFT')
+			RETURNING id::text`).Scan(&draftPolicyID); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO policy_versions (
+				policy_id, version, expression, input_schema_version, checksum, status
+			)
+			VALUES ($1::uuid, 1, 'true', 'v1', $2, 'DRAFT')
+			RETURNING id::text`, draftPolicyID, []byte("draft-signed-checksum")).Scan(&draftVersionID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO policy_snapshots (
+				policy_version_id, payload, payload_checksum,
+				signature_algorithm, signing_key_id, signature, signed_at
+			)
+			VALUES ($1::uuid, $2, $3, 'ed25519', 'test-key-1', $4, now())`,
+			draftVersionID,
+			[]byte(`{"draft":true}`),
+			[]byte("draft-payload-checksum"),
+			[]byte("draft-signature"))
+		return err
+	})
+	if err != nil {
+		t.Fatalf("create signed draft policy version: %v", err)
+	}
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE policy_versions SET expression = 'changed' WHERE id = $1::uuid`, draftVersionID)
+		return err
+	})
+	requirePgCode(t, err, "55000")
+
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO eval_traces (policy_key, policy_version, reason_code, input_digest, snapshot_id)
+			VALUES ('test.policy', 1, 'TEST_DECISION', $1, $2::uuid)`,
+			[]byte("input-digest"), snapshotID)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("insert signed evaluation trace: %v", err)
+	}
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO eval_traces (policy_key, policy_version, reason_code, input_digest)
+			VALUES ('test.policy', 1, 'TEST_DECISION', $1)`, []byte("input-digest"))
+		return err
+	})
+	requirePgCode(t, err, "23502")
+	_, err = pool.Exec(ctx, `
+		UPDATE policy.eval_traces SET reason_code = 'CHANGED' WHERE snapshot_id = $1::uuid`, snapshotID)
+	requirePgCode(t, err, "55000")
+
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		var missingPolicyID string
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO policies (policy_key, name, status)
+			VALUES ('test.policy.unsigned', 'Unsigned policy', 'ACTIVE')
+			RETURNING id::text`).Scan(&missingPolicyID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO policy_versions (
+				policy_id, version, expression, input_schema_version, checksum, status
+			)
+			VALUES ($1::uuid, 1, 'true', 'v1', $2, 'ACTIVE')`,
+			missingPolicyID, []byte("unsigned-checksum"))
+		return err
+	})
+	requirePgCode(t, err, "23514")
+
+	_, err = pool.Exec(ctx, `
+		UPDATE policy.signing_keys SET public_key = $1 WHERE id = 'test-key-1'`, []byte("changed-key"))
+	requirePgCode(t, err, "55000")
+
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE signing_keys
+			SET status = 'RETIRED', retired_at = now()
+			WHERE id = 'test-key-1'`)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("retire signing key: %v", err)
+	}
+	_, err = pool.Exec(ctx, `
+		UPDATE policy.signing_keys
+		SET status = 'ACTIVE', retired_at = NULL
+		WHERE id = 'test-key-1'`)
+	requirePgCode(t, err, "55000")
+}
+
+func checkRuntimeLeases(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+
+	err := database.WithModuleTx(ctx, pool, database.Runtime, func(tx *database.ModuleTx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, dedupe_key)
+			VALUES ('quota', $1::uuid, 'LeaseTest', 'lease-test-outbox')`,
+			"00000000-0000-0000-0000-000000000201"); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			UPDATE outbox_events
+			SET claimed_by = 'worker-1',
+			    claimed_until = now() + interval '1 minute',
+			    last_attempt_at = now()
+			WHERE dedupe_key = 'lease-test-outbox'`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO leases (lease_key, owner, expires_at, updated_at)
+			VALUES ('outbox-scan', 'worker-1', now() + interval '30 seconds', now())`)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("claim outbox event and create lease: %v", err)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Runtime, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE outbox_events
+			SET status = 'PUBLISHED',
+			    published_at = now(),
+			    claimed_by = NULL,
+			    claimed_until = NULL
+			WHERE dedupe_key = 'lease-test-outbox'`)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("release outbox claim: %v", err)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Runtime, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE leases
+			SET owner = 'worker-2',
+			    expires_at = now() + interval '45 seconds',
+			    updated_at = now()
+			WHERE lease_key = 'outbox-scan'`)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("take over runtime lease: %v", err)
+	}
+
+	var outboxStateOK bool
+	if err := pool.QueryRow(ctx, `
+		SELECT status = 'PUBLISHED'
+		   AND claimed_by IS NULL
+		   AND claimed_until IS NULL
+		   AND last_attempt_at IS NOT NULL
+		FROM runtime.outbox_events
+		WHERE dedupe_key = 'lease-test-outbox'`).Scan(&outboxStateOK); err != nil {
+		t.Fatalf("query leased outbox event: %v", err)
+	}
+	if !outboxStateOK {
+		t.Error("outbox event is not published with cleared claim fields")
+	}
+
+	var leaseOwner string
+	var leaseActive bool
+	if err := pool.QueryRow(ctx, `
+		SELECT owner, expires_at > now()
+		FROM runtime.leases
+		WHERE lease_key = 'outbox-scan'`).Scan(&leaseOwner, &leaseActive); err != nil {
+		t.Fatalf("query runtime lease: %v", err)
+	}
+	if leaseOwner != "worker-2" || !leaseActive {
+		t.Errorf("lease owner/active = %q/%v, want worker-2/true", leaseOwner, leaseActive)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Runtime, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, dedupe_key, claimed_by)
+			VALUES ('quota', $1::uuid, 'BadClaim', 'lease-bad-claim', 'worker-1')`,
+			"00000000-0000-0000-0000-000000000202")
+		return err
+	})
+	requirePgCode(t, err, "23514")
 }
 
 func checkRuntimeWrites(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
