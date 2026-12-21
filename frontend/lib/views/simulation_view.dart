@@ -268,7 +268,7 @@ class _SimulationViewState extends State<SimulationView> {
           const PageHeader(
             eyebrow: 'Demo alanı',
             title: 'Simülasyon',
-            description: 'Sanal saati ilerletin, simülasyon çalıştırmaları oluşturup başlatın ve koruma raporunu görün. Katılımcı üreten senaryo motoru #13 işiyle gelecek.',
+            description: 'Sanal saati ilerletin, simülasyon çalıştırmaları oluşturup başlatın ve koruma raporunu görün. Sentetik senaryo motoru, ayrı bir simülasyon veritabanında `tranche simulate` komutuyla çalışır.',
           ),
           const SizedBox(height: 16),
           const InlineBanner(

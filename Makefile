@@ -17,7 +17,7 @@ PROTO_TOOLS_STAMP := $(BIN_DIR)/.proto-tools-$(BUF_VERSION)-$(PROTOC_GEN_GO_VERS
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup fmt lint proto-tools proto-lint proto-generate proto-check web-deps web-format web-analyze web-test web-build web-check web-run vet build test check migrate db-up db-down
+.PHONY: help setup fmt lint proto-tools proto-lint proto-generate proto-check web-deps web-format web-analyze web-test web-build web-check web-run vet build test check migrate db-up db-down simulate
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "}; /^[a-zA-Z_-]+:.*## / {printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -93,6 +93,9 @@ check: lint proto-lint vet test ## Run lint, proto lint, vet, build, and tests
 
 migrate: ## Apply database migrations
 	TRANCHE_MIGRATION_DATABASE_URL="$${TRANCHE_MIGRATION_DATABASE_URL:-$(MIGRATION_DATABASE_URL)}" go run ./cmd/tranche migrate
+
+simulate: ## Run deterministic simulator (set TRANCHE_DEMO_MODE=true and TRANCHE_SIM_DATABASE_URL)
+	go run ./cmd/tranche simulate -scenario "$${SIM_SCENARIO:-baseline}" -seed "$${SIM_SEED:-1}" -periods "$${SIM_PERIODS:-6}"
 
 db-up: ## Start local PostgreSQL 17 for tests and migrations
 	@docker rm -f $(POSTGRES_CONTAINER) >/dev/null 2>&1 || true

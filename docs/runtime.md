@@ -120,8 +120,14 @@ max attempts 5; owner and handler are required.
 `RUNNING`, stamps `started_at`, and records the caller clock or current virtual
 clock as `clock_at`. `FinishSimRun` moves `RUNNING` to `COMPLETED` or `FAILED`,
 stamps `finished_at`, stores the invariant report JSON, and preserves or
-updates `clock_at`. `GetSimRun` reads one run. The scenario runner itself lands
-in #13.
+updates `clock_at`. `GetSimRun` reads one run. The public RPCs for simulation
+run lifecycle require demo mode; outside demo mode they fail with
+`PERMISSION_DENIED` and code `DEMO_MODE_DISABLED`.
+
+The deterministic scenario engine lives in `internal/simulator` and runs through
+`tranche simulate`, never through the main API server database. See
+[docs/simulator.md](./simulator.md) for scenarios, invariants, and the isolated
+database gate.
 
 ## Scope boundary
 

@@ -35,8 +35,11 @@ explains the product, a one-click guided demo story, live list-backed
 selectors, installment payment capture, and role-gated Member, Operator, and
 Simulation views with quota revision, transfer, allocation, bridge facility,
 and collateral/default forms, plus read-only audit log and policy evaluation
-trace lists. Native mobile platforms and remaining client flows remain open
-under #12.
+trace lists. The deterministic demo/simulation runner lives in
+`internal/simulator` and runs through `tranche simulate` against an isolated
+database while demo mode is enabled, checking conservation, ledger balance, and
+idempotency after every period. Native mobile platforms and remaining client
+flows remain open under #12.
 
 ## Development
 
@@ -49,6 +52,7 @@ make db-up          # start local PostgreSQL 17
 make check          # RFC check, proto lint, format check, vet, build, and tests
 make migrate        # apply database migrations
 go run ./cmd/tranche serve # start gRPC + Gateway server (docs at /docs)
+make simulate       # run deterministic simulator (requires demo mode + sim DB URL)
 make proto-generate # generate Go gRPC, Gateway, and OpenAPI files from protos
 make proto-check    # fail if generated proto outputs are stale
 make web-deps       # install Flutter web client dependencies
@@ -68,8 +72,9 @@ roles, and known gaps,
 activation, and evaluation traces, [docs/pool.md](./docs/pool.md) for the pool
 and quota foundation, [docs/liquidity.md](./docs/liquidity.md) for the
 liquidity primitives and waterfall, [docs/collateral.md](./docs/collateral.md)
-for collateral primitives, and [docs/runtime.md](./docs/runtime.md) for runtime
-primitives.
+for collateral primitives, [docs/runtime.md](./docs/runtime.md) for runtime
+primitives, and [docs/simulator.md](./docs/simulator.md) for the deterministic
+simulator scenarios, invariants, and isolation gate.
 
 ## How we work
 

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/ugurkorkmaz/tranche/internal/api"
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/simulator"
 )
 
 func main() {
@@ -22,16 +25,24 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 1 {
-		return fmt.Errorf("usage: tranche <migrate|serve>")
+	if len(args) < 1 {
+		return fmt.Errorf("usage: tranche <migrate|serve|simulate>")
 	}
 	switch args[0] {
 	case "migrate":
+		if len(args) != 1 {
+			return fmt.Errorf("usage: tranche migrate")
+		}
 		return runMigrate()
 	case "serve":
+		if len(args) != 1 {
+			return fmt.Errorf("usage: tranche serve")
+		}
 		return runServe()
+	case "simulate":
+		return runSimulate(args[1:])
 	default:
-		return fmt.Errorf("usage: tranche <migrate|serve>")
+		return fmt.Errorf("usage: tranche <migrate|serve|simulate>")
 	}
 }
 
@@ -109,4 +120,56 @@ func runServe() error {
 		return serveErr
 	}
 	return shutdownErr
+}
+
+func runSimulate(args []string) error {
+	flags := flag.NewFlagSet("simulate", flag.ContinueOnError)
+	scenario := flags.String("scenario", simulator.ScenarioBaseline, "scenario name: baseline, delay_wave, early_exit, transfer_revision, stress")
+	seed := flags.Int64("seed", 1, "deterministic seed")
+	periods := flags.Int("periods", 6, "number of periods to close")
+	participants := flags.Int("participants", 6, "number of synthetic participants")
+	name := flags.String("name", "", "simulation run name")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("simulate: unexpected arguments: %v", flags.Args())
+	}
+	dsn, err := simulator.DatabaseURLFromEnv(os.Getenv)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return fmt.Errorf("connect simulation database: %w", err)
+	}
+	defer db.Close()
+	if err := db.Ping(ctx); err != nil {
+		return fmt.Errorf("ping simulation database: %w", err)
+	}
+	applied, err := database.Migrate(ctx, db)
+	if err != nil {
+		return fmt.Errorf("migrate simulation database: %w", err)
+	}
+	if len(applied) > 0 {
+		fmt.Fprintf(os.Stderr, "tranche: applied %d migrations to simulation database\n", len(applied))
+	}
+	report, err := simulator.Run(ctx, db, simulator.Options{
+		Scenario:     *scenario,
+		Seed:         *seed,
+		Periods:      int32(*periods),
+		Participants: *participants,
+		Name:         *name,
+	})
+	if err != nil {
+		return err
+	}
+	output, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode simulation report: %w", err)
+	}
+	fmt.Println(string(output))
+	return nil
 }

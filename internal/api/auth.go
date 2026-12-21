@@ -400,6 +400,10 @@ var methodPermissions = map[string]Role{
 
 var demoMethods = map[string]bool{
 	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": true,
+	"/tranche.runtime.v1.RuntimeService/CreateSimRun":        true,
+	"/tranche.runtime.v1.RuntimeService/StartSimRun":         true,
+	"/tranche.runtime.v1.RuntimeService/FinishSimRun":        true,
+	"/tranche.runtime.v1.RuntimeService/GetSimRun":           true,
 }
 
 // RequiredRoleForMethod returns the minimum role for a proto method.
