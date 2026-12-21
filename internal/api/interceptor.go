@@ -46,10 +46,12 @@ var readOnlyMethods = map[string]bool{
 	"/tranche.collateral.v1.CollateralService/ListDefaults":       true,
 	"/tranche.policy.v1.PolicyService/ListSigningKeys":            true,
 	"/tranche.policy.v1.PolicyService/GetPolicy":                  true,
+	"/tranche.policy.v1.PolicyService/ListEvalTraces":             true,
 	"/tranche.runtime.v1.RuntimeService/GetVirtualClock":          true,
 	"/tranche.runtime.v1.RuntimeService/ListBranches":             true,
 	"/tranche.runtime.v1.RuntimeService/GetSimRun":                true,
 	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":           true,
+	"/tranche.runtime.v1.RuntimeService/ListAuditLogs":            true,
 }
 
 // IsMutationMethod reports whether a full gRPC method name is a mutation and

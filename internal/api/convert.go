@@ -711,3 +711,18 @@ func toProtoBranch(item runtimepkg.Branch) *runtimev1.Branch {
 		UpdatedAt: protoTimestamp(item.UpdatedAt),
 	}
 }
+
+func toProtoEvalTrace(item policy.EvalTrace) *policyv1.EvalTrace {
+	return &policyv1.EvalTrace{
+		Id:            item.ID,
+		PolicyKey:     item.PolicyKey,
+		PolicyVersion: item.PolicyVersion,
+		ReasonCode:    reasonCodeToProto(item.ReasonCode),
+		InputDigest:   item.InputDigest,
+		InputSummary:  jsonText(item.InputSummary),
+		Result:        jsonText(item.Result),
+		DurationUs:    item.DurationUs,
+		SnapshotId:    item.SnapshotID,
+		CreatedAt:     protoTimestamp(item.CreatedAt),
+	}
+}

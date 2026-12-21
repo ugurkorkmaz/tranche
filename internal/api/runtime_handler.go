@@ -169,3 +169,26 @@ func (h *RuntimeHandler) ReplayOutboxEvent(ctx context.Context, req *runtimev1.R
 	}
 	return &runtimev1.ReplayOutboxEventResponse{Event: toProtoOutboxEvent(event)}, nil
 }
+
+func (h *RuntimeHandler) ListAuditLogs(ctx context.Context, req *runtimev1.ListAuditLogsRequest) (*runtimev1.ListAuditLogsResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	logs, err := runtimepkg.ListAuditLogs(ctx, tx, runtimepkg.ListAuditLogsInput{
+		ActorRef:   req.ActorRef,
+		Action:     req.Action,
+		EntityType: req.EntityType,
+		EntityID:   req.EntityId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := &runtimev1.ListAuditLogsResponse{
+		AuditLogs: make([]*runtimev1.AuditLog, 0, len(logs)),
+	}
+	for _, item := range logs {
+		response.AuditLogs = append(response.AuditLogs, toProtoAuditLog(item))
+	}
+	return response, nil
+}

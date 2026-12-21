@@ -35,6 +35,7 @@ const (
 	PolicyService_CreatePolicyVersion_FullMethodName   = "/tranche.policy.v1.PolicyService/CreatePolicyVersion"
 	PolicyService_ActivatePolicyVersion_FullMethodName = "/tranche.policy.v1.PolicyService/ActivatePolicyVersion"
 	PolicyService_Eval_FullMethodName                  = "/tranche.policy.v1.PolicyService/Eval"
+	PolicyService_ListEvalTraces_FullMethodName        = "/tranche.policy.v1.PolicyService/ListEvalTraces"
 )
 
 // PolicyServiceClient is the client API for PolicyService service.
@@ -45,8 +46,9 @@ const (
 // signed activation, and evaluation.
 //
 // Signing key, policy, version, and activation methods require the admin role.
-// Listing keys, reading a policy, and evaluating a version require the
-// operator role. Every mutation requires an idempotency_key.
+// Listing keys, reading a policy, evaluating a version, and listing evaluation
+// traces require the operator role. Every mutation requires an
+// idempotency_key.
 type PolicyServiceClient interface {
 	// Registers a public Ed25519 signing key for policy snapshots.
 	//
@@ -99,6 +101,15 @@ type PolicyServiceClient interface {
 	// returns the stored result without adding a new trace. Older signed
 	// versions can still be evaluated after a newer version becomes active.
 	Eval(ctx context.Context, in *EvalRequest, opts ...grpc.CallOption) (*EvalResponse, error)
+	// Lists immutable policy evaluation traces ordered by creation time
+	// descending, then id descending.
+	//
+	// Optional policy_key, policy_version, and reason_code filters narrow the
+	// result. policy_version must be positive when supplied. reason_code may be
+	// POLICY_APPROVED or POLICY_REJECTED. input_summary and result are returned
+	// as JSON text. The current handler returns all matching rows and leaves the
+	// page metadata unset. Requires the operator role.
+	ListEvalTraces(ctx context.Context, in *ListEvalTracesRequest, opts ...grpc.CallOption) (*ListEvalTracesResponse, error)
 }
 
 type policyServiceClient struct {
@@ -179,6 +190,16 @@ func (c *policyServiceClient) Eval(ctx context.Context, in *EvalRequest, opts ..
 	return out, nil
 }
 
+func (c *policyServiceClient) ListEvalTraces(ctx context.Context, in *ListEvalTracesRequest, opts ...grpc.CallOption) (*ListEvalTracesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListEvalTracesResponse)
+	err := c.cc.Invoke(ctx, PolicyService_ListEvalTraces_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PolicyServiceServer is the server API for PolicyService service.
 // All implementations must embed UnimplementedPolicyServiceServer
 // for forward compatibility.
@@ -187,8 +208,9 @@ func (c *policyServiceClient) Eval(ctx context.Context, in *EvalRequest, opts ..
 // signed activation, and evaluation.
 //
 // Signing key, policy, version, and activation methods require the admin role.
-// Listing keys, reading a policy, and evaluating a version require the
-// operator role. Every mutation requires an idempotency_key.
+// Listing keys, reading a policy, evaluating a version, and listing evaluation
+// traces require the operator role. Every mutation requires an
+// idempotency_key.
 type PolicyServiceServer interface {
 	// Registers a public Ed25519 signing key for policy snapshots.
 	//
@@ -241,6 +263,15 @@ type PolicyServiceServer interface {
 	// returns the stored result without adding a new trace. Older signed
 	// versions can still be evaluated after a newer version becomes active.
 	Eval(context.Context, *EvalRequest) (*EvalResponse, error)
+	// Lists immutable policy evaluation traces ordered by creation time
+	// descending, then id descending.
+	//
+	// Optional policy_key, policy_version, and reason_code filters narrow the
+	// result. policy_version must be positive when supplied. reason_code may be
+	// POLICY_APPROVED or POLICY_REJECTED. input_summary and result are returned
+	// as JSON text. The current handler returns all matching rows and leaves the
+	// page metadata unset. Requires the operator role.
+	ListEvalTraces(context.Context, *ListEvalTracesRequest) (*ListEvalTracesResponse, error)
 	mustEmbedUnimplementedPolicyServiceServer()
 }
 
@@ -271,6 +302,9 @@ func (UnimplementedPolicyServiceServer) ActivatePolicyVersion(context.Context, *
 }
 func (UnimplementedPolicyServiceServer) Eval(context.Context, *EvalRequest) (*EvalResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Eval not implemented")
+}
+func (UnimplementedPolicyServiceServer) ListEvalTraces(context.Context, *ListEvalTracesRequest) (*ListEvalTracesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListEvalTraces not implemented")
 }
 func (UnimplementedPolicyServiceServer) mustEmbedUnimplementedPolicyServiceServer() {}
 func (UnimplementedPolicyServiceServer) testEmbeddedByValue()                       {}
@@ -419,6 +453,24 @@ func _PolicyService_Eval_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PolicyService_ListEvalTraces_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListEvalTracesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PolicyServiceServer).ListEvalTraces(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PolicyService_ListEvalTraces_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PolicyServiceServer).ListEvalTraces(ctx, req.(*ListEvalTracesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PolicyService_ServiceDesc is the grpc.ServiceDesc for PolicyService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -453,6 +505,10 @@ var PolicyService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Eval",
 			Handler:    _PolicyService_Eval_Handler,
+		},
+		{
+			MethodName: "ListEvalTraces",
+			Handler:    _PolicyService_ListEvalTraces_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -1935,6 +1935,270 @@ func (x *EvalResponse) GetPolicyVersion() string {
 	return ""
 }
 
+// One immutable policy evaluation trace.
+//
+// Every non-replayed evaluation writes one trace row with the decision result,
+// reason code, input digest, normalized input summary, duration, and optional
+// signed snapshot reference.
+type EvalTrace struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unique trace identifier.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Stable policy key that was evaluated.
+	PolicyKey string `protobuf:"bytes,2,opt,name=policy_key,json=policyKey,proto3" json:"policy_key,omitempty"`
+	// Version number that was evaluated.
+	PolicyVersion int32 `protobuf:"varint,3,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	// Decision reason code, POLICY_APPROVED or POLICY_REJECTED.
+	ReasonCode v1.ReasonCode `protobuf:"varint,4,opt,name=reason_code,json=reasonCode,proto3,enum=tranche.common.v1.ReasonCode" json:"reason_code,omitempty"`
+	// SHA-256 digest of the deterministic protobuf bytes of the normalized
+	// evaluation context.
+	InputDigest []byte `protobuf:"bytes,5,opt,name=input_digest,json=inputDigest,proto3" json:"input_digest,omitempty"`
+	// JSON object text with the normalized input summary.
+	InputSummary string `protobuf:"bytes,6,opt,name=input_summary,json=inputSummary,proto3" json:"input_summary,omitempty"`
+	// JSON object text with the boolean evaluation result.
+	Result string `protobuf:"bytes,7,opt,name=result,proto3" json:"result,omitempty"`
+	// Evaluation duration in microseconds.
+	DurationUs int64 `protobuf:"varint,8,opt,name=duration_us,json=durationUs,proto3" json:"duration_us,omitempty"`
+	// Identifier of the signed policy snapshot used for the evaluation. It is
+	// empty only for legacy rows created before snapshots were enforced.
+	SnapshotId string `protobuf:"bytes,9,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	// Time when the trace row was written.
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EvalTrace) Reset() {
+	*x = EvalTrace{}
+	mi := &file_tranche_policy_v1_policy_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EvalTrace) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EvalTrace) ProtoMessage() {}
+
+func (x *EvalTrace) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_policy_v1_policy_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EvalTrace.ProtoReflect.Descriptor instead.
+func (*EvalTrace) Descriptor() ([]byte, []int) {
+	return file_tranche_policy_v1_policy_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *EvalTrace) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *EvalTrace) GetPolicyKey() string {
+	if x != nil {
+		return x.PolicyKey
+	}
+	return ""
+}
+
+func (x *EvalTrace) GetPolicyVersion() int32 {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return 0
+}
+
+func (x *EvalTrace) GetReasonCode() v1.ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return v1.ReasonCode(0)
+}
+
+func (x *EvalTrace) GetInputDigest() []byte {
+	if x != nil {
+		return x.InputDigest
+	}
+	return nil
+}
+
+func (x *EvalTrace) GetInputSummary() string {
+	if x != nil {
+		return x.InputSummary
+	}
+	return ""
+}
+
+func (x *EvalTrace) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *EvalTrace) GetDurationUs() int64 {
+	if x != nil {
+		return x.DurationUs
+	}
+	return 0
+}
+
+func (x *EvalTrace) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
+}
+
+func (x *EvalTrace) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+// Request to list immutable policy evaluation traces.
+type ListEvalTracesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional exact policy_key filter. Empty matches every policy key.
+	PolicyKey string `protobuf:"bytes,1,opt,name=policy_key,json=policyKey,proto3" json:"policy_key,omitempty"`
+	// Optional policy version filter. Zero matches every version; non-zero
+	// values must be positive.
+	PolicyVersion int32 `protobuf:"varint,2,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	// Optional decision reason code filter. UNSPECIFIED matches every decision.
+	ReasonCode v1.ReasonCode `protobuf:"varint,3,opt,name=reason_code,json=reasonCode,proto3,enum=tranche.common.v1.ReasonCode" json:"reason_code,omitempty"`
+	// Optional pagination input. It is reserved for future pagination; the
+	// current handler returns all matching traces.
+	Page          *v1.PageRequest `protobuf:"bytes,4,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEvalTracesRequest) Reset() {
+	*x = ListEvalTracesRequest{}
+	mi := &file_tranche_policy_v1_policy_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEvalTracesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEvalTracesRequest) ProtoMessage() {}
+
+func (x *ListEvalTracesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_policy_v1_policy_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEvalTracesRequest.ProtoReflect.Descriptor instead.
+func (*ListEvalTracesRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_policy_v1_policy_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ListEvalTracesRequest) GetPolicyKey() string {
+	if x != nil {
+		return x.PolicyKey
+	}
+	return ""
+}
+
+func (x *ListEvalTracesRequest) GetPolicyVersion() int32 {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return 0
+}
+
+func (x *ListEvalTracesRequest) GetReasonCode() v1.ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return v1.ReasonCode(0)
+}
+
+func (x *ListEvalTracesRequest) GetPage() *v1.PageRequest {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+// Response containing policy evaluation traces.
+type ListEvalTracesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Matching traces ordered by creation time descending, then id descending.
+	Traces []*EvalTrace `protobuf:"bytes,1,rep,name=traces,proto3" json:"traces,omitempty"`
+	// Page metadata. The current handler leaves this unset because all matching
+	// traces fit in one response.
+	Page          *v1.PageResponse `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListEvalTracesResponse) Reset() {
+	*x = ListEvalTracesResponse{}
+	mi := &file_tranche_policy_v1_policy_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListEvalTracesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListEvalTracesResponse) ProtoMessage() {}
+
+func (x *ListEvalTracesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_policy_v1_policy_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListEvalTracesResponse.ProtoReflect.Descriptor instead.
+func (*ListEvalTracesResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_policy_v1_policy_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *ListEvalTracesResponse) GetTraces() []*EvalTrace {
+	if x != nil {
+		return x.Traces
+	}
+	return nil
+}
+
+func (x *ListEvalTracesResponse) GetPage() *v1.PageResponse {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
 var File_tranche_policy_v1_policy_proto protoreflect.FileDescriptor
 
 const file_tranche_policy_v1_policy_proto_rawDesc = "" +
@@ -2080,7 +2344,34 @@ const file_tranche_policy_v1_policy_proto_rawDesc = "" +
 	"reasonCode\x12!\n" +
 	"\finput_digest\x18\x05 \x01(\fR\vinputDigest\x12\x19\n" +
 	"\btrace_id\x18\x06 \x01(\tR\atraceId\x12%\n" +
-	"\x0epolicy_version\x18\a \x01(\tR\rpolicyVersion*{\n" +
+	"\x0epolicy_version\x18\a \x01(\tR\rpolicyVersion\"\xfe\x02\n" +
+	"\tEvalTrace\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"\n" +
+	"policy_key\x18\x02 \x01(\tR\tpolicyKey\x12%\n" +
+	"\x0epolicy_version\x18\x03 \x01(\x05R\rpolicyVersion\x12>\n" +
+	"\vreason_code\x18\x04 \x01(\x0e2\x1d.tranche.common.v1.ReasonCodeR\n" +
+	"reasonCode\x12!\n" +
+	"\finput_digest\x18\x05 \x01(\fR\vinputDigest\x12#\n" +
+	"\rinput_summary\x18\x06 \x01(\tR\finputSummary\x12\x16\n" +
+	"\x06result\x18\a \x01(\tR\x06result\x12\x1f\n" +
+	"\vduration_us\x18\b \x01(\x03R\n" +
+	"durationUs\x12\x1f\n" +
+	"\vsnapshot_id\x18\t \x01(\tR\n" +
+	"snapshotId\x129\n" +
+	"\n" +
+	"created_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xd1\x01\n" +
+	"\x15ListEvalTracesRequest\x12\x1d\n" +
+	"\n" +
+	"policy_key\x18\x01 \x01(\tR\tpolicyKey\x12%\n" +
+	"\x0epolicy_version\x18\x02 \x01(\x05R\rpolicyVersion\x12>\n" +
+	"\vreason_code\x18\x03 \x01(\x0e2\x1d.tranche.common.v1.ReasonCodeR\n" +
+	"reasonCode\x122\n" +
+	"\x04page\x18\x04 \x01(\v2\x1e.tranche.common.v1.PageRequestR\x04page\"\x83\x01\n" +
+	"\x16ListEvalTracesResponse\x124\n" +
+	"\x06traces\x18\x01 \x03(\v2\x1c.tranche.policy.v1.EvalTraceR\x06traces\x123\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page*{\n" +
 	"\fPolicyStatus\x12\x1d\n" +
 	"\x19POLICY_STATUS_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13POLICY_STATUS_DRAFT\x10\x01\x12\x18\n" +
@@ -2095,7 +2386,7 @@ const file_tranche_policy_v1_policy_proto_rawDesc = "" +
 	"\x10SigningKeyStatus\x12\"\n" +
 	"\x1eSIGNING_KEY_STATUS_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19SIGNING_KEY_STATUS_ACTIVE\x10\x01\x12\x1e\n" +
-	"\x1aSIGNING_KEY_STATUS_RETIRED\x10\x022\xf9\a\n" +
+	"\x1aSIGNING_KEY_STATUS_RETIRED\x10\x022\x81\t\n" +
 	"\rPolicyService\x12\x95\x01\n" +
 	"\x12RegisterSigningKey\x12,.tranche.policy.v1.RegisterSigningKeyRequest\x1a-.tranche.policy.v1.RegisterSigningKeyResponse\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\"\x17/v1/policy-signing-keys\x12\x89\x01\n" +
 	"\x0fListSigningKeys\x12).tranche.policy.v1.ListSigningKeysRequest\x1a*.tranche.policy.v1.ListSigningKeysResponse\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/v1/policy-signing-keys\x12x\n" +
@@ -2103,7 +2394,8 @@ const file_tranche_policy_v1_policy_proto_rawDesc = "" +
 	"\tGetPolicy\x12#.tranche.policy.v1.GetPolicyRequest\x1a$.tranche.policy.v1.GetPolicyResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/policies/{policy_key}\x12\xa3\x01\n" +
 	"\x13CreatePolicyVersion\x12-.tranche.policy.v1.CreatePolicyVersionRequest\x1a..tranche.policy.v1.CreatePolicyVersionResponse\"-\x82\xd3\xe4\x93\x02':\x01*\"\"/v1/policies/{policy_key}/versions\x12\xbc\x01\n" +
 	"\x15ActivatePolicyVersion\x12/.tranche.policy.v1.ActivatePolicyVersionRequest\x1a0.tranche.policy.v1.ActivatePolicyVersionResponse\"@\x82\xd3\xe4\x93\x02::\x01*\"5/v1/policies/{policy_key}/versions/{version}/activate\x12j\n" +
-	"\x04Eval\x12\x1e.tranche.policy.v1.EvalRequest\x1a\x1f.tranche.policy.v1.EvalResponse\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/v1/policy-evaluationsBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1;policyv1b\x06proto3"
+	"\x04Eval\x12\x1e.tranche.policy.v1.EvalRequest\x1a\x1f.tranche.policy.v1.EvalResponse\"!\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/v1/policy-evaluations\x12\x85\x01\n" +
+	"\x0eListEvalTraces\x12(.tranche.policy.v1.ListEvalTracesRequest\x1a).tranche.policy.v1.ListEvalTracesResponse\"\x1e\x82\xd3\xe4\x93\x02\x18\x12\x16/v1/policy-eval-tracesBBZ@github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1;policyv1b\x06proto3"
 
 var (
 	file_tranche_policy_v1_policy_proto_rawDescOnce sync.Once
@@ -2118,7 +2410,7 @@ func file_tranche_policy_v1_policy_proto_rawDescGZIP() []byte {
 }
 
 var file_tranche_policy_v1_policy_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_tranche_policy_v1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_tranche_policy_v1_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_tranche_policy_v1_policy_proto_goTypes = []any{
 	(PolicyStatus)(0),                     // 0: tranche.policy.v1.PolicyStatus
 	(PolicyVersionStatus)(0),              // 1: tranche.policy.v1.PolicyVersionStatus
@@ -2146,42 +2438,45 @@ var file_tranche_policy_v1_policy_proto_goTypes = []any{
 	(*ActivatePolicyVersionResponse)(nil), // 23: tranche.policy.v1.ActivatePolicyVersionResponse
 	(*EvalRequest)(nil),                   // 24: tranche.policy.v1.EvalRequest
 	(*EvalResponse)(nil),                  // 25: tranche.policy.v1.EvalResponse
-	(*timestamppb.Timestamp)(nil),         // 26: google.protobuf.Timestamp
-	(*v1.CurrencySpec)(nil),               // 27: tranche.common.v1.CurrencySpec
-	(*v1.Money)(nil),                      // 28: tranche.common.v1.Money
-	(*v1.PageRequest)(nil),                // 29: tranche.common.v1.PageRequest
-	(*v1.PageResponse)(nil),               // 30: tranche.common.v1.PageResponse
-	(v1.ReasonCode)(0),                    // 31: tranche.common.v1.ReasonCode
+	(*EvalTrace)(nil),                     // 26: tranche.policy.v1.EvalTrace
+	(*ListEvalTracesRequest)(nil),         // 27: tranche.policy.v1.ListEvalTracesRequest
+	(*ListEvalTracesResponse)(nil),        // 28: tranche.policy.v1.ListEvalTracesResponse
+	(*timestamppb.Timestamp)(nil),         // 29: google.protobuf.Timestamp
+	(*v1.CurrencySpec)(nil),               // 30: tranche.common.v1.CurrencySpec
+	(*v1.Money)(nil),                      // 31: tranche.common.v1.Money
+	(*v1.PageRequest)(nil),                // 32: tranche.common.v1.PageRequest
+	(*v1.PageResponse)(nil),               // 33: tranche.common.v1.PageResponse
+	(v1.ReasonCode)(0),                    // 34: tranche.common.v1.ReasonCode
 }
 var file_tranche_policy_v1_policy_proto_depIdxs = []int32{
 	2,  // 0: tranche.policy.v1.SigningKey.status:type_name -> tranche.policy.v1.SigningKeyStatus
-	26, // 1: tranche.policy.v1.SigningKey.created_at:type_name -> google.protobuf.Timestamp
-	26, // 2: tranche.policy.v1.SigningKey.retired_at:type_name -> google.protobuf.Timestamp
-	26, // 3: tranche.policy.v1.SignedPolicySnapshot.signed_at:type_name -> google.protobuf.Timestamp
+	29, // 1: tranche.policy.v1.SigningKey.created_at:type_name -> google.protobuf.Timestamp
+	29, // 2: tranche.policy.v1.SigningKey.retired_at:type_name -> google.protobuf.Timestamp
+	29, // 3: tranche.policy.v1.SignedPolicySnapshot.signed_at:type_name -> google.protobuf.Timestamp
 	0,  // 4: tranche.policy.v1.Policy.status:type_name -> tranche.policy.v1.PolicyStatus
-	26, // 5: tranche.policy.v1.Policy.created_at:type_name -> google.protobuf.Timestamp
-	26, // 6: tranche.policy.v1.Policy.updated_at:type_name -> google.protobuf.Timestamp
+	29, // 5: tranche.policy.v1.Policy.created_at:type_name -> google.protobuf.Timestamp
+	29, // 6: tranche.policy.v1.Policy.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 7: tranche.policy.v1.PolicyVersion.status:type_name -> tranche.policy.v1.PolicyVersionStatus
-	26, // 8: tranche.policy.v1.PolicyVersion.created_at:type_name -> google.protobuf.Timestamp
-	26, // 9: tranche.policy.v1.PolicyVersion.activated_at:type_name -> google.protobuf.Timestamp
+	29, // 8: tranche.policy.v1.PolicyVersion.created_at:type_name -> google.protobuf.Timestamp
+	29, // 9: tranche.policy.v1.PolicyVersion.activated_at:type_name -> google.protobuf.Timestamp
 	4,  // 10: tranche.policy.v1.PolicyVersion.snapshot:type_name -> tranche.policy.v1.SignedPolicySnapshot
-	27, // 11: tranche.policy.v1.EvalPoolContext.currency:type_name -> tranche.common.v1.CurrencySpec
-	28, // 12: tranche.policy.v1.EvalPoolContext.available_pool_cash:type_name -> tranche.common.v1.Money
-	28, // 13: tranche.policy.v1.EvalQuotaContext.target_amount:type_name -> tranche.common.v1.Money
-	28, // 14: tranche.policy.v1.EvalQuotaContext.paid_amount:type_name -> tranche.common.v1.Money
-	28, // 15: tranche.policy.v1.EvalQuotaContext.installment_amount:type_name -> tranche.common.v1.Money
-	28, // 16: tranche.policy.v1.EvalLiquidityContext.reserve_available:type_name -> tranche.common.v1.Money
-	28, // 17: tranche.policy.v1.EvalLiquidityContext.bridge_capacity:type_name -> tranche.common.v1.Money
-	28, // 18: tranche.policy.v1.EvalLiquidityContext.bridge_outstanding:type_name -> tranche.common.v1.Money
-	26, // 19: tranche.policy.v1.EvalClockContext.now:type_name -> google.protobuf.Timestamp
+	30, // 11: tranche.policy.v1.EvalPoolContext.currency:type_name -> tranche.common.v1.CurrencySpec
+	31, // 12: tranche.policy.v1.EvalPoolContext.available_pool_cash:type_name -> tranche.common.v1.Money
+	31, // 13: tranche.policy.v1.EvalQuotaContext.target_amount:type_name -> tranche.common.v1.Money
+	31, // 14: tranche.policy.v1.EvalQuotaContext.paid_amount:type_name -> tranche.common.v1.Money
+	31, // 15: tranche.policy.v1.EvalQuotaContext.installment_amount:type_name -> tranche.common.v1.Money
+	31, // 16: tranche.policy.v1.EvalLiquidityContext.reserve_available:type_name -> tranche.common.v1.Money
+	31, // 17: tranche.policy.v1.EvalLiquidityContext.bridge_capacity:type_name -> tranche.common.v1.Money
+	31, // 18: tranche.policy.v1.EvalLiquidityContext.bridge_outstanding:type_name -> tranche.common.v1.Money
+	29, // 19: tranche.policy.v1.EvalClockContext.now:type_name -> google.protobuf.Timestamp
 	7,  // 20: tranche.policy.v1.EvalContext.pool:type_name -> tranche.policy.v1.EvalPoolContext
 	8,  // 21: tranche.policy.v1.EvalContext.quota:type_name -> tranche.policy.v1.EvalQuotaContext
 	9,  // 22: tranche.policy.v1.EvalContext.liquidity:type_name -> tranche.policy.v1.EvalLiquidityContext
 	10, // 23: tranche.policy.v1.EvalContext.clock:type_name -> tranche.policy.v1.EvalClockContext
 	3,  // 24: tranche.policy.v1.RegisterSigningKeyResponse.signing_key:type_name -> tranche.policy.v1.SigningKey
-	29, // 25: tranche.policy.v1.ListSigningKeysRequest.page:type_name -> tranche.common.v1.PageRequest
+	32, // 25: tranche.policy.v1.ListSigningKeysRequest.page:type_name -> tranche.common.v1.PageRequest
 	3,  // 26: tranche.policy.v1.ListSigningKeysResponse.signing_keys:type_name -> tranche.policy.v1.SigningKey
-	30, // 27: tranche.policy.v1.ListSigningKeysResponse.page:type_name -> tranche.common.v1.PageResponse
+	33, // 27: tranche.policy.v1.ListSigningKeysResponse.page:type_name -> tranche.common.v1.PageResponse
 	5,  // 28: tranche.policy.v1.CreatePolicyResponse.policy:type_name -> tranche.policy.v1.Policy
 	5,  // 29: tranche.policy.v1.GetPolicyResponse.policy:type_name -> tranche.policy.v1.Policy
 	6,  // 30: tranche.policy.v1.GetPolicyResponse.versions:type_name -> tranche.policy.v1.PolicyVersion
@@ -2189,26 +2484,34 @@ var file_tranche_policy_v1_policy_proto_depIdxs = []int32{
 	4,  // 32: tranche.policy.v1.ActivatePolicyVersionRequest.snapshot:type_name -> tranche.policy.v1.SignedPolicySnapshot
 	6,  // 33: tranche.policy.v1.ActivatePolicyVersionResponse.policy_version:type_name -> tranche.policy.v1.PolicyVersion
 	11, // 34: tranche.policy.v1.EvalRequest.context:type_name -> tranche.policy.v1.EvalContext
-	31, // 35: tranche.policy.v1.EvalResponse.reason_code:type_name -> tranche.common.v1.ReasonCode
-	12, // 36: tranche.policy.v1.PolicyService.RegisterSigningKey:input_type -> tranche.policy.v1.RegisterSigningKeyRequest
-	14, // 37: tranche.policy.v1.PolicyService.ListSigningKeys:input_type -> tranche.policy.v1.ListSigningKeysRequest
-	16, // 38: tranche.policy.v1.PolicyService.CreatePolicy:input_type -> tranche.policy.v1.CreatePolicyRequest
-	18, // 39: tranche.policy.v1.PolicyService.GetPolicy:input_type -> tranche.policy.v1.GetPolicyRequest
-	20, // 40: tranche.policy.v1.PolicyService.CreatePolicyVersion:input_type -> tranche.policy.v1.CreatePolicyVersionRequest
-	22, // 41: tranche.policy.v1.PolicyService.ActivatePolicyVersion:input_type -> tranche.policy.v1.ActivatePolicyVersionRequest
-	24, // 42: tranche.policy.v1.PolicyService.Eval:input_type -> tranche.policy.v1.EvalRequest
-	13, // 43: tranche.policy.v1.PolicyService.RegisterSigningKey:output_type -> tranche.policy.v1.RegisterSigningKeyResponse
-	15, // 44: tranche.policy.v1.PolicyService.ListSigningKeys:output_type -> tranche.policy.v1.ListSigningKeysResponse
-	17, // 45: tranche.policy.v1.PolicyService.CreatePolicy:output_type -> tranche.policy.v1.CreatePolicyResponse
-	19, // 46: tranche.policy.v1.PolicyService.GetPolicy:output_type -> tranche.policy.v1.GetPolicyResponse
-	21, // 47: tranche.policy.v1.PolicyService.CreatePolicyVersion:output_type -> tranche.policy.v1.CreatePolicyVersionResponse
-	23, // 48: tranche.policy.v1.PolicyService.ActivatePolicyVersion:output_type -> tranche.policy.v1.ActivatePolicyVersionResponse
-	25, // 49: tranche.policy.v1.PolicyService.Eval:output_type -> tranche.policy.v1.EvalResponse
-	43, // [43:50] is the sub-list for method output_type
-	36, // [36:43] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	34, // 35: tranche.policy.v1.EvalResponse.reason_code:type_name -> tranche.common.v1.ReasonCode
+	34, // 36: tranche.policy.v1.EvalTrace.reason_code:type_name -> tranche.common.v1.ReasonCode
+	29, // 37: tranche.policy.v1.EvalTrace.created_at:type_name -> google.protobuf.Timestamp
+	34, // 38: tranche.policy.v1.ListEvalTracesRequest.reason_code:type_name -> tranche.common.v1.ReasonCode
+	32, // 39: tranche.policy.v1.ListEvalTracesRequest.page:type_name -> tranche.common.v1.PageRequest
+	26, // 40: tranche.policy.v1.ListEvalTracesResponse.traces:type_name -> tranche.policy.v1.EvalTrace
+	33, // 41: tranche.policy.v1.ListEvalTracesResponse.page:type_name -> tranche.common.v1.PageResponse
+	12, // 42: tranche.policy.v1.PolicyService.RegisterSigningKey:input_type -> tranche.policy.v1.RegisterSigningKeyRequest
+	14, // 43: tranche.policy.v1.PolicyService.ListSigningKeys:input_type -> tranche.policy.v1.ListSigningKeysRequest
+	16, // 44: tranche.policy.v1.PolicyService.CreatePolicy:input_type -> tranche.policy.v1.CreatePolicyRequest
+	18, // 45: tranche.policy.v1.PolicyService.GetPolicy:input_type -> tranche.policy.v1.GetPolicyRequest
+	20, // 46: tranche.policy.v1.PolicyService.CreatePolicyVersion:input_type -> tranche.policy.v1.CreatePolicyVersionRequest
+	22, // 47: tranche.policy.v1.PolicyService.ActivatePolicyVersion:input_type -> tranche.policy.v1.ActivatePolicyVersionRequest
+	24, // 48: tranche.policy.v1.PolicyService.Eval:input_type -> tranche.policy.v1.EvalRequest
+	27, // 49: tranche.policy.v1.PolicyService.ListEvalTraces:input_type -> tranche.policy.v1.ListEvalTracesRequest
+	13, // 50: tranche.policy.v1.PolicyService.RegisterSigningKey:output_type -> tranche.policy.v1.RegisterSigningKeyResponse
+	15, // 51: tranche.policy.v1.PolicyService.ListSigningKeys:output_type -> tranche.policy.v1.ListSigningKeysResponse
+	17, // 52: tranche.policy.v1.PolicyService.CreatePolicy:output_type -> tranche.policy.v1.CreatePolicyResponse
+	19, // 53: tranche.policy.v1.PolicyService.GetPolicy:output_type -> tranche.policy.v1.GetPolicyResponse
+	21, // 54: tranche.policy.v1.PolicyService.CreatePolicyVersion:output_type -> tranche.policy.v1.CreatePolicyVersionResponse
+	23, // 55: tranche.policy.v1.PolicyService.ActivatePolicyVersion:output_type -> tranche.policy.v1.ActivatePolicyVersionResponse
+	25, // 56: tranche.policy.v1.PolicyService.Eval:output_type -> tranche.policy.v1.EvalResponse
+	28, // 57: tranche.policy.v1.PolicyService.ListEvalTraces:output_type -> tranche.policy.v1.ListEvalTracesResponse
+	50, // [50:58] is the sub-list for method output_type
+	42, // [42:50] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_tranche_policy_v1_policy_proto_init() }
@@ -2222,7 +2525,7 @@ func file_tranche_policy_v1_policy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tranche_policy_v1_policy_proto_rawDesc), len(file_tranche_policy_v1_policy_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   23,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

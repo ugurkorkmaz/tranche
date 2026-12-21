@@ -44,6 +44,11 @@ transaction:
 `DELETE` grant and a trigger rejects both for every role. If the caller's
 transaction rolls back, the audit row rolls back with it.
 
+`ListAuditLogs` returns immutable audit rows ordered by `created_at DESC, id
+DESC`. Optional exact filters narrow by `actor_ref`, `action`, `entity_type`,
+and `entity_id`; a non-empty `entity_id` must be a UUID. The public API exposes
+it as `RuntimeService.ListAuditLogs` (`GET /v1/audit-logs`) for operators.
+
 ## PostgreSQL state machine
 
 `TransitionState` persists a generic expected-state transition:
@@ -120,5 +125,5 @@ in #13.
 
 ## Scope boundary
 
-This slice does not implement API handlers, automatic outbox emission from
-domain commands, or the simulation scenario engine.
+This slice does not implement automatic outbox emission from domain commands
+or the simulation scenario engine.

@@ -22,8 +22,9 @@ import "tranche/common/v1/common.proto";
 // signed activation, and evaluation.
 //
 // Signing key, policy, version, and activation methods require the admin role.
-// Listing keys, reading a policy, and evaluating a version require the
-// operator role. Every mutation requires an idempotency_key.
+// Listing keys, reading a policy, evaluating a version, and listing evaluation
+// traces require the operator role. Every mutation requires an
+// idempotency_key.
 service PolicyService {
   // Registers a public Ed25519 signing key for policy snapshots.
   //
@@ -113,6 +114,20 @@ service PolicyService {
     option (google.api.http) = {
       post: "/v1/policy-evaluations"
       body: "*"
+    };
+  }
+
+  // Lists immutable policy evaluation traces ordered by creation time
+  // descending, then id descending.
+  //
+  // Optional policy_key, policy_version, and reason_code filters narrow the
+  // result. policy_version must be positive when supplied. reason_code may be
+  // POLICY_APPROVED or POLICY_REJECTED. input_summary and result are returned
+  // as JSON text. The current handler returns all matching rows and leaves the
+  // page metadata unset. Requires the operator role.
+  rpc ListEvalTraces(ListEvalTracesRequest) returns (ListEvalTracesResponse) {
+    option (google.api.http) = {
+      get: "/v1/policy-eval-traces"
     };
   }
 }
@@ -472,4 +487,57 @@ message EvalResponse {
   string trace_id = 6;
   // Policy version label in the form "<policy_key>@<version>".
   string policy_version = 7;
+}
+
+// One immutable policy evaluation trace.
+//
+// Every non-replayed evaluation writes one trace row with the decision result,
+// reason code, input digest, normalized input summary, duration, and optional
+// signed snapshot reference.
+message EvalTrace {
+  // Unique trace identifier.
+  string id = 1;
+  // Stable policy key that was evaluated.
+  string policy_key = 2;
+  // Version number that was evaluated.
+  int32 policy_version = 3;
+  // Decision reason code, POLICY_APPROVED or POLICY_REJECTED.
+  tranche.common.v1.ReasonCode reason_code = 4;
+  // SHA-256 digest of the deterministic protobuf bytes of the normalized
+  // evaluation context.
+  bytes input_digest = 5;
+  // JSON object text with the normalized input summary.
+  string input_summary = 6;
+  // JSON object text with the boolean evaluation result.
+  string result = 7;
+  // Evaluation duration in microseconds.
+  int64 duration_us = 8;
+  // Identifier of the signed policy snapshot used for the evaluation. It is
+  // empty only for legacy rows created before snapshots were enforced.
+  string snapshot_id = 9;
+  // Time when the trace row was written.
+  google.protobuf.Timestamp created_at = 10;
+}
+
+// Request to list immutable policy evaluation traces.
+message ListEvalTracesRequest {
+  // Optional exact policy_key filter. Empty matches every policy key.
+  string policy_key = 1;
+  // Optional policy version filter. Zero matches every version; non-zero
+  // values must be positive.
+  int32 policy_version = 2;
+  // Optional decision reason code filter. UNSPECIFIED matches every decision.
+  tranche.common.v1.ReasonCode reason_code = 3;
+  // Optional pagination input. It is reserved for future pagination; the
+  // current handler returns all matching traces.
+  tranche.common.v1.PageRequest page = 4;
+}
+
+// Response containing policy evaluation traces.
+message ListEvalTracesResponse {
+  // Matching traces ordered by creation time descending, then id descending.
+  repeated EvalTrace traces = 1;
+  // Page metadata. The current handler leaves this unset because all matching
+  // traces fit in one response.
+  tranche.common.v1.PageResponse page = 2;
 }

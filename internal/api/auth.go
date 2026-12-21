@@ -383,6 +383,7 @@ var methodPermissions = map[string]Role{
 	"/tranche.policy.v1.PolicyService/CreatePolicyVersion":   RoleAdmin,
 	"/tranche.policy.v1.PolicyService/ActivatePolicyVersion": RoleAdmin,
 	"/tranche.policy.v1.PolicyService/Eval":                  RoleOperator,
+	"/tranche.policy.v1.PolicyService/ListEvalTraces":        RoleOperator,
 
 	"/tranche.runtime.v1.RuntimeService/GetVirtualClock":     RoleMember,
 	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": RoleOperator,
@@ -393,6 +394,7 @@ var methodPermissions = map[string]Role{
 	"/tranche.runtime.v1.RuntimeService/FinishSimRun":        RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/GetSimRun":           RoleMember,
 	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":      RoleOperator,
+	"/tranche.runtime.v1.RuntimeService/ListAuditLogs":       RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ReplayOutboxEvent":   RoleOperator,
 }
 

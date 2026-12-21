@@ -763,6 +763,33 @@ class ApiClient {
     return LedgerTransactionInfo.fromJson(mapFrom(json['transaction']));
   }
 
+  Future<List<AuditLogInfo>> listAuditLogs({
+    String actorRef = '',
+    String action = '',
+    String entityType = '',
+    String entityId = '',
+  }) async {
+    final json = await _get(
+      '/v1/audit-logs${_query(<String, String>{'actor_ref': actorRef, 'action': action, 'entity_type': entityType, 'entity_id': entityId})}',
+    );
+    return mapListFrom(json['audit_logs'])
+        .map(AuditLogInfo.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<List<EvalTraceInfo>> listEvalTraces({
+    String policyKey = '',
+    int policyVersion = 0,
+    String reasonCode = '',
+  }) async {
+    final json = await _get(
+      '/v1/policy-eval-traces${_query(<String, String>{'policy_key': policyKey, 'policy_version': policyVersion > 0 ? '$policyVersion' : '', 'reason_code': reasonCode})}',
+    );
+    return mapListFrom(json['traces'])
+        .map(EvalTraceInfo.fromJson)
+        .toList(growable: false);
+  }
+
   Future<OutboxEventInfo> getOutboxEvent(String eventId) async {
     final json = await _get(
       '/v1/outbox-events/${Uri.encodeComponent(eventId)}',

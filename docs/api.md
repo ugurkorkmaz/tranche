@@ -97,8 +97,8 @@ explicit minimum role:
   request early exit; request quota transfer.
 - `operator`: pool lifecycle and delivery operations, liquidity operations,
   collateral, lien, and default operations, ledger operations, policy
-  evaluation and reads, virtual clock advance, branch writes, simulation runs,
-  and outbox reads and replay.
+  evaluation, trace reads, and policy reads, virtual clock advance, branch
+  writes, simulation runs, audit log reads, and outbox reads and replay.
 - `admin`: policy signing keys, policy creation, policy versions, and
   activation; admins satisfy every role.
 
@@ -126,9 +126,10 @@ handling, and error mapping apply equally to gRPC and REST requests.
   posting, early exit request/get, exit installment settlement, and quota
   transfer create/get with the real collateral gate.
 - Policy: signing keys (register/list), policies, versions, signed activation,
-  and evaluation.
+  evaluation, and evaluation trace listing (`GET /v1/policy-eval-traces`).
 - Runtime: virtual clock (read/advance), branches (create/list), sim run
-  lifecycle (create/start/finish/get), and outbox get/replay.
+  lifecycle (create/start/finish/get), audit log listing
+  (`GET /v1/audit-logs`), and outbox get/replay.
 - Liquidity: liquidity position, reserve configuration, bridge facility
   create/list, tranche open/draw/repay, slip recording, and period-close
   waterfall with conservation report.

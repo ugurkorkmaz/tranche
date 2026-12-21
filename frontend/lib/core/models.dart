@@ -1278,3 +1278,84 @@ class QuotaTransferResult {
     );
   }
 }
+
+class AuditLogInfo {
+  const AuditLogInfo({
+    required this.id,
+    required this.actorRef,
+    required this.action,
+    required this.entityType,
+    required this.entityId,
+    required this.policyVersion,
+    required this.reasonCode,
+    required this.metadata,
+    required this.createdAt,
+  });
+
+  final int id;
+  final String actorRef;
+  final String action;
+  final String entityType;
+  final String entityId;
+  final String policyVersion;
+  final String reasonCode;
+  final String metadata;
+  final DateTime? createdAt;
+
+  factory AuditLogInfo.fromJson(Map<String, dynamic> json) {
+    return AuditLogInfo(
+      id: intFrom(json['id']),
+      actorRef: stringFrom(json['actor_ref']),
+      action: stringFrom(json['action']),
+      entityType: stringFrom(json['entity_type']),
+      entityId: stringFrom(json['entity_id']),
+      policyVersion: stringFrom(json['policy_version']),
+      reasonCode: stringFrom(json['reason_code']),
+      metadata: stringFrom(json['metadata']),
+      createdAt: dateFrom(json['created_at']),
+    );
+  }
+}
+
+class EvalTraceInfo {
+  const EvalTraceInfo({
+    required this.id,
+    required this.policyKey,
+    required this.policyVersion,
+    required this.reasonCode,
+    required this.inputDigest,
+    required this.inputSummary,
+    required this.result,
+    required this.durationUs,
+    required this.snapshotId,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String policyKey;
+  final int policyVersion;
+  final String reasonCode;
+  final String inputDigest;
+  final String inputSummary;
+  final String result;
+  final int durationUs;
+  final String snapshotId;
+  final DateTime? createdAt;
+
+  String get policyLabel => '$policyKey@$policyVersion';
+
+  factory EvalTraceInfo.fromJson(Map<String, dynamic> json) {
+    return EvalTraceInfo(
+      id: stringFrom(json['id']),
+      policyKey: stringFrom(json['policy_key']),
+      policyVersion: intFrom(json['policy_version']),
+      reasonCode: stringFrom(json['reason_code']),
+      inputDigest: stringFrom(json['input_digest']),
+      inputSummary: stringFrom(json['input_summary']),
+      result: stringFrom(json['result']),
+      durationUs: intFrom(json['duration_us']),
+      snapshotId: stringFrom(json['snapshot_id']),
+      createdAt: dateFrom(json['created_at']),
+    );
+  }
+}

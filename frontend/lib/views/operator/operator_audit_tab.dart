@@ -32,17 +32,128 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
   Object? _eventError;
   OutboxEventInfo? _event;
 
+  final _auditActor = TextEditingController();
+  final _auditAction = TextEditingController();
+  final _auditEntityType = TextEditingController();
+  final _auditEntityId = TextEditingController();
+  bool _auditBusy = false;
+  Object? _auditError;
+  List<AuditLogInfo>? _auditLogs;
+
+  final _tracePolicyKey = TextEditingController();
+  final _traceVersion = TextEditingController();
+  String _traceReason = 'REASON_CODE_UNSPECIFIED';
+  bool _traceBusy = false;
+  Object? _traceError;
+  List<EvalTraceInfo>? _evalTraces;
+
   @override
   void initState() {
     super.initState();
     _loadAccounts();
+    _loadAuditLogs();
+    _loadEvalTraces();
   }
 
   @override
   void dispose() {
     _transactionId.dispose();
     _eventId.dispose();
+    _auditActor.dispose();
+    _auditAction.dispose();
+    _auditEntityType.dispose();
+    _auditEntityId.dispose();
+    _tracePolicyKey.dispose();
+    _traceVersion.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadAuditLogs() async {
+    final api = widget.controller.api;
+    if (api == null) return;
+    setState(() {
+      _auditBusy = true;
+      _auditError = null;
+    });
+    try {
+      final logs = await api.listAuditLogs(
+        actorRef: _auditActor.text.trim(),
+        action: _auditAction.text.trim(),
+        entityType: _auditEntityType.text.trim(),
+        entityId: _auditEntityId.text.trim(),
+      );
+      if (!mounted) return;
+      setState(() {
+        _auditBusy = false;
+        _auditLogs = logs;
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _auditBusy = false;
+        _auditError = error;
+      });
+    }
+  }
+
+  Future<void> _resetAuditFilters() async {
+    _auditActor.clear();
+    _auditAction.clear();
+    _auditEntityType.clear();
+    _auditEntityId.clear();
+    await _loadAuditLogs();
+  }
+
+  Future<void> _loadEvalTraces() async {
+    final api = widget.controller.api;
+    if (api == null) return;
+    final versionText = _traceVersion.text.trim();
+    var version = 0;
+    if (versionText.isNotEmpty) {
+      final parsed = int.tryParse(versionText);
+      if (parsed == null || parsed <= 0) {
+        setState(
+          () => _traceError = const ApiException(
+            statusCode: null,
+            code: 'REQUEST_VALIDATION_FAILED',
+            message: 'Politika sürümü pozitif bir tam sayı olmalıdır.',
+          ),
+        );
+        return;
+      }
+      version = parsed;
+    }
+    setState(() {
+      _traceBusy = true;
+      _traceError = null;
+    });
+    try {
+      final traces = await api.listEvalTraces(
+        policyKey: _tracePolicyKey.text.trim(),
+        policyVersion: version,
+        reasonCode: _traceReason == 'REASON_CODE_UNSPECIFIED'
+            ? ''
+            : _traceReason,
+      );
+      if (!mounted) return;
+      setState(() {
+        _traceBusy = false;
+        _evalTraces = traces;
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _traceBusy = false;
+        _traceError = error;
+      });
+    }
+  }
+
+  Future<void> _resetTraceFilters() async {
+    _tracePolicyKey.clear();
+    _traceVersion.clear();
+    setState(() => _traceReason = 'REASON_CODE_UNSPECIFIED');
+    await _loadEvalTraces();
   }
 
   Future<void> _loadAccounts() async {
@@ -168,9 +279,13 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
         const InlineBanner(
           icon: Icons.info_outline_rounded,
           message:
-              'Bu sürümde açık denetim yüzeyleri: hesap planı, muhasebe işlemi sorgulama, olay kuyruğu kaydı sorgulama/yeniden kuyruklama ve Teminat sekmesindeki temerrüt adım geçmişi. '
-              'Denetim günlüğü ve politika değerlendirme izi listeleme şimdilik yalnızca iç API’lerde bulunur.',
+              'Denetim günlüğü ve politika değerlendirme izleri salt okunur listelerden gelir. '
+              'Hesap planı, muhasebe işlemi, olay kuyruğu ve Teminat sekmesindeki temerrüt adım geçmişi diğer denetim yüzeyleridir.',
         ),
+        const SizedBox(height: 16),
+        _buildAuditLogsCard(),
+        const SizedBox(height: 16),
+        _buildEvalTracesCard(),
         const SizedBox(height: 16),
         _buildAccountsCard(),
         const SizedBox(height: 16),
@@ -178,6 +293,363 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
         const SizedBox(height: 16),
         _buildOutboxCard(),
       ],
+    );
+  }
+
+  Widget _buildAuditLogsCard() {
+    final logs = _auditLogs;
+    return SectionCard(
+      title: 'Denetim günlüğü',
+      subtitle: 'Komut işlemleriyle aynı transaction içinde yazılan değiştirilemez denetim kayıtları; en yeniden eskiye sıralanır.',
+      trailing: OutlinedButton.icon(
+        onPressed: _auditBusy ? null : _loadAuditLogs,
+        icon: _auditBusy
+            ? const InlineSpinner(size: 15)
+            : const Icon(Icons.refresh_rounded, size: 16),
+        label: const Text('Yenile'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: <Widget>[
+              _field(
+                170,
+                TextField(
+                  controller: _auditActor,
+                  enabled: !_auditBusy,
+                  decoration: const InputDecoration(labelText: 'Aktör'),
+                ),
+              ),
+              _field(
+                180,
+                TextField(
+                  controller: _auditAction,
+                  enabled: !_auditBusy,
+                  decoration: const InputDecoration(labelText: 'Eylem'),
+                ),
+              ),
+              _field(
+                150,
+                TextField(
+                  controller: _auditEntityType,
+                  enabled: !_auditBusy,
+                  decoration: const InputDecoration(labelText: 'Varlık türü'),
+                ),
+              ),
+              _field(
+                250,
+                TextField(
+                  controller: _auditEntityId,
+                  enabled: !_auditBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Varlık kimliği (UUID)',
+                    prefixIcon: Icon(Icons.fingerprint_rounded, size: 18),
+                  ),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _auditBusy ? null : _loadAuditLogs,
+                icon: const Icon(Icons.search_rounded, size: 17),
+                label: const Text('Filtrele'),
+              ),
+              TextButton(
+                onPressed: _auditBusy ? null : _resetAuditFilters,
+                child: const Text('Temizle'),
+              ),
+            ],
+          ),
+          if (_auditError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            ApiErrorPanel(error: _auditError!, onRetry: _loadAuditLogs),
+          ],
+          const SizedBox(height: 14),
+          if (logs == null && _auditError == null)
+            const EmptyState(
+              icon: Icons.history_rounded,
+              title: 'Denetim günlüğü yükleniyor',
+              message: 'Sunucudaki denetim kayıtları okunuyor.',
+            )
+          else if (logs != null && logs.isEmpty)
+            const EmptyState(
+              icon: Icons.history_rounded,
+              title: 'Denetim kaydı yok',
+              message: 'Bu filtrelere uyan denetim kaydı bulunamadı.',
+            )
+          else if (logs != null) ...<Widget>[
+            Text(
+              'Kayıtlar (${logs.length})',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 38,
+                dataRowMinHeight: 44,
+                dataRowMaxHeight: 60,
+                columnSpacing: 20,
+                columns: const <DataColumn>[
+                  DataColumn(label: Text('Zaman')),
+                  DataColumn(label: Text('Aktör')),
+                  DataColumn(label: Text('Eylem')),
+                  DataColumn(label: Text('Varlık türü')),
+                  DataColumn(label: Text('Varlık kimliği')),
+                  DataColumn(label: Text('Karar')),
+                  DataColumn(label: Text('Politika')),
+                  DataColumn(label: Text('Meta veri')),
+                ],
+                rows: <DataRow>[
+                  for (final log in logs)
+                    DataRow(
+                      cells: <DataCell>[
+                        DataCell(Text(formatTimestamp(log.createdAt))),
+                        DataCell(Text(log.actorRef)),
+                        DataCell(
+                          Text(
+                            log.action,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ),
+                        DataCell(Text(log.entityType)),
+                        DataCell(
+                          Text(
+                            log.entityId.isEmpty ? '—' : log.entityId,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            log.reasonCode.isEmpty
+                                ? '—'
+                                : formatReason(log.reasonCode),
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            log.policyVersion.isEmpty ? '—' : log.policyVersion,
+                          ),
+                        ),
+                        DataCell(
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 240),
+                            child: Text(
+                              prettyJson(log.metadata).isEmpty
+                                  ? '{}'
+                                  : prettyJson(log.metadata),
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEvalTracesCard() {
+    final traces = _evalTraces;
+    return SectionCard(
+      title: 'Politika değerlendirme izleri',
+      subtitle: 'Her politika değerlendirmesinin kararı, girdi özeti, süresi ve imzalı anlık görüntü bağlantısı; en yeniden eskiye sıralanır.',
+      trailing: OutlinedButton.icon(
+        onPressed: _traceBusy ? null : _loadEvalTraces,
+        icon: _traceBusy
+            ? const InlineSpinner(size: 15)
+            : const Icon(Icons.refresh_rounded, size: 16),
+        label: const Text('Yenile'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: <Widget>[
+              _field(
+                220,
+                TextField(
+                  controller: _tracePolicyKey,
+                  enabled: !_traceBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Politika anahtarı',
+                  ),
+                ),
+              ),
+              _field(
+                130,
+                TextField(
+                  controller: _traceVersion,
+                  enabled: !_traceBusy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Sürüm'),
+                ),
+              ),
+              _field(
+                240,
+                SelectField<String>(
+                  label: 'Karar',
+                  value: _traceReason,
+                  enabled: !_traceBusy,
+                  options: const <SelectOption<String>>[
+                    SelectOption(
+                      value: 'REASON_CODE_UNSPECIFIED',
+                      label: 'Tüm kararlar',
+                    ),
+                    SelectOption(
+                      value: 'REASON_CODE_POLICY_APPROVED',
+                      label: 'Onaylandı (POLICY_APPROVED)',
+                    ),
+                    SelectOption(
+                      value: 'REASON_CODE_POLICY_REJECTED',
+                      label: 'Reddedildi (POLICY_REJECTED)',
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _traceReason = value);
+                  },
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _traceBusy ? null : _loadEvalTraces,
+                icon: const Icon(Icons.search_rounded, size: 17),
+                label: const Text('Filtrele'),
+              ),
+              TextButton(
+                onPressed: _traceBusy ? null : _resetTraceFilters,
+                child: const Text('Temizle'),
+              ),
+            ],
+          ),
+          if (_traceError != null) ...<Widget>[
+            const SizedBox(height: 12),
+            ApiErrorPanel(error: _traceError!, onRetry: _loadEvalTraces),
+          ],
+          const SizedBox(height: 14),
+          if (traces == null && _traceError == null)
+            const EmptyState(
+              icon: Icons.psychology_alt_outlined,
+              title: 'Değerlendirme izleri yükleniyor',
+              message: 'Politika değerlendirme kayıtları okunuyor.',
+            )
+          else if (traces != null && traces.isEmpty)
+            const EmptyState(
+              icon: Icons.psychology_alt_outlined,
+              title: 'Değerlendirme izi yok',
+              message:
+                  'Bu filtrelere uyan politika değerlendirme izi bulunamadı.',
+            )
+          else if (traces != null) ...<Widget>[
+            Text(
+              'İzler (${traces.length})',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 38,
+                dataRowMinHeight: 44,
+                dataRowMaxHeight: 60,
+                columnSpacing: 20,
+                columns: const <DataColumn>[
+                  DataColumn(label: Text('Zaman')),
+                  DataColumn(label: Text('Politika sürümü')),
+                  DataColumn(label: Text('Karar')),
+                  DataColumn(label: Text('Sonuç')),
+                  DataColumn(label: Text('Süre (µs)')),
+                  DataColumn(label: Text('İz kimliği')),
+                  DataColumn(label: Text('Girdi özeti')),
+                  DataColumn(label: Text('Anlık görüntü')),
+                ],
+                rows: <DataRow>[
+                  for (final trace in traces)
+                    DataRow(
+                      cells: <DataCell>[
+                        DataCell(Text(formatTimestamp(trace.createdAt))),
+                        DataCell(
+                          Text(
+                            trace.policyLabel,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ),
+                        DataCell(Text(reasonLabel(trace.reasonCode))),
+                        DataCell(
+                          Text(
+                            prettyJson(trace.result).isEmpty
+                                ? '—'
+                                : prettyJson(trace.result),
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                        DataCell(Text('${trace.durationUs}')),
+                        DataCell(
+                          CodeBadge(
+                            value: trace.id,
+                            copyable: true,
+                            label: 'İz',
+                            copyLabel: 'İz kimliği',
+                          ),
+                        ),
+                        DataCell(
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 220),
+                            child: Text(
+                              prettyJson(trace.inputSummary).isEmpty
+                                  ? '{}'
+                                  : prettyJson(trace.inputSummary),
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            trace.snapshotId.isEmpty ? '—' : trace.snapshotId,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -548,4 +1020,7 @@ class _OperatorAuditTabState extends State<OperatorAuditTab> {
       ),
     );
   }
+
+  Widget _field(double width, Widget child) =>
+      SizedBox(width: width, child: child);
 }
