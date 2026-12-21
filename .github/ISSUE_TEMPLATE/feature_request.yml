@@ -1,0 +1,62 @@
+name: Feature request
+description: Propose a new ability or behavior.
+title: "feat: "
+labels:
+  - type:feature
+  - status:needs-triage
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem does this solve? Who has this problem?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Describe the behavior you want.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Ledger
+        - Pool
+        - Liquidity
+        - Collateral
+        - Policy
+        - Runtime
+        - Simulator
+        - API
+        - Database
+        - RFC / Docs
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: rfc-impact
+    attributes:
+      label: RFC-0001 impact
+      description: Which RFC section or invariant does this touch? Does it change a schema, contract, or policy rule?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other options you considered. Write "None" if not applicable.
+    validations:
+      required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What must be true for this to be done?
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
