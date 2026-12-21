@@ -104,6 +104,9 @@ idempotency conflict.
 For multi-module commands, `EvaluatePolicyInCommand` loads the signed version,
 evaluates it, and writes the trace without touching the ledger idempotency
 store; the caller owns the surrounding idempotency claim and transaction.
+`PlanAccelerated`, `ReviseQuota`, and `TransferQuota` use it so a failed
+command or rejected policy rolls back the trace and claim together. A transfer
+rejected by the collateral gate also rolls back its policy trace.
 
 The test suite includes fixed-input/fixed-output fixtures for delivery savings
 ratio, liquidity waterfall, early exit, transfer eligibility, revision cap,
