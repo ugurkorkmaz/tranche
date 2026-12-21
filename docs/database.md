@@ -69,7 +69,9 @@ and `REPAID` has zero outstanding with `repaid_at` set. Tranches also track
 
 `collateral.liens` keeps one active lien per collateral priority with a partial
 unique index and requires `released_at` exactly when status is `RELEASED`.
-`collateral.valuations` is append-only.
+`collateral.valuations` is append-only. `collateral.defaults` allows one
+unresolved default per quota with a partial unique index and requires
+`resolved_at` exactly when state is `RESOLVED`.
 
 `policy.signing_keys` stores public keys only; private keys stay outside the
 database and repo. Key material is immutable, and a retired key cannot become

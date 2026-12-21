@@ -1,8 +1,9 @@
 # Collateral primitives
 
 `internal/collateral` owns the `collateral` schema. M3-1 covers collateral
-records, immutable valuations, liens, and the pledge/release lifecycle. Default
-escalation and pool collateral gate integration follow in later slices of #9.
+records, immutable valuations, liens, and the pledge/release lifecycle. M3-2
+adds default records, escalation actions, and collateral/lien coupling. Pool
+collateral gate integration follows in the next slice of #9.
 
 ## Collateral records
 
@@ -30,6 +31,8 @@ ordered by creation time and id.
 ```text
 NONE -> PENDING_APPRAISAL -> PLEDGED -> RELEASED
 PLEDGED -> DEFAULT_TRIGGERED -> ENFORCEMENT -> LIQUIDATED
+DEFAULT_TRIGGERED -> PLEDGED (default resolved before enforcement)
+ENFORCEMENT -> PLEDGED (default resolved before liquidation)
 ```
 
 ## Valuations
@@ -74,8 +77,54 @@ active liens remain, otherwise it returns `ErrActiveLiens`. Idempotency uses
 scope `collateral.release_collateral`. Released collateral rejects new liens and
 new valuations.
 
+## Defaults and escalation
+
+`OpenDefault` opens one unresolved default per quota (partial unique index) with
+optional `collateral_id`, `missed_amount`, `policy_version`, and reason code
+(default `COLLATERAL_DEFAULT`). When collateral is linked:
+
+- it must belong to the quota and match currency/scale
+- it must be `PLEDGED`
+- it moves to `DEFAULT_TRIGGERED`
+
+Idempotency uses scope `collateral.open_default`. Reopening a quota with an
+unresolved default returns `ErrDefaultInProgress`.
+
+`DefaultState` transitions exposed by `CanTransitionDefaultState`:
+
+```text
+OPEN -> NOTICE -> RESTRUCTURED -> ENFORCEMENT -> LIQUIDATED -> RESOLVED
+OPEN/NOTICE/RESTRUCTURED/ENFORCEMENT/LIQUIDATED -> RESOLVED
+```
+
+`RecordDefaultAction` records a DONE action with actor, note, policy version,
+reason code, and performed time (defaults to current time when omitted). The
+action type drives the default state and collateral coupling:
+
+- `NOTICE`: `OPEN -> NOTICE`
+- `RESTRUCTURE`: `OPEN/NOTICE -> RESTRUCTURED`
+- `ENFORCEMENT`: `NOTICE/RESTRUCTURED -> ENFORCEMENT`; linked collateral moves
+  `DEFAULT_TRIGGERED -> ENFORCEMENT` and active liens become `ENFORCED`
+- `LIQUIDATION`: `ENFORCEMENT -> LIQUIDATED`; linked collateral moves to
+  `LIQUIDATED` and active liens become `ENFORCED`
+- `RESOLUTION`: moves the default to `RESOLVED` with `resolved_at`;
+  non-liquidated collateral is restored to `PLEDGED` and enforced liens return
+  to `ACTIVE`; liquidated collateral stays `LIQUIDATED`
+- `REVALUATION` and `LIEN_HARDENING`: keep the default state and record the
+  action in `OPEN`, `NOTICE`, `RESTRUCTURED`, or `ENFORCEMENT`
+
+Default reason codes default to `DEFAULT_ESCALATION`, except `ENFORCEMENT`,
+`LIQUIDATED`, and `SETTLED` for the matching action types; callers may supply
+an explicit reason code. Idempotency uses scope
+`collateral.record_default_action`; actions on `RESOLVED` defaults return
+`ErrInvalidTransition`.
+
+`GetDefault` returns a default with its ordered action trail, and
+`ListDefaultsByQuota` returns defaults for a quota ordered by opening time and
+id.
+
 ## Scope boundary
 
-M3-1 does not open defaults, execute enforcement or liquidation actions, wire
-the real `CollateralGate` into pool early exit/transfer, or post ledger entries.
-Those flows land in later slices of #9.
+M3-2 does not wire the real `CollateralGate` into pool early exit/transfer,
+post ledger entries, or implement a legal case workflow. Those flows land in
+later slices of #9.
