@@ -11,9 +11,9 @@ engine, and pool delivery planning are in place: isolated module schemas,
 capability roles, forward-only migrations, idempotent postings, reversals,
 reconciliation, snapshots, versioned CEL policies, signed snapshots, evaluation
 traces, runtime limits, pool lifecycle, quotas, installment schedules,
-allocation plans, seeded lottery draws, sequential/split planning, and
-accelerated policy delivery. Revisions, exits, transfers, liquidity waterfall,
-and the remaining modules are next.
+allocation plans, seeded lottery draws, sequential/split planning, accelerated
+policy delivery, immutable quota revisions, and early-exit plans. Transfers,
+liquidity waterfall, and the remaining modules are next.
 
 ## Development
 
