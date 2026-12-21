@@ -6,7 +6,21 @@ The design is fixed in [RFC-0001](./RFC.md) (v1.0.0). Read it before you write c
 
 ## Status
 
-Design stage. There is no application code yet.
+Database foundation is in place: isolated module schemas, capability roles, and
+forward-only migrations. Domain modules are next.
+
+## Database
+
+PostgreSQL migrations live in `internal/database/migrations/`. Run them with a
+database owner or admin connection:
+
+```sh
+TRANCHE_MIGRATION_DATABASE_URL='postgres://postgres:postgres@localhost:5432/tranche?sslmode=disable' \
+  go run ./cmd/tranche migrate
+```
+
+See [docs/database.md](./docs/database.md) for roles, grants, tests, and the
+`SET LOCAL search_path` rule.
 
 ## How we work
 
