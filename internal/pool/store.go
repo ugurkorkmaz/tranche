@@ -25,6 +25,8 @@ const quotaColumns = `
 	target_amount::bigint, paid_amount::bigint, installment_amount::bigint,
 	currency, amount_scale, installment_count, target_period,
 	delivery_strategy, COALESCE(branch_id::text, ''), policy_version,
+	participation_fee_fixed::bigint, participation_fee_bps,
+	participation_fee_total::bigint, fee_paid_amount::bigint,
 	created_at, updated_at`
 
 // CreatePool creates a draft pool using caller-owned idempotency.
@@ -266,29 +268,43 @@ func CreateQuota(ctx context.Context, tx *database.Tx, input CreateQuotaInput) (
 			return Quota{}, err
 		}
 	}
+	totalFee, err := CalculateParticipationFee(
+		input.TargetAmount, input.ParticipationFeeFixed, input.ParticipationFeeBps,
+	)
+	if err != nil {
+		return Quota{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	feeShares, err := DistributeParticipationFee(totalFee, input.InstallmentCount)
+	if err != nil {
+		return Quota{}, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
 
 	claim, err := claimCommand(ctx, ledgerTx, ScopeCreateQuota, key, struct {
-		PoolID            string `json:"pool_id"`
-		QuotaNo           string `json:"quota_no"`
-		ParticipantID     string `json:"participant_id"`
-		TargetAmount      int64  `json:"target_amount"`
-		InstallmentAmount int64  `json:"installment_amount"`
-		InstallmentCount  int32  `json:"installment_count"`
-		TargetPeriod      int32  `json:"target_period"`
-		DeliveryStrategy  string `json:"delivery_strategy,omitempty"`
-		BranchID          string `json:"branch_id,omitempty"`
-		PolicyVersion     string `json:"policy_version,omitempty"`
+		PoolID                string `json:"pool_id"`
+		QuotaNo               string `json:"quota_no"`
+		ParticipantID         string `json:"participant_id"`
+		TargetAmount          int64  `json:"target_amount"`
+		InstallmentAmount     int64  `json:"installment_amount"`
+		InstallmentCount      int32  `json:"installment_count"`
+		TargetPeriod          int32  `json:"target_period"`
+		DeliveryStrategy      string `json:"delivery_strategy,omitempty"`
+		BranchID              string `json:"branch_id,omitempty"`
+		PolicyVersion         string `json:"policy_version,omitempty"`
+		ParticipationFeeFixed int64  `json:"participation_fee_fixed,omitempty"`
+		ParticipationFeeBps   int32  `json:"participation_fee_bps,omitempty"`
 	}{
-		PoolID:            poolID,
-		QuotaNo:           quotaNo,
-		ParticipantID:     participantID,
-		TargetAmount:      input.TargetAmount,
-		InstallmentAmount: input.InstallmentAmount,
-		InstallmentCount:  input.InstallmentCount,
-		TargetPeriod:      input.TargetPeriod,
-		DeliveryStrategy:  strategy,
-		BranchID:          branchID,
-		PolicyVersion:     policyVersion,
+		PoolID:                poolID,
+		QuotaNo:               quotaNo,
+		ParticipantID:         participantID,
+		TargetAmount:          input.TargetAmount,
+		InstallmentAmount:     input.InstallmentAmount,
+		InstallmentCount:      input.InstallmentCount,
+		TargetPeriod:          input.TargetPeriod,
+		DeliveryStrategy:      strategy,
+		BranchID:              branchID,
+		PolicyVersion:         policyVersion,
+		ParticipationFeeFixed: input.ParticipationFeeFixed,
+		ParticipationFeeBps:   input.ParticipationFeeBps,
 	})
 	if err != nil {
 		return Quota{}, err
@@ -327,28 +343,36 @@ func CreateQuota(ctx context.Context, tx *database.Tx, input CreateQuotaInput) (
 	}
 
 	result := Quota{
-		PoolID:            poolID,
-		QuotaNo:           quotaNo,
-		ParticipantID:     participantID,
-		State:             QuotaStatePending,
-		TargetAmount:      input.TargetAmount,
-		PaidAmount:        0,
-		InstallmentAmount: input.InstallmentAmount,
-		Currency:          parentPool.Currency,
-		Scale:             parentPool.Scale,
-		InstallmentCount:  input.InstallmentCount,
-		TargetPeriod:      input.TargetPeriod,
-		DeliveryStrategy:  strategy,
-		BranchID:          branchID,
-		PolicyVersion:     policyVersion,
+		PoolID:                poolID,
+		QuotaNo:               quotaNo,
+		ParticipantID:         participantID,
+		State:                 QuotaStatePending,
+		TargetAmount:          input.TargetAmount,
+		PaidAmount:            0,
+		InstallmentAmount:     input.InstallmentAmount,
+		Currency:              parentPool.Currency,
+		Scale:                 parentPool.Scale,
+		InstallmentCount:      input.InstallmentCount,
+		TargetPeriod:          input.TargetPeriod,
+		DeliveryStrategy:      strategy,
+		BranchID:              branchID,
+		PolicyVersion:         policyVersion,
+		ParticipationFeeFixed: input.ParticipationFeeFixed,
+		ParticipationFeeBps:   input.ParticipationFeeBps,
+		ParticipationFeeTotal: totalFee,
+		FeePaidAmount:         0,
 	}
 	row := poolTx.QueryRow(ctx, `
 		INSERT INTO quotas (
 			pool_id, quota_no, participant_id, state, target_amount,
 			paid_amount, installment_amount, installment_count, target_period,
-			delivery_strategy, currency, amount_scale, branch_id, policy_version
+			delivery_strategy, currency, amount_scale, branch_id, policy_version,
+			participation_fee_fixed, participation_fee_bps, participation_fee_total, fee_paid_amount
 		)
-		VALUES ($1::uuid, $2, $3::uuid, 'PENDING', $4, 0, $5, $6, $7, $8, $9, $10, NULLIF($11, '')::uuid, $12)
+		VALUES (
+			$1::uuid, $2, $3::uuid, 'PENDING', $4, 0, $5, $6, $7, $8, $9, $10, NULLIF($11, '')::uuid, $12,
+			$13, $14, $15, 0
+		)
 		RETURNING id::text, state, paid_amount::bigint, created_at, updated_at`,
 		result.PoolID,
 		result.QuotaNo,
@@ -362,6 +386,9 @@ func CreateQuota(ctx context.Context, tx *database.Tx, input CreateQuotaInput) (
 		result.Scale,
 		result.BranchID,
 		result.PolicyVersion,
+		result.ParticipationFeeFixed,
+		result.ParticipationFeeBps,
+		result.ParticipationFeeTotal,
 	)
 	if err := row.Scan(&result.ID, &result.State, &result.PaidAmount, &result.CreatedAt, &result.UpdatedAt); err != nil {
 		if isUniqueViolation(err) {
@@ -373,10 +400,10 @@ func CreateQuota(ctx context.Context, tx *database.Tx, input CreateQuotaInput) (
 	for i, dueOn := range dueDates {
 		if _, err := poolTx.Exec(ctx, `
 			INSERT INTO schedules (
-				quota_id, period_no, due_on, amount, currency, amount_scale, status
+				quota_id, period_no, due_on, amount, fee_amount, currency, amount_scale, status
 			)
-			VALUES ($1::uuid, $2, $3::date, $4, $5, $6, 'PLANNED')`,
-			result.ID, i+1, dueOn, result.InstallmentAmount, result.Currency, result.Scale,
+			VALUES ($1::uuid, $2, $3::date, $4, $5, $6, $7, 'PLANNED')`,
+			result.ID, i+1, dueOn, result.InstallmentAmount, feeShares[i], result.Currency, result.Scale,
 		); err != nil {
 			return Quota{}, fmt.Errorf("pool: insert schedule %d: %w", i+1, err)
 		}
@@ -487,7 +514,7 @@ func ListSchedules(ctx context.Context, tx *database.Tx, quotaID string) ([]Sche
 
 	rows, err := poolTx.Query(ctx, `
 		SELECT id::text, quota_id::text, period_no, due_on::text, amount::bigint,
-		       currency, amount_scale, status, paid_at, created_at, updated_at
+		       fee_amount::bigint, currency, amount_scale, status, paid_at, created_at, updated_at
 		FROM schedules
 		WHERE quota_id = $1::uuid
 		ORDER BY period_no`, quotaID)
@@ -506,6 +533,7 @@ func ListSchedules(ctx context.Context, tx *database.Tx, quotaID string) ([]Sche
 			&schedule.PeriodNo,
 			&schedule.DueOn,
 			&schedule.Amount,
+			&schedule.FeeAmount,
 			&schedule.Currency,
 			&schedule.Scale,
 			&schedule.Status,
@@ -556,6 +584,10 @@ func loadQuotaRow(ctx context.Context, poolTx *database.ModuleTx, query string, 
 		&quota.DeliveryStrategy,
 		&quota.BranchID,
 		&quota.PolicyVersion,
+		&quota.ParticipationFeeFixed,
+		&quota.ParticipationFeeBps,
+		&quota.ParticipationFeeTotal,
+		&quota.FeePaidAmount,
 		&quota.CreatedAt,
 		&quota.UpdatedAt,
 	)

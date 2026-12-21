@@ -48,6 +48,7 @@ var readOnlyMethods = map[string]bool{
 	"/tranche.collateral.v1.CollateralService/ListDefaults":       true,
 	"/tranche.policy.v1.PolicyService/ListSigningKeys":            true,
 	"/tranche.policy.v1.PolicyService/GetPolicy":                  true,
+	"/tranche.pool.v1.PoolService/GetParticipationFeeSummary":     true,
 	"/tranche.policy.v1.PolicyService/ListEvalTraces":             true,
 	"/tranche.runtime.v1.RuntimeService/GetVirtualClock":          true,
 	"/tranche.runtime.v1.RuntimeService/ListBranches":             true,

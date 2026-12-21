@@ -88,8 +88,98 @@ class _OverviewViewState extends State<OverviewView> {
         else
           _buildDemoStory(context, controller, summary),
         const SizedBox(height: 16),
+        _buildFeeRevenueSection(context, controller),
+        const SizedBox(height: 16),
         _buildWorkspaceSection(context, controller),
       ],
+    );
+  }
+
+  Widget _buildFeeRevenueSection(
+    BuildContext context,
+    AppController controller,
+  ) {
+    final items = controller.feeSummary;
+    return SectionCard(
+      title: context.s('Katılım payı geliri', 'Participation fee revenue'),
+      subtitle: context.s(
+        'Kayıtlı planlardan beklenen, tahsil edilen ve kalan katılım payı.',
+        'Participation fee expected, collected, and outstanding across saved plans.',
+      ),
+      trailing: OutlinedButton.icon(
+        onPressed: controller.listsBusy ? null : controller.refreshLists,
+        icon: controller.listsBusy
+            ? const InlineSpinner(size: 14)
+            : const Icon(Icons.refresh_rounded, size: 16),
+        label: Text(context.s('Yenile', 'Refresh')),
+      ),
+      child: items.isEmpty
+          ? Text(
+              context.s(
+                'Henüz katılım payı verisi yok. Plan oluşturduğunuzda veya demo havuzunu başlattığınızda burada görünür.',
+                'No participation fee data yet. Create a plan or start the demo pool to see it here.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                for (var i = 0; i < items.length; i++) ...<Widget>[
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: <Widget>[
+                      _MetricCard(
+                        label: context.s(
+                          'Beklenen katılım payı',
+                          'Expected participation fee',
+                        ),
+                        value: formatMoney(items[i].expectedFee),
+                        caption: context.s(
+                          '${items[i].quotaCount} plan üzerinden',
+                          'Across ${items[i].quotaCount} plans',
+                        ),
+                        icon: Icons.receipt_long_outlined,
+                      ),
+                      _MetricCard(
+                        label: context.s(
+                          'Tahsil edilen katılım payı',
+                          'Collected participation fee',
+                        ),
+                        value: formatMoney(items[i].collectedFee),
+                        caption: context.s(
+                          'Gelir hesabına işlenen tutar',
+                          'Amount posted to revenue',
+                        ),
+                        icon: Icons.account_balance_wallet_outlined,
+                      ),
+                      _MetricCard(
+                        label: context.s(
+                          'Kalan katılım payı',
+                          'Outstanding participation fee',
+                        ),
+                        value: formatMoney(items[i].outstandingFee),
+                        caption: context.s(
+                          'Tahsil edilecek bakiye',
+                          'Balance left to collect',
+                        ),
+                        icon: Icons.hourglass_bottom_rounded,
+                      ),
+                      _MetricCard(
+                        label: context.s('Toplam tahsilat', 'Total collected'),
+                        value: formatMoney(items[i].totalCollected),
+                        caption: context.s(
+                          'Taksit ${formatMoney(items[i].collectedInstallments)} + katılım payı ${formatMoney(items[i].collectedFee)}',
+                          'Installments ${formatMoney(items[i].collectedInstallments)} + fee ${formatMoney(items[i].collectedFee)}',
+                        ),
+                        icon: Icons.savings_outlined,
+                      ),
+                    ],
+                  ),
+                  if (i != items.length - 1) const SizedBox(height: 12),
+                ],
+              ],
+            ),
     );
   }
 
@@ -634,6 +724,25 @@ class _OverviewViewState extends State<OverviewView> {
               value: winnerLabel,
               caption: '${winner.quotaNo} · ${enumLabel(winner.state)}',
               icon: Icons.emoji_events_outlined,
+            ),
+            _MetricCard(
+              label: context.s(
+                'Beklenen katılım payı',
+                'Expected participation fee',
+              ),
+              value: formatMoney(
+                summary.quotas.first.participationFeeTotal.copyWith(
+                  amount: summary.quotas.fold<int>(
+                    0,
+                    (sum, quota) => sum + quota.participationFeeTotal.amount,
+                  ),
+                ),
+              ),
+              caption: context.s(
+                '${summary.quotas.length} plan · taksitlerle birlikte tahsil edilir',
+                '${summary.quotas.length} plans · collected with installments',
+              ),
+              icon: Icons.receipt_long_outlined,
             ),
             _MetricCard(
               label: context.s('Rezerv hedefi', 'Reserve target'),

@@ -960,7 +960,15 @@ type Quota struct {
 	// Time when the quota was created.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Time when the quota last changed.
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Fixed participation fee charged for the quota term.
+	ParticipationFeeFixed *v1.Money `protobuf:"bytes,16,opt,name=participation_fee_fixed,json=participationFeeFixed,proto3" json:"participation_fee_fixed,omitempty"`
+	// Participation fee percentage of the target amount in basis points.
+	ParticipationFeeBps int32 `protobuf:"varint,17,opt,name=participation_fee_bps,json=participationFeeBps,proto3" json:"participation_fee_bps,omitempty"`
+	// Total participation fee for the quota term: fixed + target x bps / 10000.
+	ParticipationFeeTotal *v1.Money `protobuf:"bytes,18,opt,name=participation_fee_total,json=participationFeeTotal,proto3" json:"participation_fee_total,omitempty"`
+	// Participation fee collected so far.
+	FeePaidAmount *v1.Money `protobuf:"bytes,19,opt,name=fee_paid_amount,json=feePaidAmount,proto3" json:"fee_paid_amount,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1096,6 +1104,34 @@ func (x *Quota) GetCreatedAt() *timestamppb.Timestamp {
 func (x *Quota) GetUpdatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdatedAt
+	}
+	return nil
+}
+
+func (x *Quota) GetParticipationFeeFixed() *v1.Money {
+	if x != nil {
+		return x.ParticipationFeeFixed
+	}
+	return nil
+}
+
+func (x *Quota) GetParticipationFeeBps() int32 {
+	if x != nil {
+		return x.ParticipationFeeBps
+	}
+	return 0
+}
+
+func (x *Quota) GetParticipationFeeTotal() *v1.Money {
+	if x != nil {
+		return x.ParticipationFeeTotal
+	}
+	return nil
+}
+
+func (x *Quota) GetFeePaidAmount() *v1.Money {
+	if x != nil {
+		return x.FeePaidAmount
 	}
 	return nil
 }
@@ -2535,8 +2571,13 @@ type CreateQuotaRequest struct {
 	// Policy version label for the quota. When empty, the server copies the pool
 	// policy version.
 	PolicyVersion string `protobuf:"bytes,11,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Optional fixed participation fee charged for the quota term.
+	ParticipationFeeFixed *v1.Money `protobuf:"bytes,12,opt,name=participation_fee_fixed,json=participationFeeFixed,proto3" json:"participation_fee_fixed,omitempty"`
+	// Optional participation fee percentage of the target amount in basis
+	// points. Must be between 0 and 10000.
+	ParticipationFeeBps int32 `protobuf:"varint,13,opt,name=participation_fee_bps,json=participationFeeBps,proto3" json:"participation_fee_bps,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CreateQuotaRequest) Reset() {
@@ -2644,6 +2685,20 @@ func (x *CreateQuotaRequest) GetPolicyVersion() string {
 		return x.PolicyVersion
 	}
 	return ""
+}
+
+func (x *CreateQuotaRequest) GetParticipationFeeFixed() *v1.Money {
+	if x != nil {
+		return x.ParticipationFeeFixed
+	}
+	return nil
+}
+
+func (x *CreateQuotaRequest) GetParticipationFeeBps() int32 {
+	if x != nil {
+		return x.ParticipationFeeBps
+	}
+	return 0
 }
 
 // Response with the created quota.
@@ -3665,7 +3720,9 @@ type Schedule struct {
 	// Schedule row status, such as PLANNED, DUE, PAID, WAIVED, or CANCELLED.
 	Status string `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`
 	// Time when payment was recorded. It is unset while the row is unpaid.
-	PaidAt        *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=paid_at,json=paidAt,proto3" json:"paid_at,omitempty"`
+	PaidAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=paid_at,json=paidAt,proto3" json:"paid_at,omitempty"`
+	// Participation fee collected with this installment.
+	FeeAmount     *v1.Money `protobuf:"bytes,8,opt,name=fee_amount,json=feeAmount,proto3" json:"fee_amount,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3745,6 +3802,13 @@ func (x *Schedule) GetStatus() string {
 func (x *Schedule) GetPaidAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.PaidAt
+	}
+	return nil
+}
+
+func (x *Schedule) GetFeeAmount() *v1.Money {
+	if x != nil {
+		return x.FeeAmount
 	}
 	return nil
 }
@@ -4549,7 +4613,11 @@ type QuotaPayment struct {
 	// Identifier of the ledger transaction that recorded the payment.
 	LedgerTransactionId string `protobuf:"bytes,10,opt,name=ledger_transaction_id,json=ledgerTransactionId,proto3" json:"ledger_transaction_id,omitempty"`
 	// Time when the payment row was stored.
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Participation fee collected with this installment.
+	FeeAmount *v1.Money `protobuf:"bytes,12,opt,name=fee_amount,json=feeAmount,proto3" json:"fee_amount,omitempty"`
+	// Total collected: installment amount plus participation fee.
+	TotalAmount   *v1.Money `protobuf:"bytes,13,opt,name=total_amount,json=totalAmount,proto3" json:"total_amount,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4657,6 +4725,20 @@ func (x *QuotaPayment) GetLedgerTransactionId() string {
 func (x *QuotaPayment) GetCreatedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *QuotaPayment) GetFeeAmount() *v1.Money {
+	if x != nil {
+		return x.FeeAmount
+	}
+	return nil
+}
+
+func (x *QuotaPayment) GetTotalAmount() *v1.Money {
+	if x != nil {
+		return x.TotalAmount
 	}
 	return nil
 }
@@ -5240,9 +5322,15 @@ type Campaign struct {
 	// Time when the campaign was created.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// Time when the campaign last changed.
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,22,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,22,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Fixed participation fee charged to each member.
+	ParticipationFeeFixed *v1.Money `protobuf:"bytes,23,opt,name=participation_fee_fixed,json=participationFeeFixed,proto3" json:"participation_fee_fixed,omitempty"`
+	// Participation fee percentage of the target amount in basis points.
+	ParticipationFeeBps int32 `protobuf:"varint,24,opt,name=participation_fee_bps,json=participationFeeBps,proto3" json:"participation_fee_bps,omitempty"`
+	// Total participation fee for one quota: fixed + target x bps / 10000.
+	ParticipationFeeTotal *v1.Money `protobuf:"bytes,25,opt,name=participation_fee_total,json=participationFeeTotal,proto3" json:"participation_fee_total,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Campaign) Reset() {
@@ -5429,6 +5517,27 @@ func (x *Campaign) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Campaign) GetParticipationFeeFixed() *v1.Money {
+	if x != nil {
+		return x.ParticipationFeeFixed
+	}
+	return nil
+}
+
+func (x *Campaign) GetParticipationFeeBps() int32 {
+	if x != nil {
+		return x.ParticipationFeeBps
+	}
+	return 0
+}
+
+func (x *Campaign) GetParticipationFeeTotal() *v1.Money {
+	if x != nil {
+		return x.ParticipationFeeTotal
+	}
+	return nil
+}
+
 // Request to create a DRAFT campaign.
 type CreateCampaignRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -5470,8 +5579,13 @@ type CreateCampaignRequest struct {
 	BridgeFeeBps int32 `protobuf:"varint,18,opt,name=bridge_fee_bps,json=bridgeFeeBps,proto3" json:"bridge_fee_bps,omitempty"`
 	// Policy version label.
 	PolicyVersion string `protobuf:"bytes,19,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Optional fixed participation fee charged to each member.
+	ParticipationFeeFixed *v1.Money `protobuf:"bytes,20,opt,name=participation_fee_fixed,json=participationFeeFixed,proto3" json:"participation_fee_fixed,omitempty"`
+	// Optional participation fee percentage of the target amount in basis
+	// points. Must be between 0 and 10000.
+	ParticipationFeeBps int32 `protobuf:"varint,21,opt,name=participation_fee_bps,json=participationFeeBps,proto3" json:"participation_fee_bps,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CreateCampaignRequest) Reset() {
@@ -5635,6 +5749,20 @@ func (x *CreateCampaignRequest) GetPolicyVersion() string {
 		return x.PolicyVersion
 	}
 	return ""
+}
+
+func (x *CreateCampaignRequest) GetParticipationFeeFixed() *v1.Money {
+	if x != nil {
+		return x.ParticipationFeeFixed
+	}
+	return nil
+}
+
+func (x *CreateCampaignRequest) GetParticipationFeeBps() int32 {
+	if x != nil {
+		return x.ParticipationFeeBps
+	}
+	return 0
 }
 
 // Response with the created DRAFT campaign.
@@ -5928,8 +6056,13 @@ type UpdateCampaignRequest struct {
 	BridgeFeeBps int32 `protobuf:"varint,19,opt,name=bridge_fee_bps,json=bridgeFeeBps,proto3" json:"bridge_fee_bps,omitempty"`
 	// Policy version label.
 	PolicyVersion string `protobuf:"bytes,20,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Optional fixed participation fee charged to each member.
+	ParticipationFeeFixed *v1.Money `protobuf:"bytes,21,opt,name=participation_fee_fixed,json=participationFeeFixed,proto3" json:"participation_fee_fixed,omitempty"`
+	// Optional participation fee percentage of the target amount in basis
+	// points. Must be between 0 and 10000.
+	ParticipationFeeBps int32 `protobuf:"varint,22,opt,name=participation_fee_bps,json=participationFeeBps,proto3" json:"participation_fee_bps,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateCampaignRequest) Reset() {
@@ -6100,6 +6233,20 @@ func (x *UpdateCampaignRequest) GetPolicyVersion() string {
 		return x.PolicyVersion
 	}
 	return ""
+}
+
+func (x *UpdateCampaignRequest) GetParticipationFeeFixed() *v1.Money {
+	if x != nil {
+		return x.ParticipationFeeFixed
+	}
+	return nil
+}
+
+func (x *UpdateCampaignRequest) GetParticipationFeeBps() int32 {
+	if x != nil {
+		return x.ParticipationFeeBps
+	}
+	return 0
 }
 
 // Response with the updated DRAFT campaign.
@@ -6350,6 +6497,207 @@ func (x *ArchiveCampaignResponse) GetCampaign() *Campaign {
 	return nil
 }
 
+// Participation fee totals for one currency and scale.
+type ParticipationFeeSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Currency code shared by every money field.
+	Currency string `protobuf:"bytes,1,opt,name=currency,proto3" json:"currency,omitempty"`
+	// Decimal scale shared by every money field.
+	Scale int32 `protobuf:"varint,2,opt,name=scale,proto3" json:"scale,omitempty"`
+	// Participation fee expected across matching quotas.
+	ExpectedFee *v1.Money `protobuf:"bytes,3,opt,name=expected_fee,json=expectedFee,proto3" json:"expected_fee,omitempty"`
+	// Participation fee collected so far.
+	CollectedFee *v1.Money `protobuf:"bytes,4,opt,name=collected_fee,json=collectedFee,proto3" json:"collected_fee,omitempty"`
+	// Expected fee minus collected fee.
+	OutstandingFee *v1.Money `protobuf:"bytes,5,opt,name=outstanding_fee,json=outstandingFee,proto3" json:"outstanding_fee,omitempty"`
+	// Installment principal collected so far, excluding fees.
+	CollectedInstallments *v1.Money `protobuf:"bytes,6,opt,name=collected_installments,json=collectedInstallments,proto3" json:"collected_installments,omitempty"`
+	// Total cash collected: installments plus participation fees.
+	TotalCollected *v1.Money `protobuf:"bytes,7,opt,name=total_collected,json=totalCollected,proto3" json:"total_collected,omitempty"`
+	// Number of quotas included in the totals.
+	QuotaCount    int32 `protobuf:"varint,8,opt,name=quota_count,json=quotaCount,proto3" json:"quota_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ParticipationFeeSummary) Reset() {
+	*x = ParticipationFeeSummary{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ParticipationFeeSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ParticipationFeeSummary) ProtoMessage() {}
+
+func (x *ParticipationFeeSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ParticipationFeeSummary.ProtoReflect.Descriptor instead.
+func (*ParticipationFeeSummary) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *ParticipationFeeSummary) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ParticipationFeeSummary) GetScale() int32 {
+	if x != nil {
+		return x.Scale
+	}
+	return 0
+}
+
+func (x *ParticipationFeeSummary) GetExpectedFee() *v1.Money {
+	if x != nil {
+		return x.ExpectedFee
+	}
+	return nil
+}
+
+func (x *ParticipationFeeSummary) GetCollectedFee() *v1.Money {
+	if x != nil {
+		return x.CollectedFee
+	}
+	return nil
+}
+
+func (x *ParticipationFeeSummary) GetOutstandingFee() *v1.Money {
+	if x != nil {
+		return x.OutstandingFee
+	}
+	return nil
+}
+
+func (x *ParticipationFeeSummary) GetCollectedInstallments() *v1.Money {
+	if x != nil {
+		return x.CollectedInstallments
+	}
+	return nil
+}
+
+func (x *ParticipationFeeSummary) GetTotalCollected() *v1.Money {
+	if x != nil {
+		return x.TotalCollected
+	}
+	return nil
+}
+
+func (x *ParticipationFeeSummary) GetQuotaCount() int32 {
+	if x != nil {
+		return x.QuotaCount
+	}
+	return 0
+}
+
+// Request for the participation fee summary.
+type GetParticipationFeeSummaryRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional pool identifier filter.
+	PoolId        string `protobuf:"bytes,1,opt,name=pool_id,json=poolId,proto3" json:"pool_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetParticipationFeeSummaryRequest) Reset() {
+	*x = GetParticipationFeeSummaryRequest{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetParticipationFeeSummaryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetParticipationFeeSummaryRequest) ProtoMessage() {}
+
+func (x *GetParticipationFeeSummaryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetParticipationFeeSummaryRequest.ProtoReflect.Descriptor instead.
+func (*GetParticipationFeeSummaryRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *GetParticipationFeeSummaryRequest) GetPoolId() string {
+	if x != nil {
+		return x.PoolId
+	}
+	return ""
+}
+
+// Response with participation fee totals grouped by currency and scale.
+type GetParticipationFeeSummaryResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One row per currency and scale present in the matching quotas.
+	Items         []*ParticipationFeeSummary `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetParticipationFeeSummaryResponse) Reset() {
+	*x = GetParticipationFeeSummaryResponse{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetParticipationFeeSummaryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetParticipationFeeSummaryResponse) ProtoMessage() {}
+
+func (x *GetParticipationFeeSummaryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetParticipationFeeSummaryResponse.ProtoReflect.Descriptor instead.
+func (*GetParticipationFeeSummaryResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *GetParticipationFeeSummaryResponse) GetItems() []*ParticipationFeeSummary {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 var File_tranche_pool_v1_pool_proto protoreflect.FileDescriptor
 
 const file_tranche_pool_v1_pool_proto_rawDesc = "" +
@@ -6370,7 +6718,7 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xc4\x05\n" +
+	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xde\a\n" +
 	"\x05Quota\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\apool_id\x18\x02 \x01(\tR\x06poolId\x12\x19\n" +
@@ -6390,7 +6738,11 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\x82\x02\n" +
+	"updated_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12P\n" +
+	"\x17participation_fee_fixed\x18\x10 \x01(\v2\x18.tranche.common.v1.MoneyR\x15participationFeeFixed\x122\n" +
+	"\x15participation_fee_bps\x18\x11 \x01(\x05R\x13participationFeeBps\x12P\n" +
+	"\x17participation_fee_total\x18\x12 \x01(\v2\x18.tranche.common.v1.MoneyR\x15participationFeeTotal\x12@\n" +
+	"\x0ffee_paid_amount\x18\x13 \x01(\v2\x18.tranche.common.v1.MoneyR\rfeePaidAmount\"\x82\x02\n" +
 	"\n" +
 	"FundingMix\x122\n" +
 	"\areserve\x18\x01 \x01(\v2\x18.tranche.common.v1.MoneyR\areserve\x120\n" +
@@ -6522,7 +6874,7 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\x0eGetPoolRequest\x12\x1d\n" +
 	"\apool_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06poolId\"<\n" +
 	"\x0fGetPoolResponse\x12)\n" +
-	"\x04pool\x18\x01 \x01(\v2\x15.tranche.pool.v1.PoolR\x04pool\"\xc2\x04\n" +
+	"\x04pool\x18\x01 \x01(\v2\x15.tranche.pool.v1.PoolR\x04pool\"\xc8\x05\n" +
 	"\x12CreateQuotaRequest\x12\x1d\n" +
 	"\apool_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06poolId\x12-\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12\x1f\n" +
@@ -6535,7 +6887,9 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\x11delivery_strategy\x18\t \x01(\x0e2!.tranche.pool.v1.DeliveryStrategyB\x04\xe2A\x01\x02R\x10deliveryStrategy\x12\x1b\n" +
 	"\tbranch_id\x18\n" +
 	" \x01(\tR\bbranchId\x12+\n" +
-	"\x0epolicy_version\x18\v \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\"C\n" +
+	"\x0epolicy_version\x18\v \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\x12P\n" +
+	"\x17participation_fee_fixed\x18\f \x01(\v2\x18.tranche.common.v1.MoneyR\x15participationFeeFixed\x122\n" +
+	"\x15participation_fee_bps\x18\r \x01(\x05R\x13participationFeeBps\"C\n" +
 	"\x13CreateQuotaResponse\x12,\n" +
 	"\x05quota\x18\x01 \x01(\v2\x16.tranche.pool.v1.QuotaR\x05quota\"2\n" +
 	"\x0fGetQuotaRequest\x12\x1f\n" +
@@ -6600,7 +6954,7 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\x0epolicy_version\x18\x06 \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\"\x81\x01\n" +
 	"\x15TransferQuotaResponse\x12:\n" +
 	"\btransfer\x18\x01 \x01(\v2\x1e.tranche.pool.v1.QuotaTransferR\btransfer\x12,\n" +
-	"\x05quota\x18\x02 \x01(\v2\x16.tranche.pool.v1.QuotaR\x05quota\"\xe8\x01\n" +
+	"\x05quota\x18\x02 \x01(\v2\x16.tranche.pool.v1.QuotaR\x05quota\"\xa1\x02\n" +
 	"\bSchedule\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bquota_id\x18\x02 \x01(\tR\aquotaId\x12\x1b\n" +
@@ -6608,7 +6962,9 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\x06due_on\x18\x04 \x01(\tR\x05dueOn\x120\n" +
 	"\x06amount\x18\x05 \x01(\v2\x18.tranche.common.v1.MoneyR\x06amount\x12\x16\n" +
 	"\x06status\x18\x06 \x01(\tR\x06status\x123\n" +
-	"\apaid_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06paidAt\"c\n" +
+	"\apaid_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06paidAt\x127\n" +
+	"\n" +
+	"fee_amount\x18\b \x01(\v2\x18.tranche.common.v1.MoneyR\tfeeAmount\"c\n" +
 	"\x13ActivatePoolRequest\x12\x1d\n" +
 	"\apool_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06poolId\x12-\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\"A\n" +
@@ -6647,7 +7003,7 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\vtransfer_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"transferId\"Q\n" +
 	"\x13GetTransferResponse\x12:\n" +
-	"\btransfer\x18\x01 \x01(\v2\x1e.tranche.pool.v1.QuotaTransferR\btransfer\"\xd2\x03\n" +
+	"\btransfer\x18\x01 \x01(\v2\x1e.tranche.pool.v1.QuotaTransferR\btransfer\"\xc8\x04\n" +
 	"\fQuotaPayment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bquota_id\x18\x02 \x01(\tR\aquotaId\x12\x1f\n" +
@@ -6663,7 +7019,10 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\x15ledger_transaction_id\x18\n" +
 	" \x01(\tR\x13ledgerTransactionId\x129\n" +
 	"\n" +
-	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x88\x02\n" +
+	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x127\n" +
+	"\n" +
+	"fee_amount\x18\f \x01(\v2\x18.tranche.common.v1.MoneyR\tfeeAmount\x12;\n" +
+	"\ftotal_amount\x18\r \x01(\v2\x18.tranche.common.v1.MoneyR\vtotalAmount\"\x88\x02\n" +
 	"\x19RecordQuotaPaymentRequest\x12\x1f\n" +
 	"\bquota_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\aquotaId\x12-\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12!\n" +
@@ -6695,7 +7054,7 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\x04page\x18\x03 \x01(\v2\x1e.tranche.common.v1.PageRequestR\x04page\"\x91\x01\n" +
 	"\x17ListAllocationsResponse\x12A\n" +
 	"\vallocations\x18\x01 \x03(\v2\x1f.tranche.pool.v1.PoolAllocationR\vallocations\x123\n" +
-	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page\"\xfd\a\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page\"\xd5\t\n" +
 	"\bCampaign\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
@@ -6724,7 +7083,10 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xbc\a\n" +
+	"updated_at\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12P\n" +
+	"\x17participation_fee_fixed\x18\x17 \x01(\v2\x18.tranche.common.v1.MoneyR\x15participationFeeFixed\x122\n" +
+	"\x15participation_fee_bps\x18\x18 \x01(\x05R\x13participationFeeBps\x12P\n" +
+	"\x17participation_fee_total\x18\x19 \x01(\v2\x18.tranche.common.v1.MoneyR\x15participationFeeTotal\"\xc2\b\n" +
 	"\x15CreateCampaignRequest\x12-\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12\x18\n" +
 	"\x04code\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04code\x12\x18\n" +
@@ -6748,7 +7110,9 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\n" +
 	"bridge_cap\x18\x11 \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\tbridgeCap\x12$\n" +
 	"\x0ebridge_fee_bps\x18\x12 \x01(\x05R\fbridgeFeeBps\x12+\n" +
-	"\x0epolicy_version\x18\x13 \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\"O\n" +
+	"\x0epolicy_version\x18\x13 \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\x12P\n" +
+	"\x17participation_fee_fixed\x18\x14 \x01(\v2\x18.tranche.common.v1.MoneyR\x15participationFeeFixed\x122\n" +
+	"\x15participation_fee_bps\x18\x15 \x01(\x05R\x13participationFeeBps\"O\n" +
 	"\x16CreateCampaignResponse\x125\n" +
 	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"\x83\x01\n" +
 	"\x14ListCampaignsRequest\x127\n" +
@@ -6761,7 +7125,7 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\vcampaign_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"campaignId\"L\n" +
 	"\x13GetCampaignResponse\x125\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"\xe3\a\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"\xe9\b\n" +
 	"\x15UpdateCampaignRequest\x12%\n" +
 	"\vcampaign_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +
 	"campaignId\x12-\n" +
@@ -6787,7 +7151,9 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\n" +
 	"bridge_cap\x18\x12 \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\tbridgeCap\x12$\n" +
 	"\x0ebridge_fee_bps\x18\x13 \x01(\x05R\fbridgeFeeBps\x12+\n" +
-	"\x0epolicy_version\x18\x14 \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\"O\n" +
+	"\x0epolicy_version\x18\x14 \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\x12P\n" +
+	"\x17participation_fee_fixed\x18\x15 \x01(\v2\x18.tranche.common.v1.MoneyR\x15participationFeeFixed\x122\n" +
+	"\x15participation_fee_bps\x18\x16 \x01(\x05R\x13participationFeeBps\"O\n" +
 	"\x16UpdateCampaignResponse\x125\n" +
 	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"o\n" +
 	"\x17ActivateCampaignRequest\x12%\n" +
@@ -6801,7 +7167,21 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"campaignId\x12-\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\"P\n" +
 	"\x17ArchiveCampaignResponse\x125\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign*\xd5\x01\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"\xbf\x03\n" +
+	"\x17ParticipationFeeSummary\x12\x1a\n" +
+	"\bcurrency\x18\x01 \x01(\tR\bcurrency\x12\x14\n" +
+	"\x05scale\x18\x02 \x01(\x05R\x05scale\x12;\n" +
+	"\fexpected_fee\x18\x03 \x01(\v2\x18.tranche.common.v1.MoneyR\vexpectedFee\x12=\n" +
+	"\rcollected_fee\x18\x04 \x01(\v2\x18.tranche.common.v1.MoneyR\fcollectedFee\x12A\n" +
+	"\x0foutstanding_fee\x18\x05 \x01(\v2\x18.tranche.common.v1.MoneyR\x0eoutstandingFee\x12O\n" +
+	"\x16collected_installments\x18\x06 \x01(\v2\x18.tranche.common.v1.MoneyR\x15collectedInstallments\x12A\n" +
+	"\x0ftotal_collected\x18\a \x01(\v2\x18.tranche.common.v1.MoneyR\x0etotalCollected\x12\x1f\n" +
+	"\vquota_count\x18\b \x01(\x05R\n" +
+	"quotaCount\"<\n" +
+	"!GetParticipationFeeSummaryRequest\x12\x17\n" +
+	"\apool_id\x18\x01 \x01(\tR\x06poolId\"d\n" +
+	"\"GetParticipationFeeSummaryResponse\x12>\n" +
+	"\x05items\x18\x01 \x03(\v2(.tranche.pool.v1.ParticipationFeeSummaryR\x05items*\xd5\x01\n" +
 	"\x10DeliveryStrategy\x12!\n" +
 	"\x1dDELIVERY_STRATEGY_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19DELIVERY_STRATEGY_LOTTERY\x10\x01\x12 \n" +
@@ -6879,7 +7259,7 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\x1bCAMPAIGN_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15CAMPAIGN_STATUS_DRAFT\x10\x01\x12\x1a\n" +
 	"\x16CAMPAIGN_STATUS_ACTIVE\x10\x02\x12\x1c\n" +
-	"\x18CAMPAIGN_STATUS_ARCHIVED\x10\x032\xd1\x1c\n" +
+	"\x18CAMPAIGN_STATUS_ARCHIVED\x10\x032\x81\x1e\n" +
 	"\vPoolService\x12k\n" +
 	"\n" +
 	"CreatePool\x12\".tranche.pool.v1.CreatePoolRequest\x1a#.tranche.pool.v1.CreatePoolResponse\"\x14\x82\xd3\xe4\x93\x02\x0e:\x01*\"\t/v1/pools\x12i\n" +
@@ -6911,7 +7291,8 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\vGetCampaign\x12#.tranche.pool.v1.GetCampaignRequest\x1a$.tranche.pool.v1.GetCampaignResponse\"#\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/campaigns/{campaign_id}\x12\x90\x01\n" +
 	"\x0eUpdateCampaign\x12&.tranche.pool.v1.UpdateCampaignRequest\x1a'.tranche.pool.v1.UpdateCampaignResponse\"-\x82\xd3\xe4\x93\x02':\x01*\"\"/v1/campaigns/{campaign_id}/update\x12\x98\x01\n" +
 	"\x10ActivateCampaign\x12(.tranche.pool.v1.ActivateCampaignRequest\x1a).tranche.pool.v1.ActivateCampaignResponse\"/\x82\xd3\xe4\x93\x02):\x01*\"$/v1/campaigns/{campaign_id}/activate\x12\x94\x01\n" +
-	"\x0fArchiveCampaign\x12'.tranche.pool.v1.ArchiveCampaignRequest\x1a(.tranche.pool.v1.ArchiveCampaignResponse\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/campaigns/{campaign_id}/archiveB>Z<github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1;poolv1b\x06proto3"
+	"\x0fArchiveCampaign\x12'.tranche.pool.v1.ArchiveCampaignRequest\x1a(.tranche.pool.v1.ArchiveCampaignResponse\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/campaigns/{campaign_id}/archive\x12\xad\x01\n" +
+	"\x1aGetParticipationFeeSummary\x122.tranche.pool.v1.GetParticipationFeeSummaryRequest\x1a3.tranche.pool.v1.GetParticipationFeeSummaryResponse\"&\x82\xd3\xe4\x93\x02 \x12\x1e/v1/participation-fees/summaryB>Z<github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1;poolv1b\x06proto3"
 
 var (
 	file_tranche_pool_v1_pool_proto_rawDescOnce sync.Once
@@ -6926,302 +7307,324 @@ func file_tranche_pool_v1_pool_proto_rawDescGZIP() []byte {
 }
 
 var file_tranche_pool_v1_pool_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_tranche_pool_v1_pool_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
+var file_tranche_pool_v1_pool_proto_msgTypes = make([]protoimpl.MessageInfo, 74)
 var file_tranche_pool_v1_pool_proto_goTypes = []any{
-	(DeliveryStrategy)(0),                 // 0: tranche.pool.v1.DeliveryStrategy
-	(PoolStatus)(0),                       // 1: tranche.pool.v1.PoolStatus
-	(QuotaState)(0),                       // 2: tranche.pool.v1.QuotaState
-	(AllocationState)(0),                  // 3: tranche.pool.v1.AllocationState
-	(SettlementMode)(0),                   // 4: tranche.pool.v1.SettlementMode
-	(InstallmentTrigger)(0),               // 5: tranche.pool.v1.InstallmentTrigger
-	(ExitState)(0),                        // 6: tranche.pool.v1.ExitState
-	(InstallmentStatus)(0),                // 7: tranche.pool.v1.InstallmentStatus
-	(TransferFeePayer)(0),                 // 8: tranche.pool.v1.TransferFeePayer
-	(TransferState)(0),                    // 9: tranche.pool.v1.TransferState
-	(CampaignStatus)(0),                   // 10: tranche.pool.v1.CampaignStatus
-	(*Pool)(nil),                          // 11: tranche.pool.v1.Pool
-	(*Quota)(nil),                         // 12: tranche.pool.v1.Quota
-	(*FundingMix)(nil),                    // 13: tranche.pool.v1.FundingMix
-	(*AllocationCondition)(nil),           // 14: tranche.pool.v1.AllocationCondition
-	(*AllocationPlan)(nil),                // 15: tranche.pool.v1.AllocationPlan
-	(*PoolAllocation)(nil),                // 16: tranche.pool.v1.PoolAllocation
-	(*LotteryDrawEntry)(nil),              // 17: tranche.pool.v1.LotteryDrawEntry
-	(*LotteryDraw)(nil),                   // 18: tranche.pool.v1.LotteryDraw
-	(*QuotaRevision)(nil),                 // 19: tranche.pool.v1.QuotaRevision
-	(*ExitInstallment)(nil),               // 20: tranche.pool.v1.ExitInstallment
-	(*QuotaExit)(nil),                     // 21: tranche.pool.v1.QuotaExit
-	(*QuotaTransfer)(nil),                 // 22: tranche.pool.v1.QuotaTransfer
-	(*CreatePoolRequest)(nil),             // 23: tranche.pool.v1.CreatePoolRequest
-	(*CreatePoolResponse)(nil),            // 24: tranche.pool.v1.CreatePoolResponse
-	(*GetPoolRequest)(nil),                // 25: tranche.pool.v1.GetPoolRequest
-	(*GetPoolResponse)(nil),               // 26: tranche.pool.v1.GetPoolResponse
-	(*CreateQuotaRequest)(nil),            // 27: tranche.pool.v1.CreateQuotaRequest
-	(*CreateQuotaResponse)(nil),           // 28: tranche.pool.v1.CreateQuotaResponse
-	(*GetQuotaRequest)(nil),               // 29: tranche.pool.v1.GetQuotaRequest
-	(*GetQuotaResponse)(nil),              // 30: tranche.pool.v1.GetQuotaResponse
-	(*RunDrawRequest)(nil),                // 31: tranche.pool.v1.RunDrawRequest
-	(*RunDrawResponse)(nil),               // 32: tranche.pool.v1.RunDrawResponse
-	(*CreateAllocationRequest)(nil),       // 33: tranche.pool.v1.CreateAllocationRequest
-	(*CreateAllocationResponse)(nil),      // 34: tranche.pool.v1.CreateAllocationResponse
-	(*ReviseQuotaRequest)(nil),            // 35: tranche.pool.v1.ReviseQuotaRequest
-	(*ReviseQuotaResponse)(nil),           // 36: tranche.pool.v1.ReviseQuotaResponse
-	(*RequestExitRequest)(nil),            // 37: tranche.pool.v1.RequestExitRequest
-	(*RequestExitResponse)(nil),           // 38: tranche.pool.v1.RequestExitResponse
-	(*SettleExitInstallmentRequest)(nil),  // 39: tranche.pool.v1.SettleExitInstallmentRequest
-	(*SettleExitInstallmentResponse)(nil), // 40: tranche.pool.v1.SettleExitInstallmentResponse
-	(*TransferQuotaRequest)(nil),          // 41: tranche.pool.v1.TransferQuotaRequest
-	(*TransferQuotaResponse)(nil),         // 42: tranche.pool.v1.TransferQuotaResponse
-	(*Schedule)(nil),                      // 43: tranche.pool.v1.Schedule
-	(*ActivatePoolRequest)(nil),           // 44: tranche.pool.v1.ActivatePoolRequest
-	(*ActivatePoolResponse)(nil),          // 45: tranche.pool.v1.ActivatePoolResponse
-	(*ClosePoolRequest)(nil),              // 46: tranche.pool.v1.ClosePoolRequest
-	(*ClosePoolResponse)(nil),             // 47: tranche.pool.v1.ClosePoolResponse
-	(*TransitionQuotaStateRequest)(nil),   // 48: tranche.pool.v1.TransitionQuotaStateRequest
-	(*TransitionQuotaStateResponse)(nil),  // 49: tranche.pool.v1.TransitionQuotaStateResponse
-	(*ListSchedulesRequest)(nil),          // 50: tranche.pool.v1.ListSchedulesRequest
-	(*ListSchedulesResponse)(nil),         // 51: tranche.pool.v1.ListSchedulesResponse
-	(*GetDrawRequest)(nil),                // 52: tranche.pool.v1.GetDrawRequest
-	(*GetDrawResponse)(nil),               // 53: tranche.pool.v1.GetDrawResponse
-	(*GetAllocationRequest)(nil),          // 54: tranche.pool.v1.GetAllocationRequest
-	(*GetAllocationResponse)(nil),         // 55: tranche.pool.v1.GetAllocationResponse
-	(*GetExitRequest)(nil),                // 56: tranche.pool.v1.GetExitRequest
-	(*GetExitResponse)(nil),               // 57: tranche.pool.v1.GetExitResponse
-	(*GetTransferRequest)(nil),            // 58: tranche.pool.v1.GetTransferRequest
-	(*GetTransferResponse)(nil),           // 59: tranche.pool.v1.GetTransferResponse
-	(*QuotaPayment)(nil),                  // 60: tranche.pool.v1.QuotaPayment
-	(*RecordQuotaPaymentRequest)(nil),     // 61: tranche.pool.v1.RecordQuotaPaymentRequest
-	(*RecordQuotaPaymentResponse)(nil),    // 62: tranche.pool.v1.RecordQuotaPaymentResponse
-	(*ListPoolsRequest)(nil),              // 63: tranche.pool.v1.ListPoolsRequest
-	(*ListPoolsResponse)(nil),             // 64: tranche.pool.v1.ListPoolsResponse
-	(*ListQuotasRequest)(nil),             // 65: tranche.pool.v1.ListQuotasRequest
-	(*ListQuotasResponse)(nil),            // 66: tranche.pool.v1.ListQuotasResponse
-	(*ListAllocationsRequest)(nil),        // 67: tranche.pool.v1.ListAllocationsRequest
-	(*ListAllocationsResponse)(nil),       // 68: tranche.pool.v1.ListAllocationsResponse
-	(*Campaign)(nil),                      // 69: tranche.pool.v1.Campaign
-	(*CreateCampaignRequest)(nil),         // 70: tranche.pool.v1.CreateCampaignRequest
-	(*CreateCampaignResponse)(nil),        // 71: tranche.pool.v1.CreateCampaignResponse
-	(*ListCampaignsRequest)(nil),          // 72: tranche.pool.v1.ListCampaignsRequest
-	(*ListCampaignsResponse)(nil),         // 73: tranche.pool.v1.ListCampaignsResponse
-	(*GetCampaignRequest)(nil),            // 74: tranche.pool.v1.GetCampaignRequest
-	(*GetCampaignResponse)(nil),           // 75: tranche.pool.v1.GetCampaignResponse
-	(*UpdateCampaignRequest)(nil),         // 76: tranche.pool.v1.UpdateCampaignRequest
-	(*UpdateCampaignResponse)(nil),        // 77: tranche.pool.v1.UpdateCampaignResponse
-	(*ActivateCampaignRequest)(nil),       // 78: tranche.pool.v1.ActivateCampaignRequest
-	(*ActivateCampaignResponse)(nil),      // 79: tranche.pool.v1.ActivateCampaignResponse
-	(*ArchiveCampaignRequest)(nil),        // 80: tranche.pool.v1.ArchiveCampaignRequest
-	(*ArchiveCampaignResponse)(nil),       // 81: tranche.pool.v1.ArchiveCampaignResponse
-	(*v1.CurrencySpec)(nil),               // 82: tranche.common.v1.CurrencySpec
-	(*timestamppb.Timestamp)(nil),         // 83: google.protobuf.Timestamp
-	(*v1.Money)(nil),                      // 84: tranche.common.v1.Money
-	(v1.ReasonCode)(0),                    // 85: tranche.common.v1.ReasonCode
-	(*v1.PageRequest)(nil),                // 86: tranche.common.v1.PageRequest
-	(*v1.PageResponse)(nil),               // 87: tranche.common.v1.PageResponse
+	(DeliveryStrategy)(0),                      // 0: tranche.pool.v1.DeliveryStrategy
+	(PoolStatus)(0),                            // 1: tranche.pool.v1.PoolStatus
+	(QuotaState)(0),                            // 2: tranche.pool.v1.QuotaState
+	(AllocationState)(0),                       // 3: tranche.pool.v1.AllocationState
+	(SettlementMode)(0),                        // 4: tranche.pool.v1.SettlementMode
+	(InstallmentTrigger)(0),                    // 5: tranche.pool.v1.InstallmentTrigger
+	(ExitState)(0),                             // 6: tranche.pool.v1.ExitState
+	(InstallmentStatus)(0),                     // 7: tranche.pool.v1.InstallmentStatus
+	(TransferFeePayer)(0),                      // 8: tranche.pool.v1.TransferFeePayer
+	(TransferState)(0),                         // 9: tranche.pool.v1.TransferState
+	(CampaignStatus)(0),                        // 10: tranche.pool.v1.CampaignStatus
+	(*Pool)(nil),                               // 11: tranche.pool.v1.Pool
+	(*Quota)(nil),                              // 12: tranche.pool.v1.Quota
+	(*FundingMix)(nil),                         // 13: tranche.pool.v1.FundingMix
+	(*AllocationCondition)(nil),                // 14: tranche.pool.v1.AllocationCondition
+	(*AllocationPlan)(nil),                     // 15: tranche.pool.v1.AllocationPlan
+	(*PoolAllocation)(nil),                     // 16: tranche.pool.v1.PoolAllocation
+	(*LotteryDrawEntry)(nil),                   // 17: tranche.pool.v1.LotteryDrawEntry
+	(*LotteryDraw)(nil),                        // 18: tranche.pool.v1.LotteryDraw
+	(*QuotaRevision)(nil),                      // 19: tranche.pool.v1.QuotaRevision
+	(*ExitInstallment)(nil),                    // 20: tranche.pool.v1.ExitInstallment
+	(*QuotaExit)(nil),                          // 21: tranche.pool.v1.QuotaExit
+	(*QuotaTransfer)(nil),                      // 22: tranche.pool.v1.QuotaTransfer
+	(*CreatePoolRequest)(nil),                  // 23: tranche.pool.v1.CreatePoolRequest
+	(*CreatePoolResponse)(nil),                 // 24: tranche.pool.v1.CreatePoolResponse
+	(*GetPoolRequest)(nil),                     // 25: tranche.pool.v1.GetPoolRequest
+	(*GetPoolResponse)(nil),                    // 26: tranche.pool.v1.GetPoolResponse
+	(*CreateQuotaRequest)(nil),                 // 27: tranche.pool.v1.CreateQuotaRequest
+	(*CreateQuotaResponse)(nil),                // 28: tranche.pool.v1.CreateQuotaResponse
+	(*GetQuotaRequest)(nil),                    // 29: tranche.pool.v1.GetQuotaRequest
+	(*GetQuotaResponse)(nil),                   // 30: tranche.pool.v1.GetQuotaResponse
+	(*RunDrawRequest)(nil),                     // 31: tranche.pool.v1.RunDrawRequest
+	(*RunDrawResponse)(nil),                    // 32: tranche.pool.v1.RunDrawResponse
+	(*CreateAllocationRequest)(nil),            // 33: tranche.pool.v1.CreateAllocationRequest
+	(*CreateAllocationResponse)(nil),           // 34: tranche.pool.v1.CreateAllocationResponse
+	(*ReviseQuotaRequest)(nil),                 // 35: tranche.pool.v1.ReviseQuotaRequest
+	(*ReviseQuotaResponse)(nil),                // 36: tranche.pool.v1.ReviseQuotaResponse
+	(*RequestExitRequest)(nil),                 // 37: tranche.pool.v1.RequestExitRequest
+	(*RequestExitResponse)(nil),                // 38: tranche.pool.v1.RequestExitResponse
+	(*SettleExitInstallmentRequest)(nil),       // 39: tranche.pool.v1.SettleExitInstallmentRequest
+	(*SettleExitInstallmentResponse)(nil),      // 40: tranche.pool.v1.SettleExitInstallmentResponse
+	(*TransferQuotaRequest)(nil),               // 41: tranche.pool.v1.TransferQuotaRequest
+	(*TransferQuotaResponse)(nil),              // 42: tranche.pool.v1.TransferQuotaResponse
+	(*Schedule)(nil),                           // 43: tranche.pool.v1.Schedule
+	(*ActivatePoolRequest)(nil),                // 44: tranche.pool.v1.ActivatePoolRequest
+	(*ActivatePoolResponse)(nil),               // 45: tranche.pool.v1.ActivatePoolResponse
+	(*ClosePoolRequest)(nil),                   // 46: tranche.pool.v1.ClosePoolRequest
+	(*ClosePoolResponse)(nil),                  // 47: tranche.pool.v1.ClosePoolResponse
+	(*TransitionQuotaStateRequest)(nil),        // 48: tranche.pool.v1.TransitionQuotaStateRequest
+	(*TransitionQuotaStateResponse)(nil),       // 49: tranche.pool.v1.TransitionQuotaStateResponse
+	(*ListSchedulesRequest)(nil),               // 50: tranche.pool.v1.ListSchedulesRequest
+	(*ListSchedulesResponse)(nil),              // 51: tranche.pool.v1.ListSchedulesResponse
+	(*GetDrawRequest)(nil),                     // 52: tranche.pool.v1.GetDrawRequest
+	(*GetDrawResponse)(nil),                    // 53: tranche.pool.v1.GetDrawResponse
+	(*GetAllocationRequest)(nil),               // 54: tranche.pool.v1.GetAllocationRequest
+	(*GetAllocationResponse)(nil),              // 55: tranche.pool.v1.GetAllocationResponse
+	(*GetExitRequest)(nil),                     // 56: tranche.pool.v1.GetExitRequest
+	(*GetExitResponse)(nil),                    // 57: tranche.pool.v1.GetExitResponse
+	(*GetTransferRequest)(nil),                 // 58: tranche.pool.v1.GetTransferRequest
+	(*GetTransferResponse)(nil),                // 59: tranche.pool.v1.GetTransferResponse
+	(*QuotaPayment)(nil),                       // 60: tranche.pool.v1.QuotaPayment
+	(*RecordQuotaPaymentRequest)(nil),          // 61: tranche.pool.v1.RecordQuotaPaymentRequest
+	(*RecordQuotaPaymentResponse)(nil),         // 62: tranche.pool.v1.RecordQuotaPaymentResponse
+	(*ListPoolsRequest)(nil),                   // 63: tranche.pool.v1.ListPoolsRequest
+	(*ListPoolsResponse)(nil),                  // 64: tranche.pool.v1.ListPoolsResponse
+	(*ListQuotasRequest)(nil),                  // 65: tranche.pool.v1.ListQuotasRequest
+	(*ListQuotasResponse)(nil),                 // 66: tranche.pool.v1.ListQuotasResponse
+	(*ListAllocationsRequest)(nil),             // 67: tranche.pool.v1.ListAllocationsRequest
+	(*ListAllocationsResponse)(nil),            // 68: tranche.pool.v1.ListAllocationsResponse
+	(*Campaign)(nil),                           // 69: tranche.pool.v1.Campaign
+	(*CreateCampaignRequest)(nil),              // 70: tranche.pool.v1.CreateCampaignRequest
+	(*CreateCampaignResponse)(nil),             // 71: tranche.pool.v1.CreateCampaignResponse
+	(*ListCampaignsRequest)(nil),               // 72: tranche.pool.v1.ListCampaignsRequest
+	(*ListCampaignsResponse)(nil),              // 73: tranche.pool.v1.ListCampaignsResponse
+	(*GetCampaignRequest)(nil),                 // 74: tranche.pool.v1.GetCampaignRequest
+	(*GetCampaignResponse)(nil),                // 75: tranche.pool.v1.GetCampaignResponse
+	(*UpdateCampaignRequest)(nil),              // 76: tranche.pool.v1.UpdateCampaignRequest
+	(*UpdateCampaignResponse)(nil),             // 77: tranche.pool.v1.UpdateCampaignResponse
+	(*ActivateCampaignRequest)(nil),            // 78: tranche.pool.v1.ActivateCampaignRequest
+	(*ActivateCampaignResponse)(nil),           // 79: tranche.pool.v1.ActivateCampaignResponse
+	(*ArchiveCampaignRequest)(nil),             // 80: tranche.pool.v1.ArchiveCampaignRequest
+	(*ArchiveCampaignResponse)(nil),            // 81: tranche.pool.v1.ArchiveCampaignResponse
+	(*ParticipationFeeSummary)(nil),            // 82: tranche.pool.v1.ParticipationFeeSummary
+	(*GetParticipationFeeSummaryRequest)(nil),  // 83: tranche.pool.v1.GetParticipationFeeSummaryRequest
+	(*GetParticipationFeeSummaryResponse)(nil), // 84: tranche.pool.v1.GetParticipationFeeSummaryResponse
+	(*v1.CurrencySpec)(nil),                    // 85: tranche.common.v1.CurrencySpec
+	(*timestamppb.Timestamp)(nil),              // 86: google.protobuf.Timestamp
+	(*v1.Money)(nil),                           // 87: tranche.common.v1.Money
+	(v1.ReasonCode)(0),                         // 88: tranche.common.v1.ReasonCode
+	(*v1.PageRequest)(nil),                     // 89: tranche.common.v1.PageRequest
+	(*v1.PageResponse)(nil),                    // 90: tranche.common.v1.PageResponse
 }
 var file_tranche_pool_v1_pool_proto_depIdxs = []int32{
-	82,  // 0: tranche.pool.v1.Pool.currency:type_name -> tranche.common.v1.CurrencySpec
+	85,  // 0: tranche.pool.v1.Pool.currency:type_name -> tranche.common.v1.CurrencySpec
 	0,   // 1: tranche.pool.v1.Pool.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
 	1,   // 2: tranche.pool.v1.Pool.status:type_name -> tranche.pool.v1.PoolStatus
-	83,  // 3: tranche.pool.v1.Pool.created_at:type_name -> google.protobuf.Timestamp
-	83,  // 4: tranche.pool.v1.Pool.updated_at:type_name -> google.protobuf.Timestamp
+	86,  // 3: tranche.pool.v1.Pool.created_at:type_name -> google.protobuf.Timestamp
+	86,  // 4: tranche.pool.v1.Pool.updated_at:type_name -> google.protobuf.Timestamp
 	2,   // 5: tranche.pool.v1.Quota.state:type_name -> tranche.pool.v1.QuotaState
-	84,  // 6: tranche.pool.v1.Quota.target_amount:type_name -> tranche.common.v1.Money
-	84,  // 7: tranche.pool.v1.Quota.paid_amount:type_name -> tranche.common.v1.Money
-	84,  // 8: tranche.pool.v1.Quota.installment_amount:type_name -> tranche.common.v1.Money
+	87,  // 6: tranche.pool.v1.Quota.target_amount:type_name -> tranche.common.v1.Money
+	87,  // 7: tranche.pool.v1.Quota.paid_amount:type_name -> tranche.common.v1.Money
+	87,  // 8: tranche.pool.v1.Quota.installment_amount:type_name -> tranche.common.v1.Money
 	0,   // 9: tranche.pool.v1.Quota.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	83,  // 10: tranche.pool.v1.Quota.created_at:type_name -> google.protobuf.Timestamp
-	83,  // 11: tranche.pool.v1.Quota.updated_at:type_name -> google.protobuf.Timestamp
-	84,  // 12: tranche.pool.v1.FundingMix.reserve:type_name -> tranche.common.v1.Money
-	84,  // 13: tranche.pool.v1.FundingMix.bridge:type_name -> tranche.common.v1.Money
-	84,  // 14: tranche.pool.v1.FundingMix.slipped:type_name -> tranche.common.v1.Money
-	84,  // 15: tranche.pool.v1.FundingMix.hold:type_name -> tranche.common.v1.Money
-	84,  // 16: tranche.pool.v1.FundingMix.cash:type_name -> tranche.common.v1.Money
-	84,  // 17: tranche.pool.v1.AllocationPlan.amount:type_name -> tranche.common.v1.Money
-	13,  // 18: tranche.pool.v1.AllocationPlan.funding_mix:type_name -> tranche.pool.v1.FundingMix
-	14,  // 19: tranche.pool.v1.AllocationPlan.conditions:type_name -> tranche.pool.v1.AllocationCondition
-	85,  // 20: tranche.pool.v1.AllocationPlan.reason_code:type_name -> tranche.common.v1.ReasonCode
-	15,  // 21: tranche.pool.v1.PoolAllocation.plan:type_name -> tranche.pool.v1.AllocationPlan
-	3,   // 22: tranche.pool.v1.PoolAllocation.state:type_name -> tranche.pool.v1.AllocationState
-	85,  // 23: tranche.pool.v1.PoolAllocation.reason_code:type_name -> tranche.common.v1.ReasonCode
-	83,  // 24: tranche.pool.v1.PoolAllocation.created_at:type_name -> google.protobuf.Timestamp
-	83,  // 25: tranche.pool.v1.PoolAllocation.updated_at:type_name -> google.protobuf.Timestamp
-	85,  // 26: tranche.pool.v1.LotteryDraw.reason_code:type_name -> tranche.common.v1.ReasonCode
-	83,  // 27: tranche.pool.v1.LotteryDraw.drawn_at:type_name -> google.protobuf.Timestamp
-	17,  // 28: tranche.pool.v1.LotteryDraw.entries:type_name -> tranche.pool.v1.LotteryDrawEntry
-	84,  // 29: tranche.pool.v1.QuotaRevision.old_target_amount:type_name -> tranche.common.v1.Money
-	84,  // 30: tranche.pool.v1.QuotaRevision.new_target_amount:type_name -> tranche.common.v1.Money
-	84,  // 31: tranche.pool.v1.QuotaRevision.old_installment_amount:type_name -> tranche.common.v1.Money
-	84,  // 32: tranche.pool.v1.QuotaRevision.new_installment_amount:type_name -> tranche.common.v1.Money
-	85,  // 33: tranche.pool.v1.QuotaRevision.reason_code:type_name -> tranche.common.v1.ReasonCode
-	83,  // 34: tranche.pool.v1.QuotaRevision.created_at:type_name -> google.protobuf.Timestamp
-	84,  // 35: tranche.pool.v1.ExitInstallment.amount:type_name -> tranche.common.v1.Money
-	7,   // 36: tranche.pool.v1.ExitInstallment.status:type_name -> tranche.pool.v1.InstallmentStatus
-	83,  // 37: tranche.pool.v1.ExitInstallment.paid_at:type_name -> google.protobuf.Timestamp
-	4,   // 38: tranche.pool.v1.QuotaExit.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
-	5,   // 39: tranche.pool.v1.QuotaExit.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
-	84,  // 40: tranche.pool.v1.QuotaExit.principal_base:type_name -> tranche.common.v1.Money
-	84,  // 41: tranche.pool.v1.QuotaExit.withheld_amount:type_name -> tranche.common.v1.Money
-	84,  // 42: tranche.pool.v1.QuotaExit.settlement_amount:type_name -> tranche.common.v1.Money
-	84,  // 43: tranche.pool.v1.QuotaExit.paid_amount:type_name -> tranche.common.v1.Money
-	6,   // 44: tranche.pool.v1.QuotaExit.state:type_name -> tranche.pool.v1.ExitState
-	85,  // 45: tranche.pool.v1.QuotaExit.reason_code:type_name -> tranche.common.v1.ReasonCode
-	20,  // 46: tranche.pool.v1.QuotaExit.installments:type_name -> tranche.pool.v1.ExitInstallment
-	83,  // 47: tranche.pool.v1.QuotaExit.created_at:type_name -> google.protobuf.Timestamp
-	83,  // 48: tranche.pool.v1.QuotaExit.updated_at:type_name -> google.protobuf.Timestamp
-	84,  // 49: tranche.pool.v1.QuotaTransfer.transfer_fee:type_name -> tranche.common.v1.Money
-	8,   // 50: tranche.pool.v1.QuotaTransfer.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
-	9,   // 51: tranche.pool.v1.QuotaTransfer.state:type_name -> tranche.pool.v1.TransferState
-	85,  // 52: tranche.pool.v1.QuotaTransfer.reason_code:type_name -> tranche.common.v1.ReasonCode
-	83,  // 53: tranche.pool.v1.QuotaTransfer.created_at:type_name -> google.protobuf.Timestamp
-	83,  // 54: tranche.pool.v1.QuotaTransfer.completed_at:type_name -> google.protobuf.Timestamp
-	82,  // 55: tranche.pool.v1.CreatePoolRequest.currency:type_name -> tranche.common.v1.CurrencySpec
-	0,   // 56: tranche.pool.v1.CreatePoolRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	11,  // 57: tranche.pool.v1.CreatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	11,  // 58: tranche.pool.v1.GetPoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	84,  // 59: tranche.pool.v1.CreateQuotaRequest.target_amount:type_name -> tranche.common.v1.Money
-	84,  // 60: tranche.pool.v1.CreateQuotaRequest.installment_amount:type_name -> tranche.common.v1.Money
-	0,   // 61: tranche.pool.v1.CreateQuotaRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	12,  // 62: tranche.pool.v1.CreateQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	12,  // 63: tranche.pool.v1.GetQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	18,  // 64: tranche.pool.v1.RunDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
-	15,  // 65: tranche.pool.v1.CreateAllocationRequest.plan:type_name -> tranche.pool.v1.AllocationPlan
-	16,  // 66: tranche.pool.v1.CreateAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
-	84,  // 67: tranche.pool.v1.ReviseQuotaRequest.new_target_amount:type_name -> tranche.common.v1.Money
-	84,  // 68: tranche.pool.v1.ReviseQuotaRequest.new_installment_amount:type_name -> tranche.common.v1.Money
-	19,  // 69: tranche.pool.v1.ReviseQuotaResponse.revision:type_name -> tranche.pool.v1.QuotaRevision
-	12,  // 70: tranche.pool.v1.ReviseQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	4,   // 71: tranche.pool.v1.RequestExitRequest.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
-	5,   // 72: tranche.pool.v1.RequestExitRequest.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
-	84,  // 73: tranche.pool.v1.RequestExitRequest.principal_base:type_name -> tranche.common.v1.Money
-	84,  // 74: tranche.pool.v1.RequestExitRequest.withheld_amount:type_name -> tranche.common.v1.Money
-	84,  // 75: tranche.pool.v1.RequestExitRequest.settlement_amount:type_name -> tranche.common.v1.Money
-	21,  // 76: tranche.pool.v1.RequestExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
-	83,  // 77: tranche.pool.v1.SettleExitInstallmentRequest.paid_at:type_name -> google.protobuf.Timestamp
-	21,  // 78: tranche.pool.v1.SettleExitInstallmentResponse.exit:type_name -> tranche.pool.v1.QuotaExit
-	84,  // 79: tranche.pool.v1.TransferQuotaRequest.transfer_fee:type_name -> tranche.common.v1.Money
-	8,   // 80: tranche.pool.v1.TransferQuotaRequest.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
-	22,  // 81: tranche.pool.v1.TransferQuotaResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
-	12,  // 82: tranche.pool.v1.TransferQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	84,  // 83: tranche.pool.v1.Schedule.amount:type_name -> tranche.common.v1.Money
-	83,  // 84: tranche.pool.v1.Schedule.paid_at:type_name -> google.protobuf.Timestamp
-	11,  // 85: tranche.pool.v1.ActivatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	11,  // 86: tranche.pool.v1.ClosePoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	2,   // 87: tranche.pool.v1.TransitionQuotaStateRequest.target_state:type_name -> tranche.pool.v1.QuotaState
-	12,  // 88: tranche.pool.v1.TransitionQuotaStateResponse.quota:type_name -> tranche.pool.v1.Quota
-	43,  // 89: tranche.pool.v1.ListSchedulesResponse.schedules:type_name -> tranche.pool.v1.Schedule
-	18,  // 90: tranche.pool.v1.GetDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
-	16,  // 91: tranche.pool.v1.GetAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
-	21,  // 92: tranche.pool.v1.GetExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
-	22,  // 93: tranche.pool.v1.GetTransferResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
-	84,  // 94: tranche.pool.v1.QuotaPayment.amount:type_name -> tranche.common.v1.Money
-	83,  // 95: tranche.pool.v1.QuotaPayment.paid_at:type_name -> google.protobuf.Timestamp
-	85,  // 96: tranche.pool.v1.QuotaPayment.reason_code:type_name -> tranche.common.v1.ReasonCode
-	83,  // 97: tranche.pool.v1.QuotaPayment.created_at:type_name -> google.protobuf.Timestamp
-	83,  // 98: tranche.pool.v1.RecordQuotaPaymentRequest.paid_at:type_name -> google.protobuf.Timestamp
-	60,  // 99: tranche.pool.v1.RecordQuotaPaymentResponse.payment:type_name -> tranche.pool.v1.QuotaPayment
-	12,  // 100: tranche.pool.v1.RecordQuotaPaymentResponse.quota:type_name -> tranche.pool.v1.Quota
-	43,  // 101: tranche.pool.v1.RecordQuotaPaymentResponse.schedule:type_name -> tranche.pool.v1.Schedule
-	1,   // 102: tranche.pool.v1.ListPoolsRequest.status:type_name -> tranche.pool.v1.PoolStatus
-	86,  // 103: tranche.pool.v1.ListPoolsRequest.page:type_name -> tranche.common.v1.PageRequest
-	11,  // 104: tranche.pool.v1.ListPoolsResponse.pools:type_name -> tranche.pool.v1.Pool
-	87,  // 105: tranche.pool.v1.ListPoolsResponse.page:type_name -> tranche.common.v1.PageResponse
-	2,   // 106: tranche.pool.v1.ListQuotasRequest.state:type_name -> tranche.pool.v1.QuotaState
-	86,  // 107: tranche.pool.v1.ListQuotasRequest.page:type_name -> tranche.common.v1.PageRequest
-	12,  // 108: tranche.pool.v1.ListQuotasResponse.quotas:type_name -> tranche.pool.v1.Quota
-	87,  // 109: tranche.pool.v1.ListQuotasResponse.page:type_name -> tranche.common.v1.PageResponse
-	86,  // 110: tranche.pool.v1.ListAllocationsRequest.page:type_name -> tranche.common.v1.PageRequest
-	16,  // 111: tranche.pool.v1.ListAllocationsResponse.allocations:type_name -> tranche.pool.v1.PoolAllocation
-	87,  // 112: tranche.pool.v1.ListAllocationsResponse.page:type_name -> tranche.common.v1.PageResponse
-	10,  // 113: tranche.pool.v1.Campaign.status:type_name -> tranche.pool.v1.CampaignStatus
-	82,  // 114: tranche.pool.v1.Campaign.currency:type_name -> tranche.common.v1.CurrencySpec
-	84,  // 115: tranche.pool.v1.Campaign.installment_amount:type_name -> tranche.common.v1.Money
-	84,  // 116: tranche.pool.v1.Campaign.target_amount:type_name -> tranche.common.v1.Money
-	0,   // 117: tranche.pool.v1.Campaign.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	84,  // 118: tranche.pool.v1.Campaign.reserve_target:type_name -> tranche.common.v1.Money
-	84,  // 119: tranche.pool.v1.Campaign.bridge_cap:type_name -> tranche.common.v1.Money
-	83,  // 120: tranche.pool.v1.Campaign.created_at:type_name -> google.protobuf.Timestamp
-	83,  // 121: tranche.pool.v1.Campaign.updated_at:type_name -> google.protobuf.Timestamp
-	82,  // 122: tranche.pool.v1.CreateCampaignRequest.currency:type_name -> tranche.common.v1.CurrencySpec
-	84,  // 123: tranche.pool.v1.CreateCampaignRequest.installment_amount:type_name -> tranche.common.v1.Money
-	84,  // 124: tranche.pool.v1.CreateCampaignRequest.target_amount:type_name -> tranche.common.v1.Money
-	0,   // 125: tranche.pool.v1.CreateCampaignRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	84,  // 126: tranche.pool.v1.CreateCampaignRequest.reserve_target:type_name -> tranche.common.v1.Money
-	84,  // 127: tranche.pool.v1.CreateCampaignRequest.bridge_cap:type_name -> tranche.common.v1.Money
-	69,  // 128: tranche.pool.v1.CreateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
-	10,  // 129: tranche.pool.v1.ListCampaignsRequest.status:type_name -> tranche.pool.v1.CampaignStatus
-	86,  // 130: tranche.pool.v1.ListCampaignsRequest.page:type_name -> tranche.common.v1.PageRequest
-	69,  // 131: tranche.pool.v1.ListCampaignsResponse.campaigns:type_name -> tranche.pool.v1.Campaign
-	87,  // 132: tranche.pool.v1.ListCampaignsResponse.page:type_name -> tranche.common.v1.PageResponse
-	69,  // 133: tranche.pool.v1.GetCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
-	82,  // 134: tranche.pool.v1.UpdateCampaignRequest.currency:type_name -> tranche.common.v1.CurrencySpec
-	84,  // 135: tranche.pool.v1.UpdateCampaignRequest.installment_amount:type_name -> tranche.common.v1.Money
-	84,  // 136: tranche.pool.v1.UpdateCampaignRequest.target_amount:type_name -> tranche.common.v1.Money
-	0,   // 137: tranche.pool.v1.UpdateCampaignRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	84,  // 138: tranche.pool.v1.UpdateCampaignRequest.reserve_target:type_name -> tranche.common.v1.Money
-	84,  // 139: tranche.pool.v1.UpdateCampaignRequest.bridge_cap:type_name -> tranche.common.v1.Money
-	69,  // 140: tranche.pool.v1.UpdateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
-	69,  // 141: tranche.pool.v1.ActivateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
-	69,  // 142: tranche.pool.v1.ArchiveCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
-	23,  // 143: tranche.pool.v1.PoolService.CreatePool:input_type -> tranche.pool.v1.CreatePoolRequest
-	25,  // 144: tranche.pool.v1.PoolService.GetPool:input_type -> tranche.pool.v1.GetPoolRequest
-	63,  // 145: tranche.pool.v1.PoolService.ListPools:input_type -> tranche.pool.v1.ListPoolsRequest
-	27,  // 146: tranche.pool.v1.PoolService.CreateQuota:input_type -> tranche.pool.v1.CreateQuotaRequest
-	29,  // 147: tranche.pool.v1.PoolService.GetQuota:input_type -> tranche.pool.v1.GetQuotaRequest
-	65,  // 148: tranche.pool.v1.PoolService.ListQuotas:input_type -> tranche.pool.v1.ListQuotasRequest
-	31,  // 149: tranche.pool.v1.PoolService.RunDraw:input_type -> tranche.pool.v1.RunDrawRequest
-	33,  // 150: tranche.pool.v1.PoolService.CreateAllocation:input_type -> tranche.pool.v1.CreateAllocationRequest
-	35,  // 151: tranche.pool.v1.PoolService.ReviseQuota:input_type -> tranche.pool.v1.ReviseQuotaRequest
-	37,  // 152: tranche.pool.v1.PoolService.RequestExit:input_type -> tranche.pool.v1.RequestExitRequest
-	39,  // 153: tranche.pool.v1.PoolService.SettleExitInstallment:input_type -> tranche.pool.v1.SettleExitInstallmentRequest
-	61,  // 154: tranche.pool.v1.PoolService.RecordQuotaPayment:input_type -> tranche.pool.v1.RecordQuotaPaymentRequest
-	41,  // 155: tranche.pool.v1.PoolService.TransferQuota:input_type -> tranche.pool.v1.TransferQuotaRequest
-	44,  // 156: tranche.pool.v1.PoolService.ActivatePool:input_type -> tranche.pool.v1.ActivatePoolRequest
-	46,  // 157: tranche.pool.v1.PoolService.ClosePool:input_type -> tranche.pool.v1.ClosePoolRequest
-	48,  // 158: tranche.pool.v1.PoolService.TransitionQuotaState:input_type -> tranche.pool.v1.TransitionQuotaStateRequest
-	50,  // 159: tranche.pool.v1.PoolService.ListSchedules:input_type -> tranche.pool.v1.ListSchedulesRequest
-	52,  // 160: tranche.pool.v1.PoolService.GetDraw:input_type -> tranche.pool.v1.GetDrawRequest
-	54,  // 161: tranche.pool.v1.PoolService.GetAllocation:input_type -> tranche.pool.v1.GetAllocationRequest
-	67,  // 162: tranche.pool.v1.PoolService.ListAllocations:input_type -> tranche.pool.v1.ListAllocationsRequest
-	56,  // 163: tranche.pool.v1.PoolService.GetExit:input_type -> tranche.pool.v1.GetExitRequest
-	58,  // 164: tranche.pool.v1.PoolService.GetTransfer:input_type -> tranche.pool.v1.GetTransferRequest
-	70,  // 165: tranche.pool.v1.PoolService.CreateCampaign:input_type -> tranche.pool.v1.CreateCampaignRequest
-	72,  // 166: tranche.pool.v1.PoolService.ListCampaigns:input_type -> tranche.pool.v1.ListCampaignsRequest
-	74,  // 167: tranche.pool.v1.PoolService.GetCampaign:input_type -> tranche.pool.v1.GetCampaignRequest
-	76,  // 168: tranche.pool.v1.PoolService.UpdateCampaign:input_type -> tranche.pool.v1.UpdateCampaignRequest
-	78,  // 169: tranche.pool.v1.PoolService.ActivateCampaign:input_type -> tranche.pool.v1.ActivateCampaignRequest
-	80,  // 170: tranche.pool.v1.PoolService.ArchiveCampaign:input_type -> tranche.pool.v1.ArchiveCampaignRequest
-	24,  // 171: tranche.pool.v1.PoolService.CreatePool:output_type -> tranche.pool.v1.CreatePoolResponse
-	26,  // 172: tranche.pool.v1.PoolService.GetPool:output_type -> tranche.pool.v1.GetPoolResponse
-	64,  // 173: tranche.pool.v1.PoolService.ListPools:output_type -> tranche.pool.v1.ListPoolsResponse
-	28,  // 174: tranche.pool.v1.PoolService.CreateQuota:output_type -> tranche.pool.v1.CreateQuotaResponse
-	30,  // 175: tranche.pool.v1.PoolService.GetQuota:output_type -> tranche.pool.v1.GetQuotaResponse
-	66,  // 176: tranche.pool.v1.PoolService.ListQuotas:output_type -> tranche.pool.v1.ListQuotasResponse
-	32,  // 177: tranche.pool.v1.PoolService.RunDraw:output_type -> tranche.pool.v1.RunDrawResponse
-	34,  // 178: tranche.pool.v1.PoolService.CreateAllocation:output_type -> tranche.pool.v1.CreateAllocationResponse
-	36,  // 179: tranche.pool.v1.PoolService.ReviseQuota:output_type -> tranche.pool.v1.ReviseQuotaResponse
-	38,  // 180: tranche.pool.v1.PoolService.RequestExit:output_type -> tranche.pool.v1.RequestExitResponse
-	40,  // 181: tranche.pool.v1.PoolService.SettleExitInstallment:output_type -> tranche.pool.v1.SettleExitInstallmentResponse
-	62,  // 182: tranche.pool.v1.PoolService.RecordQuotaPayment:output_type -> tranche.pool.v1.RecordQuotaPaymentResponse
-	42,  // 183: tranche.pool.v1.PoolService.TransferQuota:output_type -> tranche.pool.v1.TransferQuotaResponse
-	45,  // 184: tranche.pool.v1.PoolService.ActivatePool:output_type -> tranche.pool.v1.ActivatePoolResponse
-	47,  // 185: tranche.pool.v1.PoolService.ClosePool:output_type -> tranche.pool.v1.ClosePoolResponse
-	49,  // 186: tranche.pool.v1.PoolService.TransitionQuotaState:output_type -> tranche.pool.v1.TransitionQuotaStateResponse
-	51,  // 187: tranche.pool.v1.PoolService.ListSchedules:output_type -> tranche.pool.v1.ListSchedulesResponse
-	53,  // 188: tranche.pool.v1.PoolService.GetDraw:output_type -> tranche.pool.v1.GetDrawResponse
-	55,  // 189: tranche.pool.v1.PoolService.GetAllocation:output_type -> tranche.pool.v1.GetAllocationResponse
-	68,  // 190: tranche.pool.v1.PoolService.ListAllocations:output_type -> tranche.pool.v1.ListAllocationsResponse
-	57,  // 191: tranche.pool.v1.PoolService.GetExit:output_type -> tranche.pool.v1.GetExitResponse
-	59,  // 192: tranche.pool.v1.PoolService.GetTransfer:output_type -> tranche.pool.v1.GetTransferResponse
-	71,  // 193: tranche.pool.v1.PoolService.CreateCampaign:output_type -> tranche.pool.v1.CreateCampaignResponse
-	73,  // 194: tranche.pool.v1.PoolService.ListCampaigns:output_type -> tranche.pool.v1.ListCampaignsResponse
-	75,  // 195: tranche.pool.v1.PoolService.GetCampaign:output_type -> tranche.pool.v1.GetCampaignResponse
-	77,  // 196: tranche.pool.v1.PoolService.UpdateCampaign:output_type -> tranche.pool.v1.UpdateCampaignResponse
-	79,  // 197: tranche.pool.v1.PoolService.ActivateCampaign:output_type -> tranche.pool.v1.ActivateCampaignResponse
-	81,  // 198: tranche.pool.v1.PoolService.ArchiveCampaign:output_type -> tranche.pool.v1.ArchiveCampaignResponse
-	171, // [171:199] is the sub-list for method output_type
-	143, // [143:171] is the sub-list for method input_type
-	143, // [143:143] is the sub-list for extension type_name
-	143, // [143:143] is the sub-list for extension extendee
-	0,   // [0:143] is the sub-list for field type_name
+	86,  // 10: tranche.pool.v1.Quota.created_at:type_name -> google.protobuf.Timestamp
+	86,  // 11: tranche.pool.v1.Quota.updated_at:type_name -> google.protobuf.Timestamp
+	87,  // 12: tranche.pool.v1.Quota.participation_fee_fixed:type_name -> tranche.common.v1.Money
+	87,  // 13: tranche.pool.v1.Quota.participation_fee_total:type_name -> tranche.common.v1.Money
+	87,  // 14: tranche.pool.v1.Quota.fee_paid_amount:type_name -> tranche.common.v1.Money
+	87,  // 15: tranche.pool.v1.FundingMix.reserve:type_name -> tranche.common.v1.Money
+	87,  // 16: tranche.pool.v1.FundingMix.bridge:type_name -> tranche.common.v1.Money
+	87,  // 17: tranche.pool.v1.FundingMix.slipped:type_name -> tranche.common.v1.Money
+	87,  // 18: tranche.pool.v1.FundingMix.hold:type_name -> tranche.common.v1.Money
+	87,  // 19: tranche.pool.v1.FundingMix.cash:type_name -> tranche.common.v1.Money
+	87,  // 20: tranche.pool.v1.AllocationPlan.amount:type_name -> tranche.common.v1.Money
+	13,  // 21: tranche.pool.v1.AllocationPlan.funding_mix:type_name -> tranche.pool.v1.FundingMix
+	14,  // 22: tranche.pool.v1.AllocationPlan.conditions:type_name -> tranche.pool.v1.AllocationCondition
+	88,  // 23: tranche.pool.v1.AllocationPlan.reason_code:type_name -> tranche.common.v1.ReasonCode
+	15,  // 24: tranche.pool.v1.PoolAllocation.plan:type_name -> tranche.pool.v1.AllocationPlan
+	3,   // 25: tranche.pool.v1.PoolAllocation.state:type_name -> tranche.pool.v1.AllocationState
+	88,  // 26: tranche.pool.v1.PoolAllocation.reason_code:type_name -> tranche.common.v1.ReasonCode
+	86,  // 27: tranche.pool.v1.PoolAllocation.created_at:type_name -> google.protobuf.Timestamp
+	86,  // 28: tranche.pool.v1.PoolAllocation.updated_at:type_name -> google.protobuf.Timestamp
+	88,  // 29: tranche.pool.v1.LotteryDraw.reason_code:type_name -> tranche.common.v1.ReasonCode
+	86,  // 30: tranche.pool.v1.LotteryDraw.drawn_at:type_name -> google.protobuf.Timestamp
+	17,  // 31: tranche.pool.v1.LotteryDraw.entries:type_name -> tranche.pool.v1.LotteryDrawEntry
+	87,  // 32: tranche.pool.v1.QuotaRevision.old_target_amount:type_name -> tranche.common.v1.Money
+	87,  // 33: tranche.pool.v1.QuotaRevision.new_target_amount:type_name -> tranche.common.v1.Money
+	87,  // 34: tranche.pool.v1.QuotaRevision.old_installment_amount:type_name -> tranche.common.v1.Money
+	87,  // 35: tranche.pool.v1.QuotaRevision.new_installment_amount:type_name -> tranche.common.v1.Money
+	88,  // 36: tranche.pool.v1.QuotaRevision.reason_code:type_name -> tranche.common.v1.ReasonCode
+	86,  // 37: tranche.pool.v1.QuotaRevision.created_at:type_name -> google.protobuf.Timestamp
+	87,  // 38: tranche.pool.v1.ExitInstallment.amount:type_name -> tranche.common.v1.Money
+	7,   // 39: tranche.pool.v1.ExitInstallment.status:type_name -> tranche.pool.v1.InstallmentStatus
+	86,  // 40: tranche.pool.v1.ExitInstallment.paid_at:type_name -> google.protobuf.Timestamp
+	4,   // 41: tranche.pool.v1.QuotaExit.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
+	5,   // 42: tranche.pool.v1.QuotaExit.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
+	87,  // 43: tranche.pool.v1.QuotaExit.principal_base:type_name -> tranche.common.v1.Money
+	87,  // 44: tranche.pool.v1.QuotaExit.withheld_amount:type_name -> tranche.common.v1.Money
+	87,  // 45: tranche.pool.v1.QuotaExit.settlement_amount:type_name -> tranche.common.v1.Money
+	87,  // 46: tranche.pool.v1.QuotaExit.paid_amount:type_name -> tranche.common.v1.Money
+	6,   // 47: tranche.pool.v1.QuotaExit.state:type_name -> tranche.pool.v1.ExitState
+	88,  // 48: tranche.pool.v1.QuotaExit.reason_code:type_name -> tranche.common.v1.ReasonCode
+	20,  // 49: tranche.pool.v1.QuotaExit.installments:type_name -> tranche.pool.v1.ExitInstallment
+	86,  // 50: tranche.pool.v1.QuotaExit.created_at:type_name -> google.protobuf.Timestamp
+	86,  // 51: tranche.pool.v1.QuotaExit.updated_at:type_name -> google.protobuf.Timestamp
+	87,  // 52: tranche.pool.v1.QuotaTransfer.transfer_fee:type_name -> tranche.common.v1.Money
+	8,   // 53: tranche.pool.v1.QuotaTransfer.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
+	9,   // 54: tranche.pool.v1.QuotaTransfer.state:type_name -> tranche.pool.v1.TransferState
+	88,  // 55: tranche.pool.v1.QuotaTransfer.reason_code:type_name -> tranche.common.v1.ReasonCode
+	86,  // 56: tranche.pool.v1.QuotaTransfer.created_at:type_name -> google.protobuf.Timestamp
+	86,  // 57: tranche.pool.v1.QuotaTransfer.completed_at:type_name -> google.protobuf.Timestamp
+	85,  // 58: tranche.pool.v1.CreatePoolRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	0,   // 59: tranche.pool.v1.CreatePoolRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	11,  // 60: tranche.pool.v1.CreatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	11,  // 61: tranche.pool.v1.GetPoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	87,  // 62: tranche.pool.v1.CreateQuotaRequest.target_amount:type_name -> tranche.common.v1.Money
+	87,  // 63: tranche.pool.v1.CreateQuotaRequest.installment_amount:type_name -> tranche.common.v1.Money
+	0,   // 64: tranche.pool.v1.CreateQuotaRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	87,  // 65: tranche.pool.v1.CreateQuotaRequest.participation_fee_fixed:type_name -> tranche.common.v1.Money
+	12,  // 66: tranche.pool.v1.CreateQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	12,  // 67: tranche.pool.v1.GetQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	18,  // 68: tranche.pool.v1.RunDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
+	15,  // 69: tranche.pool.v1.CreateAllocationRequest.plan:type_name -> tranche.pool.v1.AllocationPlan
+	16,  // 70: tranche.pool.v1.CreateAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
+	87,  // 71: tranche.pool.v1.ReviseQuotaRequest.new_target_amount:type_name -> tranche.common.v1.Money
+	87,  // 72: tranche.pool.v1.ReviseQuotaRequest.new_installment_amount:type_name -> tranche.common.v1.Money
+	19,  // 73: tranche.pool.v1.ReviseQuotaResponse.revision:type_name -> tranche.pool.v1.QuotaRevision
+	12,  // 74: tranche.pool.v1.ReviseQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	4,   // 75: tranche.pool.v1.RequestExitRequest.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
+	5,   // 76: tranche.pool.v1.RequestExitRequest.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
+	87,  // 77: tranche.pool.v1.RequestExitRequest.principal_base:type_name -> tranche.common.v1.Money
+	87,  // 78: tranche.pool.v1.RequestExitRequest.withheld_amount:type_name -> tranche.common.v1.Money
+	87,  // 79: tranche.pool.v1.RequestExitRequest.settlement_amount:type_name -> tranche.common.v1.Money
+	21,  // 80: tranche.pool.v1.RequestExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
+	86,  // 81: tranche.pool.v1.SettleExitInstallmentRequest.paid_at:type_name -> google.protobuf.Timestamp
+	21,  // 82: tranche.pool.v1.SettleExitInstallmentResponse.exit:type_name -> tranche.pool.v1.QuotaExit
+	87,  // 83: tranche.pool.v1.TransferQuotaRequest.transfer_fee:type_name -> tranche.common.v1.Money
+	8,   // 84: tranche.pool.v1.TransferQuotaRequest.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
+	22,  // 85: tranche.pool.v1.TransferQuotaResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
+	12,  // 86: tranche.pool.v1.TransferQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	87,  // 87: tranche.pool.v1.Schedule.amount:type_name -> tranche.common.v1.Money
+	86,  // 88: tranche.pool.v1.Schedule.paid_at:type_name -> google.protobuf.Timestamp
+	87,  // 89: tranche.pool.v1.Schedule.fee_amount:type_name -> tranche.common.v1.Money
+	11,  // 90: tranche.pool.v1.ActivatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	11,  // 91: tranche.pool.v1.ClosePoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	2,   // 92: tranche.pool.v1.TransitionQuotaStateRequest.target_state:type_name -> tranche.pool.v1.QuotaState
+	12,  // 93: tranche.pool.v1.TransitionQuotaStateResponse.quota:type_name -> tranche.pool.v1.Quota
+	43,  // 94: tranche.pool.v1.ListSchedulesResponse.schedules:type_name -> tranche.pool.v1.Schedule
+	18,  // 95: tranche.pool.v1.GetDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
+	16,  // 96: tranche.pool.v1.GetAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
+	21,  // 97: tranche.pool.v1.GetExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
+	22,  // 98: tranche.pool.v1.GetTransferResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
+	87,  // 99: tranche.pool.v1.QuotaPayment.amount:type_name -> tranche.common.v1.Money
+	86,  // 100: tranche.pool.v1.QuotaPayment.paid_at:type_name -> google.protobuf.Timestamp
+	88,  // 101: tranche.pool.v1.QuotaPayment.reason_code:type_name -> tranche.common.v1.ReasonCode
+	86,  // 102: tranche.pool.v1.QuotaPayment.created_at:type_name -> google.protobuf.Timestamp
+	87,  // 103: tranche.pool.v1.QuotaPayment.fee_amount:type_name -> tranche.common.v1.Money
+	87,  // 104: tranche.pool.v1.QuotaPayment.total_amount:type_name -> tranche.common.v1.Money
+	86,  // 105: tranche.pool.v1.RecordQuotaPaymentRequest.paid_at:type_name -> google.protobuf.Timestamp
+	60,  // 106: tranche.pool.v1.RecordQuotaPaymentResponse.payment:type_name -> tranche.pool.v1.QuotaPayment
+	12,  // 107: tranche.pool.v1.RecordQuotaPaymentResponse.quota:type_name -> tranche.pool.v1.Quota
+	43,  // 108: tranche.pool.v1.RecordQuotaPaymentResponse.schedule:type_name -> tranche.pool.v1.Schedule
+	1,   // 109: tranche.pool.v1.ListPoolsRequest.status:type_name -> tranche.pool.v1.PoolStatus
+	89,  // 110: tranche.pool.v1.ListPoolsRequest.page:type_name -> tranche.common.v1.PageRequest
+	11,  // 111: tranche.pool.v1.ListPoolsResponse.pools:type_name -> tranche.pool.v1.Pool
+	90,  // 112: tranche.pool.v1.ListPoolsResponse.page:type_name -> tranche.common.v1.PageResponse
+	2,   // 113: tranche.pool.v1.ListQuotasRequest.state:type_name -> tranche.pool.v1.QuotaState
+	89,  // 114: tranche.pool.v1.ListQuotasRequest.page:type_name -> tranche.common.v1.PageRequest
+	12,  // 115: tranche.pool.v1.ListQuotasResponse.quotas:type_name -> tranche.pool.v1.Quota
+	90,  // 116: tranche.pool.v1.ListQuotasResponse.page:type_name -> tranche.common.v1.PageResponse
+	89,  // 117: tranche.pool.v1.ListAllocationsRequest.page:type_name -> tranche.common.v1.PageRequest
+	16,  // 118: tranche.pool.v1.ListAllocationsResponse.allocations:type_name -> tranche.pool.v1.PoolAllocation
+	90,  // 119: tranche.pool.v1.ListAllocationsResponse.page:type_name -> tranche.common.v1.PageResponse
+	10,  // 120: tranche.pool.v1.Campaign.status:type_name -> tranche.pool.v1.CampaignStatus
+	85,  // 121: tranche.pool.v1.Campaign.currency:type_name -> tranche.common.v1.CurrencySpec
+	87,  // 122: tranche.pool.v1.Campaign.installment_amount:type_name -> tranche.common.v1.Money
+	87,  // 123: tranche.pool.v1.Campaign.target_amount:type_name -> tranche.common.v1.Money
+	0,   // 124: tranche.pool.v1.Campaign.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	87,  // 125: tranche.pool.v1.Campaign.reserve_target:type_name -> tranche.common.v1.Money
+	87,  // 126: tranche.pool.v1.Campaign.bridge_cap:type_name -> tranche.common.v1.Money
+	86,  // 127: tranche.pool.v1.Campaign.created_at:type_name -> google.protobuf.Timestamp
+	86,  // 128: tranche.pool.v1.Campaign.updated_at:type_name -> google.protobuf.Timestamp
+	87,  // 129: tranche.pool.v1.Campaign.participation_fee_fixed:type_name -> tranche.common.v1.Money
+	87,  // 130: tranche.pool.v1.Campaign.participation_fee_total:type_name -> tranche.common.v1.Money
+	85,  // 131: tranche.pool.v1.CreateCampaignRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	87,  // 132: tranche.pool.v1.CreateCampaignRequest.installment_amount:type_name -> tranche.common.v1.Money
+	87,  // 133: tranche.pool.v1.CreateCampaignRequest.target_amount:type_name -> tranche.common.v1.Money
+	0,   // 134: tranche.pool.v1.CreateCampaignRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	87,  // 135: tranche.pool.v1.CreateCampaignRequest.reserve_target:type_name -> tranche.common.v1.Money
+	87,  // 136: tranche.pool.v1.CreateCampaignRequest.bridge_cap:type_name -> tranche.common.v1.Money
+	87,  // 137: tranche.pool.v1.CreateCampaignRequest.participation_fee_fixed:type_name -> tranche.common.v1.Money
+	69,  // 138: tranche.pool.v1.CreateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	10,  // 139: tranche.pool.v1.ListCampaignsRequest.status:type_name -> tranche.pool.v1.CampaignStatus
+	89,  // 140: tranche.pool.v1.ListCampaignsRequest.page:type_name -> tranche.common.v1.PageRequest
+	69,  // 141: tranche.pool.v1.ListCampaignsResponse.campaigns:type_name -> tranche.pool.v1.Campaign
+	90,  // 142: tranche.pool.v1.ListCampaignsResponse.page:type_name -> tranche.common.v1.PageResponse
+	69,  // 143: tranche.pool.v1.GetCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	85,  // 144: tranche.pool.v1.UpdateCampaignRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	87,  // 145: tranche.pool.v1.UpdateCampaignRequest.installment_amount:type_name -> tranche.common.v1.Money
+	87,  // 146: tranche.pool.v1.UpdateCampaignRequest.target_amount:type_name -> tranche.common.v1.Money
+	0,   // 147: tranche.pool.v1.UpdateCampaignRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	87,  // 148: tranche.pool.v1.UpdateCampaignRequest.reserve_target:type_name -> tranche.common.v1.Money
+	87,  // 149: tranche.pool.v1.UpdateCampaignRequest.bridge_cap:type_name -> tranche.common.v1.Money
+	87,  // 150: tranche.pool.v1.UpdateCampaignRequest.participation_fee_fixed:type_name -> tranche.common.v1.Money
+	69,  // 151: tranche.pool.v1.UpdateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	69,  // 152: tranche.pool.v1.ActivateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	69,  // 153: tranche.pool.v1.ArchiveCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	87,  // 154: tranche.pool.v1.ParticipationFeeSummary.expected_fee:type_name -> tranche.common.v1.Money
+	87,  // 155: tranche.pool.v1.ParticipationFeeSummary.collected_fee:type_name -> tranche.common.v1.Money
+	87,  // 156: tranche.pool.v1.ParticipationFeeSummary.outstanding_fee:type_name -> tranche.common.v1.Money
+	87,  // 157: tranche.pool.v1.ParticipationFeeSummary.collected_installments:type_name -> tranche.common.v1.Money
+	87,  // 158: tranche.pool.v1.ParticipationFeeSummary.total_collected:type_name -> tranche.common.v1.Money
+	82,  // 159: tranche.pool.v1.GetParticipationFeeSummaryResponse.items:type_name -> tranche.pool.v1.ParticipationFeeSummary
+	23,  // 160: tranche.pool.v1.PoolService.CreatePool:input_type -> tranche.pool.v1.CreatePoolRequest
+	25,  // 161: tranche.pool.v1.PoolService.GetPool:input_type -> tranche.pool.v1.GetPoolRequest
+	63,  // 162: tranche.pool.v1.PoolService.ListPools:input_type -> tranche.pool.v1.ListPoolsRequest
+	27,  // 163: tranche.pool.v1.PoolService.CreateQuota:input_type -> tranche.pool.v1.CreateQuotaRequest
+	29,  // 164: tranche.pool.v1.PoolService.GetQuota:input_type -> tranche.pool.v1.GetQuotaRequest
+	65,  // 165: tranche.pool.v1.PoolService.ListQuotas:input_type -> tranche.pool.v1.ListQuotasRequest
+	31,  // 166: tranche.pool.v1.PoolService.RunDraw:input_type -> tranche.pool.v1.RunDrawRequest
+	33,  // 167: tranche.pool.v1.PoolService.CreateAllocation:input_type -> tranche.pool.v1.CreateAllocationRequest
+	35,  // 168: tranche.pool.v1.PoolService.ReviseQuota:input_type -> tranche.pool.v1.ReviseQuotaRequest
+	37,  // 169: tranche.pool.v1.PoolService.RequestExit:input_type -> tranche.pool.v1.RequestExitRequest
+	39,  // 170: tranche.pool.v1.PoolService.SettleExitInstallment:input_type -> tranche.pool.v1.SettleExitInstallmentRequest
+	61,  // 171: tranche.pool.v1.PoolService.RecordQuotaPayment:input_type -> tranche.pool.v1.RecordQuotaPaymentRequest
+	41,  // 172: tranche.pool.v1.PoolService.TransferQuota:input_type -> tranche.pool.v1.TransferQuotaRequest
+	44,  // 173: tranche.pool.v1.PoolService.ActivatePool:input_type -> tranche.pool.v1.ActivatePoolRequest
+	46,  // 174: tranche.pool.v1.PoolService.ClosePool:input_type -> tranche.pool.v1.ClosePoolRequest
+	48,  // 175: tranche.pool.v1.PoolService.TransitionQuotaState:input_type -> tranche.pool.v1.TransitionQuotaStateRequest
+	50,  // 176: tranche.pool.v1.PoolService.ListSchedules:input_type -> tranche.pool.v1.ListSchedulesRequest
+	52,  // 177: tranche.pool.v1.PoolService.GetDraw:input_type -> tranche.pool.v1.GetDrawRequest
+	54,  // 178: tranche.pool.v1.PoolService.GetAllocation:input_type -> tranche.pool.v1.GetAllocationRequest
+	67,  // 179: tranche.pool.v1.PoolService.ListAllocations:input_type -> tranche.pool.v1.ListAllocationsRequest
+	56,  // 180: tranche.pool.v1.PoolService.GetExit:input_type -> tranche.pool.v1.GetExitRequest
+	58,  // 181: tranche.pool.v1.PoolService.GetTransfer:input_type -> tranche.pool.v1.GetTransferRequest
+	70,  // 182: tranche.pool.v1.PoolService.CreateCampaign:input_type -> tranche.pool.v1.CreateCampaignRequest
+	72,  // 183: tranche.pool.v1.PoolService.ListCampaigns:input_type -> tranche.pool.v1.ListCampaignsRequest
+	74,  // 184: tranche.pool.v1.PoolService.GetCampaign:input_type -> tranche.pool.v1.GetCampaignRequest
+	76,  // 185: tranche.pool.v1.PoolService.UpdateCampaign:input_type -> tranche.pool.v1.UpdateCampaignRequest
+	78,  // 186: tranche.pool.v1.PoolService.ActivateCampaign:input_type -> tranche.pool.v1.ActivateCampaignRequest
+	80,  // 187: tranche.pool.v1.PoolService.ArchiveCampaign:input_type -> tranche.pool.v1.ArchiveCampaignRequest
+	83,  // 188: tranche.pool.v1.PoolService.GetParticipationFeeSummary:input_type -> tranche.pool.v1.GetParticipationFeeSummaryRequest
+	24,  // 189: tranche.pool.v1.PoolService.CreatePool:output_type -> tranche.pool.v1.CreatePoolResponse
+	26,  // 190: tranche.pool.v1.PoolService.GetPool:output_type -> tranche.pool.v1.GetPoolResponse
+	64,  // 191: tranche.pool.v1.PoolService.ListPools:output_type -> tranche.pool.v1.ListPoolsResponse
+	28,  // 192: tranche.pool.v1.PoolService.CreateQuota:output_type -> tranche.pool.v1.CreateQuotaResponse
+	30,  // 193: tranche.pool.v1.PoolService.GetQuota:output_type -> tranche.pool.v1.GetQuotaResponse
+	66,  // 194: tranche.pool.v1.PoolService.ListQuotas:output_type -> tranche.pool.v1.ListQuotasResponse
+	32,  // 195: tranche.pool.v1.PoolService.RunDraw:output_type -> tranche.pool.v1.RunDrawResponse
+	34,  // 196: tranche.pool.v1.PoolService.CreateAllocation:output_type -> tranche.pool.v1.CreateAllocationResponse
+	36,  // 197: tranche.pool.v1.PoolService.ReviseQuota:output_type -> tranche.pool.v1.ReviseQuotaResponse
+	38,  // 198: tranche.pool.v1.PoolService.RequestExit:output_type -> tranche.pool.v1.RequestExitResponse
+	40,  // 199: tranche.pool.v1.PoolService.SettleExitInstallment:output_type -> tranche.pool.v1.SettleExitInstallmentResponse
+	62,  // 200: tranche.pool.v1.PoolService.RecordQuotaPayment:output_type -> tranche.pool.v1.RecordQuotaPaymentResponse
+	42,  // 201: tranche.pool.v1.PoolService.TransferQuota:output_type -> tranche.pool.v1.TransferQuotaResponse
+	45,  // 202: tranche.pool.v1.PoolService.ActivatePool:output_type -> tranche.pool.v1.ActivatePoolResponse
+	47,  // 203: tranche.pool.v1.PoolService.ClosePool:output_type -> tranche.pool.v1.ClosePoolResponse
+	49,  // 204: tranche.pool.v1.PoolService.TransitionQuotaState:output_type -> tranche.pool.v1.TransitionQuotaStateResponse
+	51,  // 205: tranche.pool.v1.PoolService.ListSchedules:output_type -> tranche.pool.v1.ListSchedulesResponse
+	53,  // 206: tranche.pool.v1.PoolService.GetDraw:output_type -> tranche.pool.v1.GetDrawResponse
+	55,  // 207: tranche.pool.v1.PoolService.GetAllocation:output_type -> tranche.pool.v1.GetAllocationResponse
+	68,  // 208: tranche.pool.v1.PoolService.ListAllocations:output_type -> tranche.pool.v1.ListAllocationsResponse
+	57,  // 209: tranche.pool.v1.PoolService.GetExit:output_type -> tranche.pool.v1.GetExitResponse
+	59,  // 210: tranche.pool.v1.PoolService.GetTransfer:output_type -> tranche.pool.v1.GetTransferResponse
+	71,  // 211: tranche.pool.v1.PoolService.CreateCampaign:output_type -> tranche.pool.v1.CreateCampaignResponse
+	73,  // 212: tranche.pool.v1.PoolService.ListCampaigns:output_type -> tranche.pool.v1.ListCampaignsResponse
+	75,  // 213: tranche.pool.v1.PoolService.GetCampaign:output_type -> tranche.pool.v1.GetCampaignResponse
+	77,  // 214: tranche.pool.v1.PoolService.UpdateCampaign:output_type -> tranche.pool.v1.UpdateCampaignResponse
+	79,  // 215: tranche.pool.v1.PoolService.ActivateCampaign:output_type -> tranche.pool.v1.ActivateCampaignResponse
+	81,  // 216: tranche.pool.v1.PoolService.ArchiveCampaign:output_type -> tranche.pool.v1.ArchiveCampaignResponse
+	84,  // 217: tranche.pool.v1.PoolService.GetParticipationFeeSummary:output_type -> tranche.pool.v1.GetParticipationFeeSummaryResponse
+	189, // [189:218] is the sub-list for method output_type
+	160, // [160:189] is the sub-list for method input_type
+	160, // [160:160] is the sub-list for extension type_name
+	160, // [160:160] is the sub-list for extension extendee
+	0,   // [0:160] is the sub-list for field type_name
 }
 
 func init() { file_tranche_pool_v1_pool_proto_init() }
@@ -7235,7 +7638,7 @@ func file_tranche_pool_v1_pool_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tranche_pool_v1_pool_proto_rawDesc), len(file_tranche_pool_v1_pool_proto_rawDesc)),
 			NumEnums:      11,
-			NumMessages:   71,
+			NumMessages:   74,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

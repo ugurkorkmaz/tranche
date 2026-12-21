@@ -1007,6 +1007,191 @@ void main() {
     expect(archived.status, 'CAMPAIGN_STATUS_ARCHIVED');
   });
 
+  test('participation fee contracts parse and send payloads', () async {
+    final bodies = <String, Map<String, dynamic>>{};
+    Map<String, dynamic> money(int amount) => <String, dynamic>{
+      'currency': 'TRY',
+      'amount': '$amount',
+      'scale': 2,
+    };
+    final quotaJson = <String, dynamic>{
+      'id': 'q-1',
+      'pool_id': 'p-1',
+      'quota_no': 'Q-101',
+      'participant_id': '11111111-1111-1111-1111-111111111111',
+      'state': 'QUOTA_STATE_ACTIVE',
+      'target_amount': money(1200000),
+      'paid_amount': money(100000),
+      'installment_amount': money(100000),
+      'installment_count': 12,
+      'target_period': 3,
+      'delivery_strategy': 'DELIVERY_STRATEGY_SEQUENTIAL',
+      'policy_version': 'v1',
+      'participation_fee_fixed': money(5000),
+      'participation_fee_bps': 200,
+      'participation_fee_total': money(29000),
+      'fee_paid_amount': money(2417),
+    };
+    final client = ApiClient(
+      baseUrl: 'http://localhost:8080',
+      httpClient: MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'POST') {
+          bodies['${request.method} $path'] =
+              jsonDecode(request.body) as Map<String, dynamic>;
+        }
+        if (path == '/v1/campaigns' && request.method == 'POST') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          return jsonResponse(<String, dynamic>{
+            'campaign': <String, dynamic>{
+              'id': 'c-1',
+              'code': body['code'],
+              'name': body['name'],
+              'description': body['description'] ?? '',
+              'product_type': body['product_type'],
+              'status': 'CAMPAIGN_STATUS_DRAFT',
+              'currency': body['currency'],
+              'term_months': body['term_months'],
+              'installment_amount': body['installment_amount'],
+              'target_amount': body['target_amount'],
+              'target_period': body['target_period'],
+              'delivery_strategy': body['delivery_strategy'],
+              'split_count': body['split_count'],
+              'early_exit_allowed': body['early_exit_allowed'],
+              'transfer_allowed': body['transfer_allowed'],
+              'revision_allowed': body['revision_allowed'],
+              'reserve_target': body['reserve_target'],
+              'bridge_cap': body['bridge_cap'],
+              'bridge_fee_bps': body['bridge_fee_bps'],
+              'participation_fee_fixed': money(5000),
+              'participation_fee_bps': body['participation_fee_bps'],
+              'participation_fee_total': money(29000),
+              'policy_version': body['policy_version'],
+            },
+          }, status: 201);
+        }
+        if (path == '/v1/pools/p-1/quotas' && request.method == 'POST') {
+          return jsonResponse(<String, dynamic>{
+            'quota': quotaJson,
+          }, status: 201);
+        }
+        if (path == '/v1/quotas/q-1/payments' && request.method == 'POST') {
+          return jsonResponse(<String, dynamic>{
+            'payment': <String, dynamic>{
+              'id': 'pay-1',
+              'quota_id': 'q-1',
+              'schedule_id': 's-1',
+              'period_no': 1,
+              'amount': money(100000),
+              'fee_amount': money(2417),
+              'total_amount': money(102417),
+              'paid_at': '2030-02-05T09:30:00Z',
+              'policy_version': 'v1',
+              'reason_code': 'REASON_CODE_QUOTA_PAYMENT',
+              'reference': 'BANK-1',
+              'ledger_transaction_id': 'tx-1',
+            },
+            'quota': quotaJson,
+            'schedule': <String, dynamic>{
+              'id': 's-1',
+              'quota_id': 'q-1',
+              'period_no': 1,
+              'due_on': '2030-01-31',
+              'amount': money(100000),
+              'fee_amount': money(2417),
+              'status': 'PAID',
+            },
+          });
+        }
+        if (path == '/v1/participation-fees/summary' &&
+            request.method == 'GET') {
+          return jsonResponse(<String, dynamic>{
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'currency': 'TRY',
+                'scale': 2,
+                'expected_fee': money(29000),
+                'collected_fee': money(2417),
+                'outstanding_fee': money(26583),
+                'collected_installments': money(100000),
+                'total_collected': money(102417),
+                'quota_count': 1,
+              },
+            ],
+          });
+        }
+        return jsonResponse(<String, dynamic>{}, status: 404);
+      }),
+    );
+    const target = Money(currency: 'TRY', amount: 1200000, scale: 2);
+    const installment = Money(currency: 'TRY', amount: 100000, scale: 2);
+    const fixed = Money(currency: 'TRY', amount: 5000, scale: 2);
+    final campaign = await client.createCampaign(
+      code: 'FEE-CAM',
+      name: 'Fee campaign',
+      productType: 'KONUT',
+      installmentAmount: installment,
+      targetAmount: target,
+      reserveTarget: fixed,
+      bridgeCap: target,
+      termMonths: 12,
+      targetPeriod: 3,
+      deliveryStrategy: 'DELIVERY_STRATEGY_SEQUENTIAL',
+      participationFeeFixed: fixed,
+      participationFeeBps: 200,
+    );
+    expect(campaign.participationFeeTotal.amount, 29000);
+    expect(campaign.participationFeeBps, 200);
+    expect(campaign.totalMemberCost.amount, 1229000);
+    final campaignBody = bodies['POST /v1/campaigns']!;
+    expect(campaignBody['participation_fee_bps'], 200);
+    expect(
+      (campaignBody['participation_fee_fixed']
+          as Map<String, dynamic>)['amount'],
+      '5000',
+    );
+
+    final quota = await client.createQuota(
+      poolId: 'p-1',
+      quotaNo: 'Q-101',
+      participantId: '11111111-1111-1111-1111-111111111111',
+      targetAmount: target,
+      installmentAmount: installment,
+      installmentCount: 12,
+      targetPeriod: 3,
+      deliveryStrategy: 'DELIVERY_STRATEGY_SEQUENTIAL',
+      policyVersion: 'v1',
+      participationFeeFixed: fixed,
+      participationFeeBps: 200,
+    );
+    expect(quota.participationFeeTotal.amount, 29000);
+    expect(quota.feePaidAmount.amount, 2417);
+    final quotaBody = bodies['POST /v1/pools/p-1/quotas']!;
+    expect(quotaBody['participation_fee_bps'], 200);
+    expect(
+      (quotaBody['participation_fee_fixed'] as Map<String, dynamic>)['amount'],
+      '5000',
+    );
+
+    final payment = await client.recordQuotaPayment(
+      quotaId: 'q-1',
+      periodNo: 1,
+      reference: 'BANK-1',
+    );
+    expect(payment.payment.feeAmount.amount, 2417);
+    expect(payment.payment.totalAmount.amount, 102417);
+    expect(payment.schedule.feeAmount.amount, 2417);
+    expect(payment.schedule.totalAmount.amount, 102417);
+    expect(payment.quota.feePaidAmount.amount, 2417);
+
+    final summary = await client.getParticipationFeeSummary(poolId: 'p-1');
+    expect(summary.single.expectedFee.amount, 29000);
+    expect(summary.single.collectedFee.amount, 2417);
+    expect(summary.single.outstandingFee.amount, 26583);
+    expect(summary.single.totalCollected.amount, 102417);
+    expect(summary.single.quotaCount, 1);
+  });
+
   test('money object serializes amount as a decimal string', () {
     const money = Money(currency: 'TRY', amount: 12345, scale: 2);
     expect(money.toJson(), <String, dynamic>{

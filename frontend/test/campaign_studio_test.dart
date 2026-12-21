@@ -21,6 +21,23 @@ Map<String, dynamic> mapMoney(Object? value) {
   return value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
 }
 
+Map<String, dynamic> campaignFeeTotal(Map<String, dynamic> campaign) {
+  final targetMinor =
+      int.tryParse('${mapMoney(campaign['target_amount'])['amount'] ?? '0'}') ??
+      0;
+  final fixedMinor =
+      int.tryParse(
+        '${mapMoney(campaign['participation_fee_fixed'])['amount'] ?? '0'}',
+      ) ??
+      0;
+  final bps = campaign['participation_fee_bps'] as int? ?? 0;
+  return <String, dynamic>{
+    'currency': 'TRY',
+    'amount': '${fixedMinor + (targetMinor * bps + 5000) ~/ 10000}',
+    'scale': 2,
+  };
+}
+
 ApiClientFactory campaignCatalogApiFactory() {
   final campaigns = <String, Map<String, dynamic>>{};
   var nextId = 1;
@@ -103,8 +120,13 @@ ApiClientFactory campaignCatalogApiFactory() {
             'reserve_target': body['reserve_target'],
             'bridge_cap': body['bridge_cap'],
             'bridge_fee_bps': body['bridge_fee_bps'],
+            'participation_fee_fixed':
+                body['participation_fee_fixed'] ??
+                <String, dynamic>{'currency': 'TRY', 'amount': '0', 'scale': 2},
+            'participation_fee_bps': body['participation_fee_bps'] ?? 0,
             'policy_version': body['policy_version'],
           };
+          campaign['participation_fee_total'] = campaignFeeTotal(campaign);
           campaigns[id] = campaign;
           return jsonResponse(<String, dynamic>{
             'campaign': campaign,
@@ -133,10 +155,13 @@ ApiClientFactory campaignCatalogApiFactory() {
             'reserve_target',
             'bridge_cap',
             'bridge_fee_bps',
+            'participation_fee_fixed',
+            'participation_fee_bps',
             'policy_version',
           ]) {
             if (body!.containsKey(key)) campaign[key] = body[key];
           }
+          campaign['participation_fee_total'] = campaignFeeTotal(campaign);
           campaigns[id] = campaign;
           return jsonResponse(<String, dynamic>{'campaign': campaign});
         }
@@ -197,9 +222,27 @@ void main() {
       (widget) =>
           widget is TextField && widget.decoration?.labelText == 'Kampanya adı',
     );
+    final feeFixedField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Katılım payı (sabit)',
+    );
+    final feeRateField = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.labelText == 'Katılım payı oranı (%)',
+    );
     await tester.ensureVisible(codeField);
     await tester.enterText(codeField, 'UI-CAM-1');
     await tester.enterText(nameField, 'UI Kampanyası');
+    await tester.ensureVisible(feeFixedField);
+    await tester.enterText(feeFixedField, '100.00');
+    await tester.enterText(feeRateField, '2.5');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Toplam katılım payı: 700,00 TRY'),
+      findsOneWidget,
+    );
     await tester.ensureVisible(find.text('Kampanya oluştur'));
     await tester.tap(find.text('Kampanya oluştur'));
     await tester.pumpAndSettle();
@@ -208,6 +251,10 @@ void main() {
       (item) => item.code == 'UI-CAM-1',
     );
     expect(draft.status, 'CAMPAIGN_STATUS_DRAFT');
+    expect(draft.participationFeeBps, 250);
+    expect(draft.participationFeeTotal.amount, 70000);
+    expect(draft.totalMemberCost.amount, 2400000 + 70000);
+    expect(find.textContaining('700,00 TRY'), findsWidgets);
 
     await tester.ensureVisible(find.text('Düzenle'));
     await tester.tap(find.text('Düzenle'));

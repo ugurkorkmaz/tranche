@@ -213,3 +213,75 @@ int parseMajorToMinor(String input, int scale) {
   }
   return total;
 }
+
+/// Calculates a participation fee in minor units using the same integer rule
+/// as the server: fixed amount plus target x bps / 10000 rounded half up.
+int calculateParticipationFee({
+  required int targetAmount,
+  int fixedAmount = 0,
+  int bps = 0,
+}) {
+  if (targetAmount <= 0) {
+    throw const FormatException('Hedef tutar pozitif olmalıdır.');
+  }
+  if (fixedAmount < 0) {
+    throw const FormatException('Katılım payı sabit tutarı negatif olamaz.');
+  }
+  if (bps < 0 || bps > 10000) {
+    throw const FormatException(
+      'Katılım payı oranı %0 ile %100 arasında olmalıdır.',
+    );
+  }
+  var percent = 0;
+  if (bps > 0) {
+    percent = (targetAmount * bps + 5000) ~/ 10000;
+  }
+  return fixedAmount + percent;
+}
+
+/// Parses a percentage input such as `2`, `1,5`, or `2.25` into basis points.
+int parsePercentToBps(String input) {
+  final text = input.trim().replaceAll('%', '').replaceAll(',', '.');
+  if (text.isEmpty) {
+    throw const FormatException('Oran gerekli.');
+  }
+  if (text.startsWith('-')) {
+    throw const FormatException('Oran negatif olamaz.');
+  }
+  final parts = text.split('.');
+  if (parts.length > 2) {
+    throw const FormatException('Oran geçersiz.');
+  }
+  final whole = int.tryParse(parts[0].isEmpty ? '0' : parts[0]);
+  if (whole == null) {
+    throw const FormatException('Oran geçersiz.');
+  }
+  final fractionText = parts.length == 2 ? parts[1] : '';
+  if (fractionText.length > 2) {
+    throw const FormatException(
+      'Oran en fazla iki ondalık basamak içerebilir.',
+    );
+  }
+  final fraction = fractionText.isEmpty
+      ? 0
+      : int.tryParse(fractionText.padRight(2, '0'));
+  if (fraction == null) {
+    throw const FormatException('Oran geçersiz.');
+  }
+  final bps = whole * 100 + fraction;
+  if (bps > 10000) {
+    throw const FormatException('Oran %100 değerini aşamaz.');
+  }
+  return bps;
+}
+
+/// Splits a total fee across installment periods, putting remainder minor
+/// units on earlier periods so the sum is exact.
+List<int> distributeParticipationFee(int total, int count) {
+  if (total < 0 || count <= 0) {
+    throw const FormatException('Geçersiz katılım payı dağıtımı.');
+  }
+  final base = total ~/ count;
+  final remainder = total % count;
+  return <int>[for (var i = 0; i < count; i++) base + (i < remainder ? 1 : 0)];
+}

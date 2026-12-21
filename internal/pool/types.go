@@ -81,24 +81,28 @@ type Pool struct {
 
 // Quota is one participant quota inside a pool.
 type Quota struct {
-	Replayed          bool      `json:"-"`
-	ID                string    `json:"id"`
-	PoolID            string    `json:"pool_id"`
-	QuotaNo           string    `json:"quota_no"`
-	ParticipantID     string    `json:"participant_id"`
-	State             string    `json:"state"`
-	TargetAmount      int64     `json:"target_amount"`
-	PaidAmount        int64     `json:"paid_amount"`
-	InstallmentAmount int64     `json:"installment_amount"`
-	Currency          string    `json:"currency"`
-	Scale             int32     `json:"scale"`
-	InstallmentCount  int32     `json:"installment_count"`
-	TargetPeriod      int32     `json:"target_period"`
-	DeliveryStrategy  string    `json:"delivery_strategy"`
-	BranchID          string    `json:"branch_id,omitempty"`
-	PolicyVersion     string    `json:"policy_version"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	Replayed              bool      `json:"-"`
+	ID                    string    `json:"id"`
+	PoolID                string    `json:"pool_id"`
+	QuotaNo               string    `json:"quota_no"`
+	ParticipantID         string    `json:"participant_id"`
+	State                 string    `json:"state"`
+	TargetAmount          int64     `json:"target_amount"`
+	PaidAmount            int64     `json:"paid_amount"`
+	InstallmentAmount     int64     `json:"installment_amount"`
+	Currency              string    `json:"currency"`
+	Scale                 int32     `json:"scale"`
+	InstallmentCount      int32     `json:"installment_count"`
+	TargetPeriod          int32     `json:"target_period"`
+	DeliveryStrategy      string    `json:"delivery_strategy"`
+	BranchID              string    `json:"branch_id,omitempty"`
+	PolicyVersion         string    `json:"policy_version"`
+	ParticipationFeeFixed int64     `json:"participation_fee_fixed"`
+	ParticipationFeeBps   int32     `json:"participation_fee_bps"`
+	ParticipationFeeTotal int64     `json:"participation_fee_total"`
+	FeePaidAmount         int64     `json:"fee_paid_amount"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
 }
 
 // Schedule is one planned quota installment.
@@ -108,6 +112,7 @@ type Schedule struct {
 	PeriodNo  int32      `json:"period_no"`
 	DueOn     string     `json:"due_on"`
 	Amount    int64      `json:"amount"`
+	FeeAmount int64      `json:"fee_amount"`
 	Currency  string     `json:"currency"`
 	Scale     int32      `json:"scale"`
 	Status    string     `json:"status"`
@@ -138,17 +143,19 @@ type PoolActionInput struct {
 
 // CreateQuotaInput creates a pending quota and its installment schedule.
 type CreateQuotaInput struct {
-	IdempotencyKey    string
-	PoolID            string
-	QuotaNo           string
-	ParticipantID     string
-	TargetAmount      int64
-	InstallmentAmount int64
-	InstallmentCount  int32
-	TargetPeriod      int32
-	DeliveryStrategy  string
-	BranchID          string
-	PolicyVersion     string
+	IdempotencyKey        string
+	PoolID                string
+	QuotaNo               string
+	ParticipantID         string
+	TargetAmount          int64
+	InstallmentAmount     int64
+	InstallmentCount      int32
+	TargetPeriod          int32
+	DeliveryStrategy      string
+	BranchID              string
+	PolicyVersion         string
+	ParticipationFeeFixed int64
+	ParticipationFeeBps   int32
 }
 
 func validateIdempotencyKey(key string) (string, error) {

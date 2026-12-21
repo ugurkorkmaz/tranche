@@ -4,6 +4,7 @@ import '../../core/api_exception.dart';
 import '../../core/formatting.dart';
 import '../../core/ids.dart';
 import '../../core/models.dart';
+import '../../core/l10n.dart';
 import '../../core/money.dart';
 import '../../state/app_controller.dart';
 import '../../theme/app_theme.dart';
@@ -44,6 +45,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
   final _quotaInstallment = TextEditingController(text: '1000.00');
   final _quotaCount = TextEditingController(text: '12');
   final _quotaTargetPeriod = TextEditingController(text: '3');
+  final _quotaFeeFixed = TextEditingController(text: '0.00');
+  final _quotaFeeBps = TextEditingController(text: '2');
   final _quotaPolicy = TextEditingController(text: 'v1');
   final _quotaBranch = TextEditingController();
   String _quotaStrategy = 'DELIVERY_STRATEGY_UNSPECIFIED';
@@ -135,6 +138,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
       _quotaInstallment,
       _quotaCount,
       _quotaTargetPeriod,
+      _quotaFeeFixed,
+      _quotaFeeBps,
       _quotaPolicy,
       _quotaBranch,
       _quotaLookup,
@@ -369,9 +374,22 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
     }
     int target;
     int installment;
+    int feeFixed;
+    int feeBps;
     try {
       target = parseMajorToMinor(_quotaTarget.text, scale);
       installment = parseMajorToMinor(_quotaInstallment.text, scale);
+      feeFixed = _quotaFeeFixed.text.trim().isEmpty
+          ? 0
+          : parseMajorToMinor(_quotaFeeFixed.text, scale);
+      feeBps = parsePercentToBps(
+        _quotaFeeBps.text.trim().isEmpty ? '0' : _quotaFeeBps.text,
+      );
+      calculateParticipationFee(
+        targetAmount: target,
+        fixedAmount: feeFixed,
+        bps: feeBps,
+      );
     } on FormatException catch (error) {
       setState(
         () => _quotaError = _localError(
@@ -421,6 +439,12 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
         deliveryStrategy: _quotaStrategy,
         policyVersion: _quotaPolicy.text.trim(),
         branchId: _quotaBranch.text.trim(),
+        participationFeeFixed: Money(
+          currency: currency,
+          amount: feeFixed,
+          scale: scale,
+        ),
+        participationFeeBps: feeBps,
       );
       if (!mounted) return;
       widget.controller.rememberParticipant(participantId, participantName);
@@ -1359,6 +1383,34 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 ),
               ),
               _field(
+                170,
+                TextField(
+                  controller: _quotaFeeFixed,
+                  enabled: !_quotaBusy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Katılım payı (sabit)',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              _field(
+                170,
+                TextField(
+                  controller: _quotaFeeBps,
+                  enabled: !_quotaBusy,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Katılım payı oranı (%)',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              _field(
                 150,
                 TextField(
                   controller: _quotaPolicy,
@@ -1380,6 +1432,8 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          _buildQuotaFeePreview(),
           const SizedBox(height: 14),
           FilledButton.icon(
             onPressed: _quotaBusy ? null : _createQuota,
@@ -1467,6 +1521,34 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
                 InfoEntry(
                   'Taksit / hedef dönem',
                   '${_quota!.installmentCount} taksit · ${_quota!.targetPeriod}. dönem',
+                ),
+                InfoEntry(
+                  'Toplam katılım payı',
+                  formatMoney(_quota!.participationFeeTotal),
+                ),
+                InfoEntry(
+                  'Tahsil edilen katılım payı',
+                  formatMoney(_quota!.feePaidAmount),
+                ),
+                InfoEntry(
+                  'Kalan katılım payı',
+                  formatMoney(
+                    _quota!.participationFeeTotal.copyWith(
+                      amount:
+                          _quota!.participationFeeTotal.amount -
+                          _quota!.feePaidAmount.amount,
+                    ),
+                  ),
+                ),
+                InfoEntry(
+                  'Toplam maliyet',
+                  formatMoney(
+                    _quota!.targetAmount.copyWith(
+                      amount:
+                          _quota!.targetAmount.amount +
+                          _quota!.participationFeeTotal.amount,
+                    ),
+                  ),
                 ),
                 InfoEntry(
                   'Teslimat yöntemi',
@@ -2318,6 +2400,60 @@ class _OperatorPoolsTabState extends State<OperatorPoolsTab> {
         ],
       ),
     );
+  }
+
+  Widget _buildQuotaFeePreview() {
+    final scale = int.tryParse(_quotaScale.text.trim());
+    final count = int.tryParse(_quotaCount.text.trim());
+    if (scale == null ||
+        scale < 0 ||
+        scale > 9 ||
+        count == null ||
+        count <= 0) {
+      return const SizedBox.shrink();
+    }
+    try {
+      final currency = _quotaCurrency.text.trim().toUpperCase();
+      final target = parseMajorToMinor(_quotaTarget.text, scale);
+      final fixed = _quotaFeeFixed.text.trim().isEmpty
+          ? 0
+          : parseMajorToMinor(_quotaFeeFixed.text, scale);
+      final bps = parsePercentToBps(
+        _quotaFeeBps.text.trim().isEmpty ? '0' : _quotaFeeBps.text,
+      );
+      final totalFee = calculateParticipationFee(
+        targetAmount: target,
+        fixedAmount: fixed,
+        bps: bps,
+      );
+      final shares = distributeParticipationFee(totalFee, count);
+      String monthlyText;
+      if (shares.first == shares.last) {
+        monthlyText = formatMoney(
+          Money(currency: currency, amount: shares.first, scale: scale),
+        );
+      } else {
+        monthlyText =
+            '${formatMoney(Money(currency: currency, amount: shares.first, scale: scale))} – ${formatMoney(Money(currency: currency, amount: shares.last, scale: scale))}';
+      }
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.brandSoft,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          context.s(
+            'Toplam katılım payı: ${formatMoney(Money(currency: currency, amount: totalFee, scale: scale))} · Aylık katılım payı: $monthlyText · Müşteri toplam maliyeti: ${formatMoney(Money(currency: currency, amount: target + totalFee, scale: scale))}',
+            'Total participation fee: ${formatMoney(Money(currency: currency, amount: totalFee, scale: scale))} · Monthly participation fee: $monthlyText · Total member cost: ${formatMoney(Money(currency: currency, amount: target + totalFee, scale: scale))}',
+          ),
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+        ),
+      );
+    } on FormatException {
+      return const SizedBox.shrink();
+    }
   }
 
   Widget _field(double width, Widget child) {

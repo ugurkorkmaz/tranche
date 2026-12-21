@@ -69,7 +69,7 @@ func (h *PoolHandler) CreateQuota(ctx context.Context, req *poolv1.CreateQuotaRe
 	if err != nil {
 		return nil, err
 	}
-	target, _, _, err := requireMoney("target_amount", req.TargetAmount)
+	target, currency, scale, err := requireMoney("target_amount", req.TargetAmount)
 	if err != nil {
 		return nil, err
 	}
@@ -77,18 +77,29 @@ func (h *PoolHandler) CreateQuota(ctx context.Context, req *poolv1.CreateQuotaRe
 	if err != nil {
 		return nil, err
 	}
+	var feeFixed int64
+	if req.ParticipationFeeFixed != nil {
+		feeFixed, err = requireCampaignMoney(
+			"participation_fee_fixed", req.ParticipationFeeFixed, strings.ToUpper(strings.TrimSpace(currency)), scale,
+		)
+		if err != nil {
+			return nil, err
+		}
+	}
 	item, err := pool.CreateQuota(ctx, tx, pool.CreateQuotaInput{
-		IdempotencyKey:    req.IdempotencyKey,
-		PoolID:            req.PoolId,
-		QuotaNo:           req.QuotaNo,
-		ParticipantID:     req.ParticipantId,
-		TargetAmount:      target,
-		InstallmentAmount: installment,
-		InstallmentCount:  req.InstallmentCount,
-		TargetPeriod:      req.TargetPeriod,
-		DeliveryStrategy:  deliveryStrategyFromProto(req.DeliveryStrategy),
-		BranchID:          req.BranchId,
-		PolicyVersion:     req.PolicyVersion,
+		IdempotencyKey:        req.IdempotencyKey,
+		PoolID:                req.PoolId,
+		QuotaNo:               req.QuotaNo,
+		ParticipantID:         req.ParticipantId,
+		TargetAmount:          target,
+		InstallmentAmount:     installment,
+		InstallmentCount:      req.InstallmentCount,
+		TargetPeriod:          req.TargetPeriod,
+		DeliveryStrategy:      deliveryStrategyFromProto(req.DeliveryStrategy),
+		BranchID:              req.BranchId,
+		PolicyVersion:         req.PolicyVersion,
+		ParticipationFeeFixed: feeFixed,
+		ParticipationFeeBps:   req.ParticipationFeeBps,
 	})
 	if err != nil {
 		return nil, err
@@ -491,25 +502,27 @@ func (h *PoolHandler) ListAllocations(ctx context.Context, req *poolv1.ListAlloc
 }
 
 type campaignRequestFields struct {
-	code              string
-	name              string
-	description       string
-	productType       string
-	currency          string
-	scale             int32
-	termMonths        int32
-	installmentAmount int64
-	targetAmount      int64
-	targetPeriod      int32
-	deliveryStrategy  string
-	splitCount        int32
-	earlyExitAllowed  bool
-	transferAllowed   bool
-	revisionAllowed   bool
-	reserveTarget     int64
-	bridgeCap         int64
-	bridgeFeeBps      int32
-	policyVersion     string
+	code                  string
+	name                  string
+	description           string
+	productType           string
+	currency              string
+	scale                 int32
+	termMonths            int32
+	installmentAmount     int64
+	targetAmount          int64
+	targetPeriod          int32
+	deliveryStrategy      string
+	splitCount            int32
+	earlyExitAllowed      bool
+	transferAllowed       bool
+	revisionAllowed       bool
+	reserveTarget         int64
+	bridgeCap             int64
+	bridgeFeeBps          int32
+	participationFeeFixed int64
+	participationFeeBps   int32
+	policyVersion         string
 }
 
 func requireCampaignMoney(field string, money *commonv1.Money, currency string, scale int32) (int64, error) {
@@ -537,6 +550,8 @@ func campaignFieldsFromProto(
 	earlyExitAllowed, transferAllowed, revisionAllowed bool,
 	reserveTarget, bridgeCap *commonv1.Money,
 	bridgeFeeBps int32,
+	participationFeeFixed *commonv1.Money,
+	participationFeeBps int32,
 	policyVersion string,
 ) (campaignRequestFields, error) {
 	currency, scale, err := requireCurrency("currency", spec)
@@ -560,26 +575,37 @@ func campaignFieldsFromProto(
 	if err != nil {
 		return campaignRequestFields{}, err
 	}
+	var feeFixedValue int64
+	if participationFeeFixed != nil {
+		feeFixedValue, err = requireCampaignMoney(
+			"participation_fee_fixed", participationFeeFixed, currency, scale,
+		)
+		if err != nil {
+			return campaignRequestFields{}, err
+		}
+	}
 	return campaignRequestFields{
-		code:              code,
-		name:              name,
-		description:       description,
-		productType:       productType,
-		currency:          currency,
-		scale:             scale,
-		termMonths:        termMonths,
-		installmentAmount: installmentValue,
-		targetAmount:      targetValue,
-		targetPeriod:      targetPeriod,
-		deliveryStrategy:  deliveryStrategyFromProto(strategy),
-		splitCount:        splitCount,
-		earlyExitAllowed:  earlyExitAllowed,
-		transferAllowed:   transferAllowed,
-		revisionAllowed:   revisionAllowed,
-		reserveTarget:     reserveValue,
-		bridgeCap:         bridgeValue,
-		bridgeFeeBps:      bridgeFeeBps,
-		policyVersion:     policyVersion,
+		code:                  code,
+		name:                  name,
+		description:           description,
+		productType:           productType,
+		currency:              currency,
+		scale:                 scale,
+		termMonths:            termMonths,
+		installmentAmount:     installmentValue,
+		targetAmount:          targetValue,
+		targetPeriod:          targetPeriod,
+		deliveryStrategy:      deliveryStrategyFromProto(strategy),
+		splitCount:            splitCount,
+		earlyExitAllowed:      earlyExitAllowed,
+		transferAllowed:       transferAllowed,
+		revisionAllowed:       revisionAllowed,
+		reserveTarget:         reserveValue,
+		bridgeCap:             bridgeValue,
+		bridgeFeeBps:          bridgeFeeBps,
+		participationFeeFixed: feeFixedValue,
+		participationFeeBps:   participationFeeBps,
+		policyVersion:         policyVersion,
 	}, nil
 }
 
@@ -593,32 +619,35 @@ func (h *PoolHandler) CreateCampaign(ctx context.Context, req *poolv1.CreateCamp
 		req.Currency, req.TermMonths, req.InstallmentAmount, req.TargetAmount,
 		req.TargetPeriod, req.DeliveryStrategy, req.SplitCount,
 		req.EarlyExitAllowed, req.TransferAllowed, req.RevisionAllowed,
-		req.ReserveTarget, req.BridgeCap, req.BridgeFeeBps, req.PolicyVersion,
+		req.ReserveTarget, req.BridgeCap, req.BridgeFeeBps,
+		req.ParticipationFeeFixed, req.ParticipationFeeBps, req.PolicyVersion,
 	)
 	if err != nil {
 		return nil, err
 	}
 	item, err := pool.CreateCampaign(ctx, tx, pool.CreateCampaignInput{
-		IdempotencyKey:    req.IdempotencyKey,
-		Code:              fields.code,
-		Name:              fields.name,
-		Description:       fields.description,
-		ProductType:       fields.productType,
-		Currency:          fields.currency,
-		Scale:             fields.scale,
-		TermMonths:        fields.termMonths,
-		InstallmentAmount: fields.installmentAmount,
-		TargetAmount:      fields.targetAmount,
-		TargetPeriod:      fields.targetPeriod,
-		DeliveryStrategy:  fields.deliveryStrategy,
-		SplitCount:        fields.splitCount,
-		EarlyExitAllowed:  fields.earlyExitAllowed,
-		TransferAllowed:   fields.transferAllowed,
-		RevisionAllowed:   fields.revisionAllowed,
-		ReserveTarget:     fields.reserveTarget,
-		BridgeCap:         fields.bridgeCap,
-		BridgeFeeBps:      fields.bridgeFeeBps,
-		PolicyVersion:     fields.policyVersion,
+		IdempotencyKey:        req.IdempotencyKey,
+		Code:                  fields.code,
+		Name:                  fields.name,
+		Description:           fields.description,
+		ProductType:           fields.productType,
+		Currency:              fields.currency,
+		Scale:                 fields.scale,
+		TermMonths:            fields.termMonths,
+		InstallmentAmount:     fields.installmentAmount,
+		TargetAmount:          fields.targetAmount,
+		TargetPeriod:          fields.targetPeriod,
+		DeliveryStrategy:      fields.deliveryStrategy,
+		SplitCount:            fields.splitCount,
+		EarlyExitAllowed:      fields.earlyExitAllowed,
+		TransferAllowed:       fields.transferAllowed,
+		RevisionAllowed:       fields.revisionAllowed,
+		ReserveTarget:         fields.reserveTarget,
+		BridgeCap:             fields.bridgeCap,
+		BridgeFeeBps:          fields.bridgeFeeBps,
+		ParticipationFeeFixed: fields.participationFeeFixed,
+		ParticipationFeeBps:   fields.participationFeeBps,
+		PolicyVersion:         fields.policyVersion,
 	})
 	if err != nil {
 		return nil, err
@@ -636,33 +665,36 @@ func (h *PoolHandler) UpdateCampaign(ctx context.Context, req *poolv1.UpdateCamp
 		req.Currency, req.TermMonths, req.InstallmentAmount, req.TargetAmount,
 		req.TargetPeriod, req.DeliveryStrategy, req.SplitCount,
 		req.EarlyExitAllowed, req.TransferAllowed, req.RevisionAllowed,
-		req.ReserveTarget, req.BridgeCap, req.BridgeFeeBps, req.PolicyVersion,
+		req.ReserveTarget, req.BridgeCap, req.BridgeFeeBps,
+		req.ParticipationFeeFixed, req.ParticipationFeeBps, req.PolicyVersion,
 	)
 	if err != nil {
 		return nil, err
 	}
 	item, err := pool.UpdateCampaign(ctx, tx, pool.UpdateCampaignInput{
-		IdempotencyKey:    req.IdempotencyKey,
-		CampaignID:        req.CampaignId,
-		Code:              fields.code,
-		Name:              fields.name,
-		Description:       fields.description,
-		ProductType:       fields.productType,
-		Currency:          fields.currency,
-		Scale:             fields.scale,
-		TermMonths:        fields.termMonths,
-		InstallmentAmount: fields.installmentAmount,
-		TargetAmount:      fields.targetAmount,
-		TargetPeriod:      fields.targetPeriod,
-		DeliveryStrategy:  fields.deliveryStrategy,
-		SplitCount:        fields.splitCount,
-		EarlyExitAllowed:  fields.earlyExitAllowed,
-		TransferAllowed:   fields.transferAllowed,
-		RevisionAllowed:   fields.revisionAllowed,
-		ReserveTarget:     fields.reserveTarget,
-		BridgeCap:         fields.bridgeCap,
-		BridgeFeeBps:      fields.bridgeFeeBps,
-		PolicyVersion:     fields.policyVersion,
+		IdempotencyKey:        req.IdempotencyKey,
+		CampaignID:            req.CampaignId,
+		Code:                  fields.code,
+		Name:                  fields.name,
+		Description:           fields.description,
+		ProductType:           fields.productType,
+		Currency:              fields.currency,
+		Scale:                 fields.scale,
+		TermMonths:            fields.termMonths,
+		InstallmentAmount:     fields.installmentAmount,
+		TargetAmount:          fields.targetAmount,
+		TargetPeriod:          fields.targetPeriod,
+		DeliveryStrategy:      fields.deliveryStrategy,
+		SplitCount:            fields.splitCount,
+		EarlyExitAllowed:      fields.earlyExitAllowed,
+		TransferAllowed:       fields.transferAllowed,
+		RevisionAllowed:       fields.revisionAllowed,
+		ReserveTarget:         fields.reserveTarget,
+		BridgeCap:             fields.bridgeCap,
+		BridgeFeeBps:          fields.bridgeFeeBps,
+		ParticipationFeeFixed: fields.participationFeeFixed,
+		ParticipationFeeBps:   fields.participationFeeBps,
+		PolicyVersion:         fields.policyVersion,
 	})
 	if err != nil {
 		return nil, err
@@ -732,4 +764,22 @@ func (h *PoolHandler) ArchiveCampaign(ctx context.Context, req *poolv1.ArchiveCa
 		return nil, err
 	}
 	return &poolv1.ArchiveCampaignResponse{Campaign: toProtoCampaign(item)}, nil
+}
+
+func (h *PoolHandler) GetParticipationFeeSummary(ctx context.Context, req *poolv1.GetParticipationFeeSummaryRequest) (*poolv1.GetParticipationFeeSummaryResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := pool.GetParticipationFeeSummary(ctx, tx, req.PoolId)
+	if err != nil {
+		return nil, err
+	}
+	response := &poolv1.GetParticipationFeeSummaryResponse{
+		Items: make([]*poolv1.ParticipationFeeSummary, 0, len(items)),
+	}
+	for _, item := range items {
+		response.Items = append(response.Items, toProtoParticipationFeeSummary(item))
+	}
+	return response, nil
 }

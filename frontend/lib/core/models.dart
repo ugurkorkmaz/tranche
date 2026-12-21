@@ -125,6 +125,10 @@ class QuotaInfo {
     required this.policyVersion,
     required this.createdAt,
     required this.updatedAt,
+    this.participationFeeFixed = const Money(currency: '', amount: 0, scale: 0),
+    this.participationFeeBps = 0,
+    this.participationFeeTotal = const Money(currency: '', amount: 0, scale: 0),
+    this.feePaidAmount = const Money(currency: '', amount: 0, scale: 0),
   });
 
   final String id;
@@ -142,15 +146,26 @@ class QuotaInfo {
   final String policyVersion;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final Money participationFeeFixed;
+  final int participationFeeBps;
+  final Money participationFeeTotal;
+  final Money feePaidAmount;
 
   factory QuotaInfo.fromJson(Map<String, dynamic> json) {
+    final target = Money.fromJson(mapFrom(json['target_amount']));
+    Money feeMoney(String key) {
+      final raw = json[key];
+      if (raw is Map) return Money.fromJson(mapFrom(raw));
+      return Money(currency: target.currency, amount: 0, scale: target.scale);
+    }
+
     return QuotaInfo(
       id: stringFrom(json['id']),
       poolId: stringFrom(json['pool_id']),
       quotaNo: stringFrom(json['quota_no']),
       participantId: stringFrom(json['participant_id']),
       state: stringFrom(json['state']),
-      targetAmount: Money.fromJson(mapFrom(json['target_amount'])),
+      targetAmount: target,
       paidAmount: Money.fromJson(mapFrom(json['paid_amount'])),
       installmentAmount: Money.fromJson(mapFrom(json['installment_amount'])),
       installmentCount: intFrom(json['installment_count']),
@@ -160,6 +175,10 @@ class QuotaInfo {
       policyVersion: stringFrom(json['policy_version']),
       createdAt: dateFrom(json['created_at']),
       updatedAt: dateFrom(json['updated_at']),
+      participationFeeFixed: feeMoney('participation_fee_fixed'),
+      participationFeeBps: intFrom(json['participation_fee_bps']),
+      participationFeeTotal: feeMoney('participation_fee_total'),
+      feePaidAmount: feeMoney('fee_paid_amount'),
     );
   }
 }
@@ -173,6 +192,7 @@ class ScheduleInfo {
     required this.amount,
     required this.status,
     required this.paidAt,
+    this.feeAmount = const Money(currency: '', amount: 0, scale: 0),
   });
 
   final String id;
@@ -182,16 +202,26 @@ class ScheduleInfo {
   final Money amount;
   final String status;
   final DateTime? paidAt;
+  final Money feeAmount;
+
+  Money get totalAmount =>
+      amount.copyWith(amount: amount.amount + feeAmount.amount);
 
   factory ScheduleInfo.fromJson(Map<String, dynamic> json) {
+    final amount = Money.fromJson(mapFrom(json['amount']));
+    final feeRaw = json['fee_amount'];
+    final fee = feeRaw is Map
+        ? Money.fromJson(mapFrom(feeRaw))
+        : Money(currency: amount.currency, amount: 0, scale: amount.scale);
     return ScheduleInfo(
       id: stringFrom(json['id']),
       quotaId: stringFrom(json['quota_id']),
       periodNo: intFrom(json['period_no']),
       dueOn: stringFrom(json['due_on']),
-      amount: Money.fromJson(mapFrom(json['amount'])),
+      amount: amount,
       status: stringFrom(json['status']),
       paidAt: dateFrom(json['paid_at']),
+      feeAmount: fee,
     );
   }
 }
@@ -1067,6 +1097,8 @@ class QuotaPaymentInfo {
     required this.reference,
     required this.ledgerTransactionId,
     required this.createdAt,
+    this.feeAmount = const Money(currency: '', amount: 0, scale: 0),
+    this.totalAmount = const Money(currency: '', amount: 0, scale: 0),
   });
 
   final String id;
@@ -1080,20 +1112,33 @@ class QuotaPaymentInfo {
   final String reference;
   final String ledgerTransactionId;
   final DateTime? createdAt;
+  final Money feeAmount;
+  final Money totalAmount;
 
   factory QuotaPaymentInfo.fromJson(Map<String, dynamic> json) {
+    final amount = Money.fromJson(mapFrom(json['amount']));
+    final feeRaw = json['fee_amount'];
+    final fee = feeRaw is Map
+        ? Money.fromJson(mapFrom(feeRaw))
+        : Money(currency: amount.currency, amount: 0, scale: amount.scale);
+    final totalRaw = json['total_amount'];
+    final total = totalRaw is Map
+        ? Money.fromJson(mapFrom(totalRaw))
+        : amount.copyWith(amount: amount.amount + fee.amount);
     return QuotaPaymentInfo(
       id: stringFrom(json['id']),
       quotaId: stringFrom(json['quota_id']),
       scheduleId: stringFrom(json['schedule_id']),
       periodNo: intFrom(json['period_no']),
-      amount: Money.fromJson(mapFrom(json['amount'])),
+      amount: amount,
       paidAt: dateFrom(json['paid_at']),
       policyVersion: stringFrom(json['policy_version']),
       reasonCode: stringFrom(json['reason_code']),
       reference: stringFrom(json['reference']),
       ledgerTransactionId: stringFrom(json['ledger_transaction_id']),
       createdAt: dateFrom(json['created_at']),
+      feeAmount: fee,
+      totalAmount: total,
     );
   }
 }
@@ -1347,6 +1392,9 @@ class CampaignInfo {
     required this.policyVersion,
     required this.createdAt,
     required this.updatedAt,
+    this.participationFeeFixed = const Money(currency: '', amount: 0, scale: 0),
+    this.participationFeeBps = 0,
+    this.participationFeeTotal = const Money(currency: '', amount: 0, scale: 0),
   });
 
   final String id;
@@ -1372,9 +1420,23 @@ class CampaignInfo {
   final String policyVersion;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final Money participationFeeFixed;
+  final int participationFeeBps;
+  final Money participationFeeTotal;
+
+  Money get totalMemberCost => targetAmount.copyWith(
+    amount: targetAmount.amount + participationFeeTotal.amount,
+  );
 
   factory CampaignInfo.fromJson(Map<String, dynamic> json) {
     final currency = mapFrom(json['currency']);
+    final target = Money.fromJson(mapFrom(json['target_amount']));
+    Money feeMoney(String key) {
+      final raw = json[key];
+      if (raw is Map) return Money.fromJson(mapFrom(raw));
+      return Money(currency: target.currency, amount: 0, scale: target.scale);
+    }
+
     return CampaignInfo(
       id: stringFrom(json['id']),
       code: stringFrom(json['code']),
@@ -1386,7 +1448,7 @@ class CampaignInfo {
       scale: intFrom(currency['scale']),
       termMonths: intFrom(json['term_months']),
       installmentAmount: Money.fromJson(mapFrom(json['installment_amount'])),
-      targetAmount: Money.fromJson(mapFrom(json['target_amount'])),
+      targetAmount: target,
       targetPeriod: intFrom(json['target_period']),
       deliveryStrategy: stringFrom(json['delivery_strategy']),
       splitCount: intFrom(json['split_count']),
@@ -1399,6 +1461,55 @@ class CampaignInfo {
       policyVersion: stringFrom(json['policy_version']),
       createdAt: dateFrom(json['created_at']),
       updatedAt: dateFrom(json['updated_at']),
+      participationFeeFixed: feeMoney('participation_fee_fixed'),
+      participationFeeBps: intFrom(json['participation_fee_bps']),
+      participationFeeTotal: feeMoney('participation_fee_total'),
+    );
+  }
+}
+
+class ParticipationFeeSummaryInfo {
+  const ParticipationFeeSummaryInfo({
+    required this.currency,
+    required this.scale,
+    required this.expectedFee,
+    required this.collectedFee,
+    required this.outstandingFee,
+    required this.collectedInstallments,
+    required this.totalCollected,
+    required this.quotaCount,
+  });
+
+  final String currency;
+  final int scale;
+  final Money expectedFee;
+  final Money collectedFee;
+  final Money outstandingFee;
+  final Money collectedInstallments;
+  final Money totalCollected;
+  final int quotaCount;
+
+  factory ParticipationFeeSummaryInfo.fromJson(Map<String, dynamic> json) {
+    final currency = stringFrom(json['currency']);
+    final scale = intFrom(json['scale']);
+    Money money(String key) {
+      final raw = json[key];
+      if (raw is Map) {
+        final parsed = Money.fromJson(mapFrom(raw));
+        if (parsed.currency.isNotEmpty || parsed.scale != 0) return parsed;
+      }
+      return Money(currency: currency, amount: 0, scale: scale);
+    }
+
+    return ParticipationFeeSummaryInfo(
+      currency: currency,
+      scale: scale,
+      expectedFee: money('expected_fee'),
+      collectedFee: money('collected_fee'),
+      outstandingFee: money('outstanding_fee'),
+      collectedInstallments: money('collected_installments'),
+      totalCollected: money('total_collected'),
+      quotaCount: intFrom(json['quota_count']),
     );
   }
 }
