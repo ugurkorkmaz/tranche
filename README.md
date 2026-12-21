@@ -27,7 +27,9 @@ end-to-end pool, waterfall, collateral, sim run, outbox replay, and ledger
 reversal flows. The protobuf contracts carry full simple English documentation
 for every service, RPC, message, field, and enum, and the server serves a
 generated OpenAPI 2.0 spec at `GET /openapi.json` with a Swagger UI page at
-`GET /docs`. The Flutter client is next.
+`GET /docs`. A web-only Flutter client lives under `frontend/` with
+role-gated Member, Operator, and Simulation views. Native mobile platforms and
+more client flows remain open under #12.
 
 ## Development
 
@@ -42,13 +44,18 @@ make migrate        # apply database migrations
 go run ./cmd/tranche serve # start gRPC + Gateway server (docs at /docs)
 make proto-generate # generate Go gRPC, Gateway, and OpenAPI files from protos
 make proto-check    # fail if generated proto outputs are stale
+make web-deps       # install Flutter web client dependencies
+make web-run        # run the Flutter web client in Chrome on port 3000
+make web-check      # format check, analyze, test, and build the web client
 make db-down        # stop local PostgreSQL
 ```
 
 Run `make help` for all targets. See [docs/database.md](./docs/database.md) for
 roles, grants, and the `SET LOCAL search_path` rule,
 [docs/api.md](./docs/api.md) for the protobuf documentation rules, OpenAPI
-generation, and Gateway contract rules,
+generation, Gateway contract rules, and CORS,
+[frontend/README.md](./frontend/README.md) for the Flutter web client setup,
+roles, and known gaps,
 [docs/ledger.md](./docs/ledger.md) for the ledger core API,
 [docs/policy.md](./docs/policy.md) for the policy engine, limits, signed
 activation, and evaluation traces, [docs/pool.md](./docs/pool.md) for the pool

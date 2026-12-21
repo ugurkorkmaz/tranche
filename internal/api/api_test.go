@@ -46,13 +46,17 @@ func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("TRANCHE_JWT_AUDIENCE", "")
 	t.Setenv("TRANCHE_JWT_HMAC_SECRET", "")
 	t.Setenv("TRANCHE_JWT_PUBLIC_KEY_PEM", "")
+	t.Setenv("TRANCHE_CORS_ORIGINS", "")
 	cfg, err := api.ConfigFromEnv()
 	if err != nil {
 		t.Fatalf("config from env: %v", err)
 	}
 	if cfg.GRPCAddr != ":50051" || cfg.HTTPAddr != ":8080" ||
 		cfg.RequestTimeout != 15*time.Second || cfg.DemoMode ||
-		cfg.AuthMode != api.AuthModeDisabled {
+		cfg.AuthMode != api.AuthModeDisabled ||
+		len(cfg.CORSAllowedOrigins) != 2 ||
+		cfg.CORSAllowedOrigins[0] != "http://localhost:3000" ||
+		cfg.CORSAllowedOrigins[1] != "http://127.0.0.1:3000" {
 		t.Errorf("default config = %+v", cfg)
 	}
 
@@ -60,14 +64,23 @@ func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("TRANCHE_HTTP_ADDR", "127.0.0.1:9001")
 	t.Setenv("TRANCHE_REQUEST_TIMEOUT", "3s")
 	t.Setenv("TRANCHE_DEMO_MODE", "true")
+	t.Setenv("TRANCHE_CORS_ORIGINS", "https://app.example.com, https://admin.example.com/")
 	cfg, err = api.ConfigFromEnv()
 	if err != nil {
 		t.Fatalf("custom config from env: %v", err)
 	}
 	if cfg.GRPCAddr != "127.0.0.1:9000" || cfg.HTTPAddr != "127.0.0.1:9001" ||
-		cfg.RequestTimeout != 3*time.Second || !cfg.DemoMode {
+		cfg.RequestTimeout != 3*time.Second || !cfg.DemoMode ||
+		len(cfg.CORSAllowedOrigins) != 2 ||
+		cfg.CORSAllowedOrigins[0] != "https://app.example.com" ||
+		cfg.CORSAllowedOrigins[1] != "https://admin.example.com" {
 		t.Errorf("custom config = %+v", cfg)
 	}
+	t.Setenv("TRANCHE_CORS_ORIGINS", "https://app.example.com/path")
+	if _, err := api.ConfigFromEnv(); err == nil {
+		t.Error("invalid CORS origin error = nil, want error")
+	}
+	t.Setenv("TRANCHE_CORS_ORIGINS", "*")
 
 	t.Setenv("TRANCHE_DATABASE_URL", "")
 	if _, err := api.ConfigFromEnv(); err == nil {

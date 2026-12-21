@@ -2,24 +2,28 @@ package api
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 )
 
+const defaultCORSOrigins = "http://localhost:3000,http://127.0.0.1:3000"
+
 // Config controls the API server process.
 type Config struct {
-	DatabaseURL     string
-	GRPCAddr        string
-	HTTPAddr        string
-	RequestTimeout  time.Duration
-	DemoMode        bool
-	AuthMode        string
-	JWTIssuer       string
-	JWTAudience     string
-	JWTHMACSecret   string
-	JWTRSAPublicKey string
+	DatabaseURL        string
+	GRPCAddr           string
+	HTTPAddr           string
+	RequestTimeout     time.Duration
+	DemoMode           bool
+	AuthMode           string
+	JWTIssuer          string
+	JWTAudience        string
+	JWTHMACSecret      string
+	JWTRSAPublicKey    string
+	CORSAllowedOrigins []string
 }
 
 // ConfigFromEnv loads API configuration from environment variables.
@@ -47,6 +51,11 @@ func ConfigFromEnv() (Config, error) {
 		}
 		cfg.DemoMode = demo
 	}
+	origins, err := parseCORSOrigins(envOrDefault("TRANCHE_CORS_ORIGINS", defaultCORSOrigins))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.CORSAllowedOrigins = origins
 	cfg.AuthMode = strings.ToLower(envOrDefault("TRANCHE_AUTH_MODE", AuthModeDisabled))
 	if cfg.AuthMode != AuthModeDisabled && cfg.AuthMode != AuthModeJWT {
 		return Config{}, fmt.Errorf("api: invalid TRANCHE_AUTH_MODE %q", cfg.AuthMode)
@@ -75,4 +84,32 @@ func envOrDefault(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func parseCORSOrigins(raw string) ([]string, error) {
+	seen := make(map[string]struct{})
+	origins := make([]string, 0)
+	for _, part := range strings.Split(raw, ",") {
+		origin := strings.TrimRight(strings.TrimSpace(part), "/")
+		if origin == "" {
+			continue
+		}
+		if origin != "*" {
+			parsed, err := url.Parse(origin)
+			if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+				parsed.Host == "" || parsed.Path != "" || parsed.RawQuery != "" ||
+				parsed.Fragment != "" || parsed.User != nil {
+				return nil, fmt.Errorf("api: invalid CORS origin %q", part)
+			}
+		}
+		if _, ok := seen[origin]; ok {
+			continue
+		}
+		seen[origin] = struct{}{}
+		origins = append(origins, origin)
+	}
+	if len(origins) == 0 {
+		return nil, fmt.Errorf("api: TRANCHE_CORS_ORIGINS must contain at least one origin")
+	}
+	return origins, nil
 }
