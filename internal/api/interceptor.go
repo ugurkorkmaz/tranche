@@ -91,9 +91,24 @@ func idempotencyKeyFromRequest(req any) string {
 	return strings.TrimSpace(reflected.Get(field).String())
 }
 
-// UnaryServerInterceptor validates mutation idempotency keys, runs each call in
-// a coordinator transaction, and maps domain errors to gRPC statuses.
+// InterceptorConfig configures the API unary interceptor chain.
+type InterceptorConfig struct {
+	DB       *pgxpool.Pool
+	Timeout  time.Duration
+	Auth     Authenticator
+	DemoMode bool
+}
+
+// UnaryServerInterceptor is the compatibility wrapper with auth disabled.
 func UnaryServerInterceptor(db *pgxpool.Pool, timeout time.Duration) grpc.UnaryServerInterceptor {
+	return NewUnaryInterceptor(InterceptorConfig{DB: db, Timeout: timeout, DemoMode: true})
+}
+
+// NewUnaryInterceptor authenticates (when enabled), authorizes roles and demo
+// mode, validates mutation idempotency keys, runs each call in a coordinator
+// transaction, and maps domain errors to gRPC statuses.
+func NewUnaryInterceptor(cfg InterceptorConfig) grpc.UnaryServerInterceptor {
+	timeout := cfg.Timeout
 	if timeout <= 0 {
 		timeout = 15 * time.Second
 	}
@@ -101,16 +116,31 @@ func UnaryServerInterceptor(db *pgxpool.Pool, timeout time.Duration) grpc.UnaryS
 		if strings.HasPrefix(info.FullMethod, "/grpc.health.v1.Health/") {
 			return handler(ctx, req)
 		}
-		if db == nil {
-			return nil, MapError(fmt.Errorf("api: database pool is nil"), incomingRequestID(ctx), "")
-		}
 		requestID := incomingRequestID(ctx)
+		if cfg.DB == nil {
+			return nil, MapError(fmt.Errorf("api: database pool is nil"), requestID, "")
+		}
+		rawIdempotencyKey := idempotencyKeyFromRequest(req)
+		if cfg.Auth != nil {
+			token, err := bearerTokenFromContext(ctx)
+			if err != nil {
+				return nil, MapError(err, requestID, "")
+			}
+			identity, err := cfg.Auth.Authenticate(ctx, token)
+			if err != nil {
+				return nil, MapError(err, requestID, "")
+			}
+			ctx = WithIdentity(ctx, identity)
+			if err := AuthorizeMethod(identity, info.FullMethod, cfg.DemoMode); err != nil {
+				return nil, MapError(err, requestID, rawIdempotencyKey)
+			}
+		}
 		idempotencyKey := ""
 		if IsMutationMethod(info.FullMethod) {
-			idempotencyKey = idempotencyKeyFromRequest(req)
-			if idempotencyKey == "" {
+			if rawIdempotencyKey == "" {
 				return nil, missingIdempotencyKeyError(requestID)
 			}
+			idempotencyKey = rawIdempotencyKey
 		}
 		ctx = context.WithValue(ctx, requestInfoKey{}, requestInfo{
 			requestID:      requestID,
@@ -121,7 +151,7 @@ func UnaryServerInterceptor(db *pgxpool.Pool, timeout time.Duration) grpc.UnaryS
 		defer cancel()
 
 		var response any
-		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		err := database.WithTx(ctx, cfg.DB, func(tx *database.Tx) error {
 			txCtx := WithTx(ctx, tx)
 			var handlerErr error
 			response, handlerErr = handler(txCtx, req)

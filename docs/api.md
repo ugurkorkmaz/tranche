@@ -16,7 +16,12 @@ alongside `tranche migrate`. Configuration comes from environment variables:
 | `TRANCHE_GRPC_ADDR` | `:50051` | gRPC listen address |
 | `TRANCHE_HTTP_ADDR` | `:8080` | Gateway HTTP listen address |
 | `TRANCHE_REQUEST_TIMEOUT` | `15s` | per-request timeout |
-| `TRANCHE_DEMO_MODE` | `false` | enables demo-only features in later slices |
+| `TRANCHE_DEMO_MODE` | `false` | enables demo-only endpoints such as clock advance |
+| `TRANCHE_AUTH_MODE` | `disabled` | `disabled` for local development or `jwt` |
+| `TRANCHE_JWT_ISSUER` | required for `jwt` | expected `iss` claim |
+| `TRANCHE_JWT_AUDIENCE` | required for `jwt` | expected `aud` claim (string or array) |
+| `TRANCHE_JWT_HMAC_SECRET` | required for HS256 | shared secret, at least 16 bytes |
+| `TRANCHE_JWT_PUBLIC_KEY_PEM` | required for RS256 | RSA public key PEM; set exactly one of secret/PEM |
 
 Every non-health RPC runs inside a coordinator transaction created by the unary
 interceptor; the transaction is available to handlers through
@@ -40,9 +45,37 @@ details. The Gateway error handler renders the same fields as JSON (`code`,
 `REQUEST_VALIDATION_FAILED`; policy rejections include `POLICY_REJECTED`;
 unexpected internal errors hide details behind `internal error`.
 
-Domain service registration and authentication/RBAC are added in the next API
-slices; this foundation currently serves health and exposes the generated
-gRPC/Gateway registration points through the server.
+## Authentication and RBAC
+
+With `TRANCHE_AUTH_MODE=jwt`, every non-health RPC requires
+`authorization: Bearer <token>` metadata. The Gateway forwards the HTTP
+`Authorization` and `X-Request-Id` headers into gRPC metadata. Tokens are
+verified locally with HS256 or RS256, `iss`, `aud`, `exp`, `nbf`, and non-empty
+`sub`. Roles come from the `roles` array or singular `role` claim; unknown roles
+are ignored. Invalid or missing tokens return `Unauthenticated` with code
+`UNAUTHENTICATED`.
+
+Roles are hierarchical: `member < operator < admin`. Every proto method has an
+explicit minimum role:
+
+- `member`: read pool/quota/liquidity position/collateral/clock/branches;
+  request early exit; request quota transfer.
+- `operator`: pool lifecycle and delivery operations, liquidity operations,
+  collateral and default operations, ledger operations, policy evaluation and
+  reads, runtime clock advance and branches.
+- `admin`: policy signing keys, policy creation, policy versions, and
+  activation; admins satisfy every role.
+
+Health endpoints bypass auth. Unknown methods are denied. With
+`TRANCHE_DEMO_MODE=false`, the demo method
+`RuntimeService.AdvanceVirtualClock` returns `PermissionDenied` with code
+`DEMO_MODE_DISABLED` even for admins; setting demo mode to `true` allows
+operators and admins. `TRANCHE_AUTH_MODE=disabled` explicitly bypasses token and
+role checks for local development.
+
+Domain service registration is added in the next API slices; this foundation
+currently serves health and exposes the generated gRPC/Gateway registration
+points through the server.
 
 ## Layout
 

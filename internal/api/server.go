@@ -43,13 +43,32 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 	if cfg.RequestTimeout <= 0 {
 		cfg.RequestTimeout = 15 * time.Second
 	}
-	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(UnaryServerInterceptor(db, cfg.RequestTimeout)))
+	authenticator, err := NewAuthenticator(cfg)
+	if err != nil {
+		return nil, err
+	}
+	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(NewUnaryInterceptor(InterceptorConfig{
+		DB:       db,
+		Timeout:  cfg.RequestTimeout,
+		Auth:     authenticator,
+		DemoMode: cfg.DemoMode,
+	})))
 	healthServer := health.NewServer()
 	healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
 	grpc_health_v1.RegisterHealthServer(grpcServer, healthServer)
 
 	gatewayMux := runtime.NewServeMux(
 		runtime.WithErrorHandler(HTTPErrorHandler),
+		runtime.WithIncomingHeaderMatcher(func(key string) (string, bool) {
+			switch strings.ToLower(key) {
+			case "authorization":
+				return "authorization", true
+			case "x-request-id":
+				return "x-request-id", true
+			default:
+				return runtime.DefaultHeaderMatcher(key)
+			}
+		}),
 		runtime.WithMarshalerOption(runtime.MIMEWildcard, &runtime.JSONPb{
 			MarshalOptions: protojson.MarshalOptions{
 				UseProtoNames:   true,

@@ -92,7 +92,10 @@ func runServe() error {
 	if err := server.Start(); err != nil {
 		return err
 	}
-	fmt.Printf("tranche: grpc %s http %s demo_mode=%v\n", server.GRPCAddr(), server.HTTPAddr(), cfg.DemoMode)
+	fmt.Printf(
+		"tranche: grpc %s http %s auth_mode=%s demo_mode=%v\n",
+		server.GRPCAddr(), server.HTTPAddr(), cfg.AuthMode, cfg.DemoMode,
+	)
 
 	var serveErr error
 	select {

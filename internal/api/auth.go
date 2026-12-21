@@ -1,0 +1,397 @@
+package api
+
+import (
+	"context"
+	"crypto"
+	"crypto/hmac"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"google.golang.org/grpc/metadata"
+)
+
+const (
+	// AuthModeDisabled explicitly disables auth for local development.
+	AuthModeDisabled = "disabled"
+	// AuthModeJWT enables JWT bearer authentication.
+	AuthModeJWT = "jwt"
+)
+
+var (
+	// ErrUnauthenticated means the bearer token is missing or invalid.
+	ErrUnauthenticated = errors.New("api: unauthenticated")
+	// ErrPermissionDenied means the caller role cannot perform the method.
+	ErrPermissionDenied = errors.New("api: permission denied")
+	// ErrDemoDisabled means a demo-only method was called with demo mode off.
+	ErrDemoDisabled = errors.New("api: demo mode is disabled")
+)
+
+// Role is one API authorization role.
+type Role string
+
+const (
+	// RoleMember is the participant role.
+	RoleMember Role = "member"
+	// RoleOperator is the operations role.
+	RoleOperator Role = "operator"
+	// RoleAdmin is the administration role.
+	RoleAdmin Role = "admin"
+)
+
+// Identity is the authenticated caller.
+type Identity struct {
+	Subject string `json:"subject"`
+	Roles   []Role `json:"roles"`
+}
+
+func roleRank(role Role) int {
+	switch role {
+	case RoleMember:
+		return 1
+	case RoleOperator:
+		return 2
+	case RoleAdmin:
+		return 3
+	default:
+		return 0
+	}
+}
+
+// HighestRole returns the strongest role held by the identity.
+func (i Identity) HighestRole() Role {
+	best := Role("")
+	bestRank := 0
+	for _, role := range i.Roles {
+		if rank := roleRank(role); rank > bestRank {
+			bestRank = rank
+			best = role
+		}
+	}
+	return best
+}
+
+// Allows reports whether the identity meets the required role level.
+func (i Identity) Allows(required Role) bool {
+	requiredRank := roleRank(required)
+	if requiredRank == 0 {
+		return false
+	}
+	return roleRank(i.HighestRole()) >= requiredRank
+}
+
+// Authenticator validates a bearer token and returns the caller identity.
+type Authenticator interface {
+	Authenticate(ctx context.Context, token string) (Identity, error)
+}
+
+type identityContextKey struct{}
+
+// WithIdentity stores the authenticated identity in the request context.
+func WithIdentity(ctx context.Context, identity Identity) context.Context {
+	return context.WithValue(ctx, identityContextKey{}, identity)
+}
+
+// IdentityFromContext returns the authenticated caller identity.
+func IdentityFromContext(ctx context.Context) (Identity, bool) {
+	identity, ok := ctx.Value(identityContextKey{}).(Identity)
+	return identity, ok
+}
+
+// NewAuthenticator builds the configured authenticator. A nil authenticator
+// with nil error means auth is explicitly disabled.
+func NewAuthenticator(cfg Config) (Authenticator, error) {
+	mode := strings.ToLower(strings.TrimSpace(cfg.AuthMode))
+	if mode == "" || mode == AuthModeDisabled {
+		return nil, nil
+	}
+	if mode != AuthModeJWT {
+		return nil, fmt.Errorf("api: unsupported auth mode %q", cfg.AuthMode)
+	}
+	if strings.TrimSpace(cfg.JWTIssuer) == "" || strings.TrimSpace(cfg.JWTAudience) == "" {
+		return nil, fmt.Errorf("api: jwt issuer and audience are required")
+	}
+	hasSecret := cfg.JWTHMACSecret != ""
+	hasPublicKey := cfg.JWTRSAPublicKey != ""
+	if hasSecret == hasPublicKey {
+		return nil, fmt.Errorf("api: set exactly one jwt HMAC secret or RSA public key")
+	}
+	authenticator := &jwtAuthenticator{
+		issuer:   strings.TrimSpace(cfg.JWTIssuer),
+		audience: strings.TrimSpace(cfg.JWTAudience),
+		now:      time.Now,
+	}
+	if hasSecret {
+		if len(cfg.JWTHMACSecret) < 16 {
+			return nil, fmt.Errorf("api: jwt HMAC secret must be at least 16 bytes")
+		}
+		authenticator.algorithm = "HS256"
+		authenticator.secret = []byte(cfg.JWTHMACSecret)
+		return authenticator, nil
+	}
+	publicKey, err := parseRSAPublicKey(cfg.JWTRSAPublicKey)
+	if err != nil {
+		return nil, err
+	}
+	authenticator.algorithm = "RS256"
+	authenticator.publicKey = publicKey
+	return authenticator, nil
+}
+
+func parseRSAPublicKey(value string) (*rsa.PublicKey, error) {
+	block, _ := pem.Decode([]byte(strings.ReplaceAll(strings.TrimSpace(value), `\n`, "\n")))
+	if block == nil {
+		return nil, fmt.Errorf("api: jwt public key PEM is invalid")
+	}
+	if parsed, err := x509.ParsePKIXPublicKey(block.Bytes); err == nil {
+		if publicKey, ok := parsed.(*rsa.PublicKey); ok {
+			return publicKey, nil
+		}
+		return nil, fmt.Errorf("api: jwt public key is not RSA")
+	}
+	if publicKey, err := x509.ParsePKCS1PublicKey(block.Bytes); err == nil {
+		return publicKey, nil
+	}
+	return nil, fmt.Errorf("api: jwt public key is invalid")
+}
+
+type jwtAuthenticator struct {
+	issuer    string
+	audience  string
+	algorithm string
+	secret    []byte
+	publicKey *rsa.PublicKey
+	now       func() time.Time
+}
+
+type jwtHeader struct {
+	Algorithm string `json:"alg"`
+	Type      string `json:"typ"`
+	KeyID     string `json:"kid"`
+}
+
+type jwtClaims struct {
+	Subject   string          `json:"sub"`
+	Issuer    string          `json:"iss"`
+	Audience  json.RawMessage `json:"aud"`
+	Expires   *float64        `json:"exp"`
+	NotBefore *float64        `json:"nbf"`
+	IssuedAt  *float64        `json:"iat"`
+	Roles     []string        `json:"roles"`
+	Role      string          `json:"role"`
+}
+
+// Authenticate verifies a compact JWT bearer token.
+func (a *jwtAuthenticator) Authenticate(_ context.Context, token string) (Identity, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return Identity{}, fmt.Errorf("%w: bearer token is required", ErrUnauthenticated)
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return Identity{}, fmt.Errorf("%w: malformed token", ErrUnauthenticated)
+	}
+	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return Identity{}, fmt.Errorf("%w: malformed token header", ErrUnauthenticated)
+	}
+	var header jwtHeader
+	if err := json.Unmarshal(headerBytes, &header); err != nil {
+		return Identity{}, fmt.Errorf("%w: malformed token header", ErrUnauthenticated)
+	}
+	if header.Algorithm != a.algorithm {
+		return Identity{}, fmt.Errorf("%w: unsupported token algorithm", ErrUnauthenticated)
+	}
+	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return Identity{}, fmt.Errorf("%w: malformed token signature", ErrUnauthenticated)
+	}
+	signingInput := parts[0] + "." + parts[1]
+	digest := sha256.Sum256([]byte(signingInput))
+	switch a.algorithm {
+	case "HS256":
+		mac := hmac.New(sha256.New, a.secret)
+		_, _ = mac.Write([]byte(signingInput))
+		if !hmac.Equal(mac.Sum(nil), signature) {
+			return Identity{}, fmt.Errorf("%w: invalid token signature", ErrUnauthenticated)
+		}
+	case "RS256":
+		if err := rsa.VerifyPKCS1v15(a.publicKey, crypto.SHA256, digest[:], signature); err != nil {
+			return Identity{}, fmt.Errorf("%w: invalid token signature", ErrUnauthenticated)
+		}
+	default:
+		return Identity{}, fmt.Errorf("%w: unsupported token algorithm", ErrUnauthenticated)
+	}
+
+	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return Identity{}, fmt.Errorf("%w: malformed token payload", ErrUnauthenticated)
+	}
+	var claims jwtClaims
+	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
+		return Identity{}, fmt.Errorf("%w: malformed token payload", ErrUnauthenticated)
+	}
+	now := a.now().Unix()
+	if claims.Expires == nil {
+		return Identity{}, fmt.Errorf("%w: token exp is required", ErrUnauthenticated)
+	}
+	if now >= int64(*claims.Expires) {
+		return Identity{}, fmt.Errorf("%w: token is expired", ErrUnauthenticated)
+	}
+	if claims.NotBefore != nil && now < int64(*claims.NotBefore) {
+		return Identity{}, fmt.Errorf("%w: token is not valid yet", ErrUnauthenticated)
+	}
+	if claims.Issuer != a.issuer {
+		return Identity{}, fmt.Errorf("%w: token issuer mismatch", ErrUnauthenticated)
+	}
+	audiences, err := parseAudience(claims.Audience)
+	if err != nil || !containsString(audiences, a.audience) {
+		return Identity{}, fmt.Errorf("%w: token audience mismatch", ErrUnauthenticated)
+	}
+	subject := strings.TrimSpace(claims.Subject)
+	if subject == "" {
+		return Identity{}, fmt.Errorf("%w: token sub is required", ErrUnauthenticated)
+	}
+
+	seen := make(map[Role]bool)
+	roles := make([]Role, 0)
+	addRole := func(raw string) {
+		role := Role(strings.ToLower(strings.TrimSpace(raw)))
+		if roleRank(role) == 0 || seen[role] {
+			return
+		}
+		seen[role] = true
+		roles = append(roles, role)
+	}
+	for _, raw := range claims.Roles {
+		addRole(raw)
+	}
+	if claims.Role != "" {
+		addRole(claims.Role)
+	}
+	return Identity{Subject: subject, Roles: roles}, nil
+}
+
+func parseAudience(raw json.RawMessage) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("audience missing")
+	}
+	var single string
+	if err := json.Unmarshal(raw, &single); err == nil {
+		return []string{single}, nil
+	}
+	var many []string
+	if err := json.Unmarshal(raw, &many); err != nil {
+		return nil, err
+	}
+	return many, nil
+}
+
+func containsString(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
+func bearerTokenFromContext(ctx context.Context) (string, error) {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return "", fmt.Errorf("%w: missing authorization metadata", ErrUnauthenticated)
+	}
+	values := md.Get("authorization")
+	if len(values) == 0 {
+		return "", fmt.Errorf("%w: missing authorization metadata", ErrUnauthenticated)
+	}
+	value := strings.TrimSpace(values[0])
+	if len(value) < len("bearer ") || !strings.EqualFold(value[:len("bearer ")], "bearer ") {
+		return "", fmt.Errorf("%w: authorization must use Bearer scheme", ErrUnauthenticated)
+	}
+	token := strings.TrimSpace(value[len("bearer "):])
+	if token == "" {
+		return "", fmt.Errorf("%w: bearer token is required", ErrUnauthenticated)
+	}
+	return token, nil
+}
+
+var methodPermissions = map[string]Role{
+	"/tranche.ledger.v1.LedgerService/PostTransaction": RoleOperator,
+	"/tranche.ledger.v1.LedgerService/GetTransaction":  RoleOperator,
+	"/tranche.ledger.v1.LedgerService/ListAccounts":    RoleOperator,
+
+	"/tranche.pool.v1.PoolService/CreatePool":            RoleOperator,
+	"/tranche.pool.v1.PoolService/GetPool":               RoleMember,
+	"/tranche.pool.v1.PoolService/CreateQuota":           RoleOperator,
+	"/tranche.pool.v1.PoolService/GetQuota":              RoleMember,
+	"/tranche.pool.v1.PoolService/RunDraw":               RoleOperator,
+	"/tranche.pool.v1.PoolService/CreateAllocation":      RoleOperator,
+	"/tranche.pool.v1.PoolService/ReviseQuota":           RoleOperator,
+	"/tranche.pool.v1.PoolService/RequestExit":           RoleMember,
+	"/tranche.pool.v1.PoolService/SettleExitInstallment": RoleOperator,
+	"/tranche.pool.v1.PoolService/TransferQuota":         RoleMember,
+
+	"/tranche.liquidity.v1.LiquidityService/GetLiquidityPosition": RoleMember,
+	"/tranche.liquidity.v1.LiquidityService/ConfigureReserve":     RoleOperator,
+	"/tranche.liquidity.v1.LiquidityService/CreateBridgeFacility": RoleOperator,
+	"/tranche.liquidity.v1.LiquidityService/OpenBridgeTranche":    RoleOperator,
+	"/tranche.liquidity.v1.LiquidityService/RepayBridgeTranche":   RoleOperator,
+	"/tranche.liquidity.v1.LiquidityService/RecordSlip":           RoleOperator,
+
+	"/tranche.collateral.v1.CollateralService/CreateCollateral":    RoleOperator,
+	"/tranche.collateral.v1.CollateralService/GetCollateral":       RoleMember,
+	"/tranche.collateral.v1.CollateralService/RecordValuation":     RoleOperator,
+	"/tranche.collateral.v1.CollateralService/OpenDefault":         RoleOperator,
+	"/tranche.collateral.v1.CollateralService/RecordDefaultAction": RoleOperator,
+
+	"/tranche.policy.v1.PolicyService/RegisterSigningKey":    RoleAdmin,
+	"/tranche.policy.v1.PolicyService/ListSigningKeys":       RoleOperator,
+	"/tranche.policy.v1.PolicyService/CreatePolicy":          RoleAdmin,
+	"/tranche.policy.v1.PolicyService/GetPolicy":             RoleOperator,
+	"/tranche.policy.v1.PolicyService/CreatePolicyVersion":   RoleAdmin,
+	"/tranche.policy.v1.PolicyService/ActivatePolicyVersion": RoleAdmin,
+	"/tranche.policy.v1.PolicyService/Eval":                  RoleOperator,
+
+	"/tranche.runtime.v1.RuntimeService/GetVirtualClock":     RoleMember,
+	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": RoleOperator,
+	"/tranche.runtime.v1.RuntimeService/CreateBranch":        RoleOperator,
+	"/tranche.runtime.v1.RuntimeService/ListBranches":        RoleMember,
+}
+
+var demoMethods = map[string]bool{
+	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": true,
+}
+
+// RequiredRoleForMethod returns the minimum role for a proto method.
+func RequiredRoleForMethod(fullMethod string) (Role, bool) {
+	role, ok := methodPermissions[fullMethod]
+	return role, ok
+}
+
+// IsDemoMethod reports whether a method is disabled outside demo mode.
+func IsDemoMethod(fullMethod string) bool {
+	return demoMethods[fullMethod]
+}
+
+// AuthorizeMethod enforces demo gating and the role hierarchy for a method.
+func AuthorizeMethod(identity Identity, fullMethod string, demoMode bool) error {
+	if IsDemoMethod(fullMethod) && !demoMode {
+		return ErrDemoDisabled
+	}
+	required, ok := methodPermissions[fullMethod]
+	if !ok {
+		return fmt.Errorf("%w: unknown method %s", ErrPermissionDenied, fullMethod)
+	}
+	if !identity.Allows(required) {
+		return fmt.Errorf("%w: role %s required for %s", ErrPermissionDenied, required, fullMethod)
+	}
+	return nil
+}

@@ -19,9 +19,9 @@ lien primitives, collateral default escalation with audited actions, and the
 real collateral gate wired into pool delivery, transfer, and exit checks, plus
 runtime virtual clock, branches, audit logs, the PostgreSQL state machine,
 transactional outbox, lease-based worker retries/replay, basic sim run
-lifecycle, and the gRPC/REST server foundation with health, idempotency guard,
-transaction interceptor, and error mapping. Domain API handlers and auth are
-next.
+lifecycle, the gRPC/REST server foundation with health, idempotency guard,
+transaction interceptor, error mapping, JWT auth, RBAC roles, and demo-mode
+gating. Domain API handlers are next.
 
 ## Development
 
