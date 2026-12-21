@@ -206,6 +206,8 @@ func scanBridgeTranche(row rowScanner) (BridgeTranche, error) {
 		&tranche.PoolID,
 		&tranche.PrincipalAmount,
 		&tranche.OutstandingAmount,
+		&tranche.FeeAmount,
+		&tranche.FeePaid,
 		&tranche.Currency,
 		&tranche.Scale,
 		&tranche.State,

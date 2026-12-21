@@ -13,9 +13,9 @@ reconciliation, snapshots, versioned CEL policies, signed snapshots, evaluation
 traces, runtime limits, pool lifecycle, quotas, installment schedules,
 allocation plans, seeded lottery draws, sequential/split planning, accelerated
 policy delivery, immutable quota revisions, early-exit plans, quota transfers
-with a collateral gate port, and liquidity primitives for reserves, bridge
-facilities, bridge tranches, and slip events. The period-close liquidity
-waterfall and the remaining modules are next.
+with a collateral gate port, liquidity primitives, and the period-close
+waterfall with repayment priority and conservation checks. The remaining
+modules (collateral, runtime, API, simulator) are next.
 
 ## Development
 
@@ -38,7 +38,7 @@ roles, grants, and the `SET LOCAL search_path` rule,
 [docs/policy.md](./docs/policy.md) for the policy engine, limits, signed
 activation, and evaluation traces, [docs/pool.md](./docs/pool.md) for the pool
 and quota foundation, and [docs/liquidity.md](./docs/liquidity.md) for the
-liquidity primitives.
+liquidity primitives and waterfall.
 
 ## How we work
 

@@ -208,6 +208,7 @@ message FundingMix {
   tranche.common.v1.Money bridge = 2;
   tranche.common.v1.Money slipped = 3;
   tranche.common.v1.Money hold = 4;
+  tranche.common.v1.Money cash = 5;
 }
 
 message AllocationCondition {

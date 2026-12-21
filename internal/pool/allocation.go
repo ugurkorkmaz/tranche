@@ -138,7 +138,7 @@ func validateAllocationPlan(plan AllocationPlan) (AllocationPlan, error) {
 }
 
 func fundingMixTotal(mix FundingMix) (int64, error) {
-	values := []int64{mix.Reserve, mix.Bridge, mix.Slipped, mix.Hold}
+	values := []int64{mix.Cash, mix.Reserve, mix.Bridge, mix.Slipped, mix.Hold}
 	var total int64
 	for _, value := range values {
 		if value < 0 {
@@ -260,21 +260,22 @@ func insertAllocationRow(ctx context.Context, poolTx *database.ModuleTx, plan Al
 	err = poolTx.QueryRow(ctx, `
 		INSERT INTO allocations (
 			quota_id, pool_id, period, amount,
-			reserve_amount, bridge_amount, slipped_amount, hold_amount,
+			cash_amount, reserve_amount, bridge_amount, slipped_amount, hold_amount,
 			currency, amount_scale, state, policy_version, reason_code,
 			draw_entry_id, conditions
 		)
 		VALUES (
 			$1::uuid, $2::uuid, $3, $4,
-			$5, $6, $7, $8,
-			$9, $10, 'DRAFT', $11, $12,
-			$13::uuid, $14::jsonb
+			$5, $6, $7, $8, $9,
+			$10, $11, 'DRAFT', $12, $13,
+			$14::uuid, $15::jsonb
 		)
 		RETURNING id::text, state, COALESCE(draw_entry_id::text, ''), created_at, updated_at`,
 		plan.QuotaID,
 		poolID,
 		plan.Period,
 		plan.Amount,
+		plan.FundingMix.Cash,
 		plan.FundingMix.Reserve,
 		plan.FundingMix.Bridge,
 		plan.FundingMix.Slipped,
@@ -332,23 +333,31 @@ func validateDrawEntry(ctx context.Context, poolTx *database.ModuleTx, plan Allo
 }
 
 func loadAllocation(ctx context.Context, poolTx *database.ModuleTx, allocationID string) (Allocation, error) {
+	allocation, err := scanAllocation(poolTx.QueryRow(ctx, `
+		SELECT `+allocationColumns+`
+		FROM allocations
+		WHERE id = $1::uuid`, allocationID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Allocation{}, fmt.Errorf("%w: %s", ErrAllocationNotFound, allocationID)
+		}
+		return Allocation{}, fmt.Errorf("pool: load allocation: %w", err)
+	}
+	return allocation, nil
+}
+
+func scanAllocation(row rowScanner) (Allocation, error) {
 	var (
 		allocation      Allocation
 		conditionsBytes []byte
 	)
-	err := poolTx.QueryRow(ctx, `
-		SELECT id::text, quota_id::text, pool_id::text, period, amount::bigint,
-		       reserve_amount::bigint, bridge_amount::bigint,
-		       slipped_amount::bigint, hold_amount::bigint,
-		       currency, amount_scale, state, policy_version, reason_code,
-		       COALESCE(draw_entry_id::text, ''), conditions, created_at, updated_at
-		FROM allocations
-		WHERE id = $1::uuid`, allocationID).Scan(
+	err := row.Scan(
 		&allocation.ID,
 		&allocation.QuotaID,
 		&allocation.PoolID,
 		&allocation.Plan.Period,
 		&allocation.Plan.Amount,
+		&allocation.Plan.FundingMix.Cash,
 		&allocation.Plan.FundingMix.Reserve,
 		&allocation.Plan.FundingMix.Bridge,
 		&allocation.Plan.FundingMix.Slipped,
@@ -364,10 +373,7 @@ func loadAllocation(ctx context.Context, poolTx *database.ModuleTx, allocationID
 		&allocation.UpdatedAt,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Allocation{}, fmt.Errorf("%w: %s", ErrAllocationNotFound, allocationID)
-		}
-		return Allocation{}, fmt.Errorf("pool: load allocation: %w", err)
+		return Allocation{}, err
 	}
 	allocation.Plan.QuotaID = allocation.QuotaID
 	if err := json.Unmarshal(conditionsBytes, &allocation.Plan.Conditions); err != nil {

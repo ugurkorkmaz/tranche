@@ -1,9 +1,9 @@
-# Liquidity primitives
+# Liquidity
 
 `internal/liquidity` owns the `liquidity` schema. M2-5 covers the liquidity
 primitives used by the period-close waterfall: pool reserves, bridge facilities,
-bridge tranches, and slip events. The waterfall itself, repayment priority, and
-conservation checks follow in M2-6 (#7).
+bridge tranches, and slip events. M2-6 adds the period-close waterfall,
+repayment priority, and zero-tolerance conservation checks.
 
 ## Reserves
 
@@ -52,8 +52,9 @@ Duplicate codes return `ErrBridgeFacilityExists`. Idempotency uses scope
   `opened_at`/`repaid_at`, and reason code `FUNDED_BY_HYBRID_BRIDGE`
 
 `DrawBridgeTranche` moves an `AVAILABLE` tranche to `DRAWN`, sets
-`outstanding_amount = principal_amount`, and stamps `opened_at`. Drawing
-requires the facility to be `ACTIVE`.
+`outstanding_amount = principal_amount`, stamps `opened_at`, and computes
+`fee_amount = floor(principal_amount * fee_bps / 10000)` with `fee_paid = 0`.
+Drawing requires the facility to be `ACTIVE`.
 
 `RepayBridgeTranche` applies a positive repayment in the tranche currency:
 
@@ -98,9 +99,69 @@ ids, `from_period > 0`, `to_period > from_period`, non-negative
 `liquidity.slip_events` is append-only: the module role has no `UPDATE` or
 `DELETE` grant, and a trigger rejects `UPDATE` and `DELETE` for every role.
 
+## Period-close waterfall
+
+`ClosePeriod` closes one pool period in a single idempotent command
+(scope `liquidity.close_period`). Inputs include `pool_id`, `period`,
+currency/scale, `policy_version`, `opening_cash`, `cash_in`, `exits_paid`,
+`slip_delta_periods`, `max_slip_count`, optional `facility_id`,
+`max_bridge_fee_bps`, and optional `bridge_due_on`.
+
+Order of operations:
+
+1. **Bridge repayment priority:** cash (`opening_cash + cash_in -
+   exits_paid`) first pays unpaid bridge fees and outstanding principal for the
+   pool's tranches ordered by overdue first, then opened time, creation time,
+   and id. This happens before funding new deliveries. Principal repayment uses
+   the same lifecycle rules as `RepayBridgeTranche`.
+2. **Deferred commitments:** earlier-period `ON_HOLD` allocations are funded
+   from remaining cash in period/creation order when the full amount is
+   available. They move to `FUNDED_BY_RESERVE` with `cash = amount`.
+3. **Current-period `DRAFT` allocations:** allocations are processed in
+   creation order. Each allocation is funded from available cash, then reserve
+   available balance, then a bridge tranche opened and drawn for the exact
+   remaining shortfall. The auto-selected bridge facility is the lowest-fee
+   active facility in the matching currency/scale with enough remaining cap and
+   `fee_bps <= max_bridge_fee_bps`; an explicit `facility_id` must exist and be
+   active.
+   - Fully internally funded allocations get `FUNDED_BY_RESERVE` with reason
+     `FUNDED_BY_RESERVE`.
+   - Allocations using bridge liquidity get `FUNDED_BY_HYBRID_BRIDGE` with reason
+     `FUNDED_BY_HYBRID_BRIDGE`; the funding mix records `cash`, `reserve`, and
+     `bridge` parts that sum to the allocation amount.
+   - If no layer can fully fund an allocation, it is slipped to
+     `period + slip_delta_periods` while the slip counter is below
+     `max_slip_count` (`0` means no slip limit): a `SLIPPED_RESCHEDULED` slip
+     event is appended, the allocation records `slipped = amount`, and the
+     quota `target_period` moves to the new period (state becomes `RESCHEDULED`
+     when allowed).
+   - Once the slip limit is reached, unfunded allocations stay `ON_HOLD` with
+     `hold = amount`, reason `ON_HOLD`, the close `policy_version`, and no cash
+     movement or ledger inconsistency.
+4. **Reserve refill:** leftover cash tops up the reserve available balance up
+   to the configured reserve target. Remaining cash stays as closing cash.
+
+Every slip, hold, and funding update keeps `policy_version` and a non-empty
+`reason_code`. Replaying the same close key returns the stored result with
+`Replayed: true`; changed inputs conflict with `ledger.ErrIdempotencyConflict`.
+
+## Conservation
+
+`CheckConservation` verifies period cash conservation with zero tolerance:
+
+```text
+opening_cash + cash_in + reserve_used + bridge_drawn
+  = exits_paid + payouts + bridge_repaid + bridge_fees_paid
+    + reserve_refilled + closing_cash
+```
+
+The report includes every component, `difference`, and `balanced`. Any
+non-zero difference returns `ErrConservationDrift` with the report. `ClosePeriod`
+runs the same check before completing and rolls back if it drifts.
+
 ## Scope boundary
 
-M2-5 does not choose funding mixes, draw bridge tranches automatically, create
-slip events for allocations, move reserve balances, or post ledger cash entries.
-Those decisions belong to the period-close waterfall and repayment priority in
-M2-6 (#7).
+M2-6 does not post ledger cash entries or outbox events, and does not implement
+external bridge contracts, collateral rules (#9), or API/runtime layers.
+Bridge fees are tracked on tranche rows and repaid from pool cash; ledger
+postings for cash movement remain in a later slice.
