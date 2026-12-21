@@ -17,7 +17,9 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	collateralv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1"
 	ledgerv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
+	liquidityv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1"
 	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
 	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
 	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
@@ -104,11 +106,15 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 	poolHandler := NewPoolHandler(engine, collateral.NewGate())
 	policyHandler := NewPolicyHandler(engine)
 	runtimeHandler := &RuntimeHandler{}
+	liquidityHandler := &LiquidityHandler{}
+	collateralHandler := &CollateralHandler{}
 
 	ledgerv1.RegisterLedgerServiceServer(grpcServer, ledgerHandler)
 	poolv1.RegisterPoolServiceServer(grpcServer, poolHandler)
 	policyv1.RegisterPolicyServiceServer(grpcServer, policyHandler)
 	runtimev1.RegisterRuntimeServiceServer(grpcServer, runtimeHandler)
+	liquidityv1.RegisterLiquidityServiceServer(grpcServer, liquidityHandler)
+	collateralv1.RegisterCollateralServiceServer(grpcServer, collateralHandler)
 
 	return &Server{
 		cfg:          cfg,
@@ -164,6 +170,8 @@ func (s *Server) Start() error {
 		poolv1.RegisterPoolServiceHandler,
 		policyv1.RegisterPolicyServiceHandler,
 		runtimev1.RegisterRuntimeServiceHandler,
+		liquidityv1.RegisterLiquidityServiceHandler,
+		collateralv1.RegisterCollateralServiceHandler,
 	}
 	for _, register := range gatewayRegistrations {
 		if err := register(gatewayCtx, s.gatewayMux, gatewayConn); err != nil {

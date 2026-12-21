@@ -21,8 +21,9 @@ runtime virtual clock, branches, audit logs, the PostgreSQL state machine,
 transactional outbox, lease-based worker retries/replay, basic sim run
 lifecycle, the gRPC/REST server foundation with health, idempotency guard,
 transaction interceptor, error mapping, JWT auth, RBAC roles, and demo-mode
-gating, and gRPC/Gateway handlers for ledger, pool, policy, and runtime
-services. Liquidity and collateral API handlers are next.
+gating, and gRPC/Gateway handlers for all six proto services: ledger, pool,
+liquidity, collateral, policy, and runtime. Remaining internal-only command
+RPCs and the Flutter client are next.
 
 ## Development
 
