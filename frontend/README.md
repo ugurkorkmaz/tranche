@@ -85,9 +85,11 @@ this public metadata to decide how to connect and which views to show.
 - **Language**: Turkish and English are available from the login screen and the
   top bar. The choice is persisted in `localStorage`; browsers with a Turkish
   locale default to Turkish, others to English.
-- Role hierarchy is `member < operator < admin`. The Member view needs `member`
-  and the Operator view needs `operator`; admins satisfy both.
-- Signing out from the connection dialog clears the stored browser token.
+- Role hierarchy is `member < operator < admin`. The product has three
+  role-gated panels: Member (`member`), Operator (`operator`), and Admin
+  (`admin`); admins satisfy operator permissions and can open both the Operator
+  and Admin panels.
+- Signing out from the account dialog clears the stored browser token.
 
 ## Overview and guided demo
 
@@ -121,39 +123,46 @@ relevant operator tabs.
 - **Genel Bakış (Overview)**: product explanation, one-click demo story,
   funding breakdown, balance check, member shortcuts, and the live saved
   records.
-- **Katılımcı (Member)**: choose a quota from the live API list (or use the
-  advanced UUID lookup), review the pool, schedule, and payment status, and
-  request an early exit from real paid-in principal. Operators see a
-  **Tahsilat kaydet** action on every `PLANNED` or `DUE` installment that
-  records the payment with an optional reference, updates the schedule and
-  paid amount, and posts the ledger transaction. For installment-based exit
-  plans, operators can settle each `PLANNED`/`DUE` exit installment with
-  **Taksiti öde**; the plan and quota state refresh from the API response. Exit
-  forms show Turkish reason labels with the raw `reason_code`,
-  `policy_version`, and full API error details.
-- **Operatör (Operator)**
-  - **Kampanyalar**: create/edit DRAFT product campaigns, activate/archive,
+- **Katılımcı (Member)** – **Katılımcı paneli**: pick a saved plan and see
+  target amount, paid/remaining installments, monthly installment, total and
+  collected/outstanding participation fee, total cost, next payment date, and
+  delivery status. The installment table separates installment, participation
+  fee, and total payment per period. Operators see **Tahsilat kaydet** on
+  `PLANNED`/`DUE` rows; recording splits the payment between participant
+  savings and `org_fee_revenue` on the server and marks it clearly as a manual
+  demo collection. Early exit uses plain-language forms; installment-based exit
+  plans can settle each installment with **Taksiti öde**.
+- **Operatör (Operator)** – **Operatör paneli**:
+  - **Kampanyalar (görüntüle)**: read-only list of active campaigns with
+    participation fee terms; **Bu kampanyayı kullan** preselects the campaign
+    and fills the new plan form. Campaign and fee pricing is edited in Admin.
+  - **Havuzlar & Planlar**: create, activate, and close pools; select live
+    pools and plans; create member plans with target, installment, term,
+    delivery method, and participation fee; transition states; revise future
+    terms; transfer to a new or existing member; create delivery plans and run
+    lottery draws. Raw UUID lookups stay under collapsed advanced sections.
+  - **Likidite & Kapanış**: liquidity position, reserve target, bridge
+    facilities, open/draw/repay bridge tranches, and period close with the
+    balance report.
+  - **Teminat & Temerrüt**: collateral, valuations, liens, release, defaults,
+    and audited default actions.
+  - **Kayıt & Denetim**: audit log, policy evaluation traces, chart of
+    accounts, ledger transaction lookup, and outbox event replay.
+- **Yönetim (Admin)** – **Yönetim paneli**:
+  - **Şirket Özeti**: collected/expected/outstanding participation fee, total
+    collections, active campaigns and pools, member plans, deliveries, and
+    open defaults.
+  - **Kampanyalar ve Fiyatlandırma**: create/edit/activate/archive campaigns,
     one-click sample campaigns (`KONUT-24`, `TASIT-60`, `GENEL-120`), and
-    configure term, installment/target, delivery strategy, permissions, reserve
-    target, and bridge assumptions.
-  - **Havuzlar & Katılımcılar**: create, activate, and close pools; select
-    live pools and quotas from dropdowns (advanced UUID lookup stays
-    available); create quotas with a participant name (the client generates
-    the UUID); transition quota states; revise future quota terms; transfer a
-    quota to a new or existing participant with fee payer selection; create
-    and list delivery allocation plans; run lottery draws on live pools.
-  - **Likidite & Kapanış**: select pools from the live list, auto-load the
-    liquidity position, configure the reserve target, list and create bridge
-    facilities, open/draw/repay bridge tranches with Turkish action buttons,
-    and close periods with the conservation report.
-  - **Teminat & Temerrüt**: select live collateral and defaults, create
-    collateral and default cases from quota/collateral dropdowns, record
-    valuations and liens, release liens/collateral, and record audited default
-    actions.
-  - **Kayıt & Denetim**: audit log listing with actor/action/entity filters,
-    policy evaluation trace listing with policy/version/decision filters,
-    chart of accounts, ledger transaction lookup, and outbox event lookup/
-    replay.
+    define term, installment/target, delivery method, permissions, reserve and
+    bridge assumptions, and participation fee (fixed and/or percentage) with a
+    live total-fee and total-member-cost preview.
+  - **Kullanıcılar ve Yetkiler**: signed-in account, role hierarchy, role
+    capabilities, GitHub role-mapping configuration, and local preview role
+    switch when auth is disabled.
+  - **Kayıtlar ve Denetim**: the audit/ledger/outbox workspace.
+  - **Sistem Durumu**: server connection, auth mode, GitHub OAuth and demo
+    flags, language, saved record counts, and the manual-collection notice.
 
 ## Money and contracts
 

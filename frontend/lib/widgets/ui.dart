@@ -412,9 +412,8 @@ class ApiErrorPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final apiError = error is ApiException ? error as ApiException : null;
     final title = apiError == null
-        ? 'İstek tamamlanamadı'
+        ? context.s('İstek tamamlanamadı', 'Request failed')
         : reasonLabel(apiError.reasonCode ?? apiError.code);
-    final rawCode = apiError?.title;
     final message = apiError?.message ?? error.toString();
     final violations = apiError?.fieldViolations ?? const <FieldViolation>[];
     return Container(
@@ -449,17 +448,6 @@ class ApiErrorPanel extends StatelessWidget {
                         fontSize: 13.5,
                       ),
                     ),
-                    if (rawCode != null && rawCode.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 2),
-                      SelectableText(
-                        rawCode,
-                        style: const TextStyle(
-                          color: AppColors.red,
-                          fontSize: 11,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 4),
                     SelectableText(
                       message,
@@ -475,7 +463,7 @@ class ApiErrorPanel extends StatelessWidget {
               if (onRetry != null)
                 TextButton(
                   onPressed: onRetry,
-                  child: const Text('Tekrar dene'),
+                  child: Text(context.s('Tekrar dene', 'Try again')),
                 ),
             ],
           ),
@@ -490,33 +478,10 @@ class ApiErrorPanel extends StatelessWidget {
                 ),
               ),
           ],
-          if (apiError?.requestId != null ||
-              apiError?.idempotencyKey != null) ...<Widget>[
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              children: <Widget>[
-                if (apiError?.requestId != null)
-                  Text('request_id: ${apiError!.requestId}', style: _metaStyle),
-                if (apiError?.idempotencyKey != null)
-                  Text(
-                    'idempotency_key: ${apiError!.idempotencyKey}',
-                    style: _metaStyle,
-                  ),
-              ],
-            ),
-          ],
         ],
       ),
     );
   }
-
-  static const TextStyle _metaStyle = TextStyle(
-    fontSize: 11,
-    color: AppColors.muted,
-    fontFamily: 'monospace',
-  );
 }
 
 class EmptyState extends StatelessWidget {

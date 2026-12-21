@@ -10,9 +10,16 @@ import '../../theme/app_theme.dart';
 import '../../widgets/ui.dart';
 
 class OperatorCampaignsTab extends StatefulWidget {
-  const OperatorCampaignsTab({super.key, required this.controller});
+  const OperatorCampaignsTab({
+    super.key,
+    required this.controller,
+    this.readOnly = false,
+    this.onUseCampaign,
+  });
 
   final AppController controller;
+  final bool readOnly;
+  final ValueChanged<CampaignInfo>? onUseCampaign;
 
   @override
   State<OperatorCampaignsTab> createState() => _OperatorCampaignsTabState();
@@ -307,7 +314,10 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
       });
       showMessage(
         context,
-        'Kampanya kaydedildi: ${saved.code} · ${enumLabel(saved.status)}',
+        context.s(
+          'Kampanya kaydedildi: ${saved.code} · ${enumLabel(saved.status)}',
+          'Campaign saved: ${saved.code} · ${enumLabel(saved.status)}',
+        ),
       );
       await widget.controller.refreshLists();
     } on Exception catch (error) {
@@ -337,7 +347,10 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
       setState(() => _actionBusyId = null);
       showMessage(
         context,
-        '${updated.code} ${enumLabel(updated.status)} durumuna alındı.',
+        context.s(
+          '${updated.code} ${enumLabel(updated.status)} durumuna alındı.',
+          '${updated.code} moved to ${enumLabel(updated.status)}.',
+        ),
       );
       await widget.controller.refreshLists();
     } on Exception catch (error) {
@@ -361,8 +374,14 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
       showMessage(
         context,
         created == 0
-            ? 'Örnek kampanyalar zaten kayıtlı.'
-            : '$created örnek kampanya oluşturuldu ve aktifleştirildi.',
+            ? context.s(
+                'Örnek kampanyalar zaten kayıtlı.',
+                'Sample campaigns are already saved.',
+              )
+            : context.s(
+                '$created örnek kampanya oluşturuldu ve aktifleştirildi.',
+                '$created sample campaigns created and activated.',
+              ),
       );
     } on Exception catch (error) {
       if (!mounted) return;
@@ -376,43 +395,68 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
+    final readOnly = widget.readOnly;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const InlineBanner(
+        InlineBanner(
           icon: Icons.campaign_outlined,
-          message: 'Kampanyalar ürün kataloğunuzdur: vade, taksit, teslimat yöntemi, erken çıkış/devir/revizyon izinleri, rezerv ve köprü varsayımlarını burada tanımlayın. Aktif kampanyalar katılımcılara sunulan ürünlerdir.',
+          message: readOnly
+              ? context.s(
+                  'Aktif kampanyaları inceleyin ve yeni bir katılımcı planı açmak için seçin. Kampanya ve katılım payı tanımları Yönetim panelinden yapılır.',
+                  'Browse active campaigns and select one to open a new member plan. Campaign and participation fee pricing is managed in the Admin panel.',
+                )
+              : context.s(
+                  'Kampanyalar ürün kataloğunuzdur: vade, taksit, teslimat yöntemi, erken çıkış/devir/revizyon izinleri, katılım payı, rezerv ve köprü varsayımlarını burada tanımlayın.',
+                  'Campaigns are your product catalog: define term, installments, delivery method, early exit/transfer/revision rules, participation fee, reserve, and bridge assumptions here.',
+                ),
         ),
         const SizedBox(height: 16),
         _buildListCard(controller),
-        const SizedBox(height: 16),
-        _buildFormCard(controller),
+        if (!readOnly) ...<Widget>[
+          const SizedBox(height: 16),
+          _buildFormCard(controller),
+        ],
       ],
     );
   }
 
   Widget _buildListCard(AppController controller) {
-    final campaigns = controller.campaigns;
+    final readOnly = widget.readOnly;
+    final campaigns = readOnly
+        ? controller.campaigns
+              .where((item) => item.status == 'CAMPAIGN_STATUS_ACTIVE')
+              .toList(growable: false)
+        : controller.campaigns;
     return SectionCard(
-      title: 'Kampanya kataloğu',
-      subtitle: 'Kayıtlı kampanyaları görün, taslakları düzenleyin, aktifleştirin veya arşivleyin.',
+      title: context.s('Kampanya kataloğu', 'Campaign catalog'),
+      subtitle: readOnly
+          ? context.s(
+              'Aktif kampanyalar ve katılım payı koşulları.',
+              'Active campaigns and participation fee terms.',
+            )
+          : context.s(
+              'Kayıtlı kampanyaları görün, taslakları düzenleyin, aktifleştirin veya arşivleyin.',
+              'View saved campaigns, edit drafts, activate, or archive them.',
+            ),
       trailing: Wrap(
         spacing: 8,
         runSpacing: 8,
         children: <Widget>[
-          OutlinedButton.icon(
-            onPressed: _sampleBusy || _busy ? null : _createSamples,
-            icon: _sampleBusy
-                ? const InlineSpinner(size: 14)
-                : const Icon(Icons.auto_awesome_rounded, size: 16),
-            label: const Text('Örnek kampanyalar'),
-          ),
+          if (!readOnly)
+            OutlinedButton.icon(
+              onPressed: _sampleBusy || _busy ? null : _createSamples,
+              icon: _sampleBusy
+                  ? const InlineSpinner(size: 14)
+                  : const Icon(Icons.auto_awesome_rounded, size: 16),
+              label: Text(context.s('Örnek kampanyalar', 'Sample campaigns')),
+            ),
           OutlinedButton.icon(
             onPressed: controller.listsBusy ? null : controller.refreshLists,
             icon: controller.listsBusy
                 ? const InlineSpinner(size: 14)
                 : const Icon(Icons.refresh_rounded, size: 16),
-            label: const Text('Listeyi yenile'),
+            label: Text(context.s('Listeyi yenile', 'Refresh list')),
           ),
         ],
       ),
@@ -424,10 +468,23 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
             const SizedBox(height: 12),
           ],
           if (campaigns.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.campaign_outlined,
-              title: 'Henüz kampanya yok',
-              message: 'Aşağıdaki formla ilk ürününüzü tanımlayın veya “Örnek kampanyalar” ile üç hazır kampanya ekleyin.',
+              title: readOnly
+                  ? context.s(
+                      'Henüz aktif kampanya yok',
+                      'No active campaigns yet',
+                    )
+                  : context.s('Henüz kampanya yok', 'No campaigns yet'),
+              message: readOnly
+                  ? context.s(
+                      'Yönetim panelinden bir kampanya oluşturup aktifleştirin.',
+                      'Create and activate a campaign from the Admin panel.',
+                    )
+                  : context.s(
+                      'Aşağıdaki formla ilk ürününüzü tanımlayın veya “Örnek kampanyalar” ile üç hazır kampanya ekleyin.',
+                      'Define your first product with the form below or add three starter campaigns with “Sample campaigns”.',
+                    ),
             )
           else
             SingleChildScrollView(
@@ -437,17 +494,25 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                 dataRowMinHeight: 48,
                 dataRowMaxHeight: 64,
                 columnSpacing: 20,
-                columns: const <DataColumn>[
-                  DataColumn(label: Text('Kod')),
-                  DataColumn(label: Text('Kampanya')),
-                  DataColumn(label: Text('Ürün')),
-                  DataColumn(label: Text('Vade / Taksit')),
-                  DataColumn(label: Text('Hedef')),
-                  DataColumn(label: Text('Katılım payı')),
-                  DataColumn(label: Text('Toplam maliyet')),
-                  DataColumn(label: Text('Teslimat')),
-                  DataColumn(label: Text('Durum')),
-                  DataColumn(label: Text('İşlem')),
+                columns: <DataColumn>[
+                  DataColumn(label: Text(context.s('Kod', 'Code'))),
+                  DataColumn(label: Text(context.s('Kampanya', 'Campaign'))),
+                  DataColumn(label: Text(context.s('Ürün', 'Product'))),
+                  DataColumn(
+                    label: Text(
+                      context.s('Vade / Taksit', 'Term / Installment'),
+                    ),
+                  ),
+                  DataColumn(label: Text(context.s('Hedef', 'Target'))),
+                  DataColumn(
+                    label: Text(context.s('Katılım payı', 'Participation fee')),
+                  ),
+                  DataColumn(
+                    label: Text(context.s('Toplam maliyet', 'Total cost')),
+                  ),
+                  DataColumn(label: Text(context.s('Teslimat', 'Delivery'))),
+                  DataColumn(label: Text(context.s('Durum', 'Status'))),
+                  DataColumn(label: Text(context.s('İşlem', 'Action'))),
                 ],
                 rows: <DataRow>[
                   for (final campaign in campaigns)
@@ -492,7 +557,10 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                         DataCell(Text(campaign.productType)),
                         DataCell(
                           Text(
-                            '${campaign.termMonths} ay · ${formatMoney(campaign.installmentAmount)}',
+                            context.s(
+                              '${campaign.termMonths} ay · ${formatMoney(campaign.installmentAmount)}',
+                              '${campaign.termMonths} months · ${formatMoney(campaign.installmentAmount)}',
+                            ),
                           ),
                         ),
                         DataCell(Text(formatMoney(campaign.targetAmount))),
@@ -507,7 +575,23 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                         DataCell(Text(enumLabel(campaign.deliveryStrategy))),
                         DataCell(StatusChip(label: campaign.status)),
                         DataCell(
-                          _actionBusyId == campaign.id
+                          readOnly
+                              ? TextButton.icon(
+                                  onPressed: widget.onUseCampaign == null
+                                      ? null
+                                      : () => widget.onUseCampaign!(campaign),
+                                  icon: const Icon(
+                                    Icons.playlist_add_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    context.s(
+                                      'Bu kampanyayı kullan',
+                                      'Use this campaign',
+                                    ),
+                                  ),
+                                )
+                              : _actionBusyId == campaign.id
                               ? const InlineSpinner(size: 14)
                               : Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -518,14 +602,18 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                                         onPressed: () => setState(() {
                                           _applyCampaign(campaign);
                                         }),
-                                        child: const Text('Düzenle'),
+                                        child: Text(
+                                          context.s('Düzenle', 'Edit'),
+                                        ),
                                       ),
                                       TextButton(
                                         onPressed: () => _campaignAction(
                                           campaign,
                                           activate: true,
                                         ),
-                                        child: const Text('Aktifleştir'),
+                                        child: Text(
+                                          context.s('Aktifleştir', 'Activate'),
+                                        ),
                                       ),
                                     ],
                                     if (campaign.status ==
@@ -535,7 +623,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                                           campaign,
                                           activate: false,
                                         ),
-                                        child: const Text('Arşivle'),
+                                        child: Text(
+                                          context.s('Arşivle', 'Archive'),
+                                        ),
                                       ),
                                     if (campaign.status ==
                                         'CAMPAIGN_STATUS_ARCHIVED')
@@ -556,10 +646,18 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
   Widget _buildFormCard(AppController controller) {
     final editing = _editingId != null;
     return SectionCard(
-      title: editing ? 'Taslak kampanyayı düzenle' : 'Yeni kampanya tanımla',
+      title: editing
+          ? context.s('Taslak kampanyayı düzenle', 'Edit draft campaign')
+          : context.s('Yeni kampanya tanımla', 'Define a new campaign'),
       subtitle: editing
-          ? 'Sadece taslak kampanyalar düzenlenebilir. Kaydettiğinizde katalog güncellenir.'
-          : 'Taslak olarak oluşturulan kampanya, “Aktifleştir” dediğinizde katılımcılara sunulan ürün kataloğunda görünür.',
+          ? context.s(
+              'Sadece taslak kampanyalar düzenlenebilir. Kaydettiğinizde katalog güncellenir.',
+              'Only draft campaigns can be edited. Saving updates the catalog.',
+            )
+          : context.s(
+              'Taslak olarak oluşturulan kampanya, “Aktifleştir” dediğinizde katılımcılara sunulan ürün kataloğunda görünür.',
+              'A campaign created as draft appears in the member-facing catalog once you activate it.',
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -572,7 +670,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                 TextField(
                   controller: _code,
                   enabled: !_busy,
-                  decoration: const InputDecoration(labelText: 'Kampanya kodu'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Kampanya kodu', 'Campaign code'),
+                  ),
                 ),
               ),
               _field(
@@ -580,7 +680,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                 TextField(
                   controller: _name,
                   enabled: !_busy,
-                  decoration: const InputDecoration(labelText: 'Kampanya adı'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Kampanya adı', 'Campaign name'),
+                  ),
                 ),
               ),
               _field(
@@ -588,9 +690,12 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                 TextField(
                   controller: _productType,
                   enabled: !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'Ürün türü',
-                    hintText: 'KONUT, TAŞIT, GENEL',
+                  decoration: InputDecoration(
+                    labelText: context.s('Ürün türü', 'Product type'),
+                    hintText: context.s(
+                      'KONUT, TAŞIT, GENEL',
+                      'HOUSING, VEHICLE, GENERAL',
+                    ),
                   ),
                 ),
               ),
@@ -599,8 +704,11 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                 TextField(
                   controller: _description,
                   enabled: !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'Açıklama (isteğe bağlı)',
+                  decoration: InputDecoration(
+                    labelText: context.s(
+                      'Açıklama (isteğe bağlı)',
+                      'Description (optional)',
+                    ),
                   ),
                 ),
               ),
@@ -609,7 +717,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                 TextField(
                   controller: _currency,
                   enabled: !_busy,
-                  decoration: const InputDecoration(labelText: 'Para birimi'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Para birimi', 'Currency'),
+                  ),
                 ),
               ),
               _field(
@@ -618,7 +728,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   controller: _scale,
                   enabled: !_busy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Basamak'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Basamak', 'Decimal places'),
+                  ),
                   onChanged: (_) => _syncTarget(),
                 ),
               ),
@@ -628,7 +740,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   controller: _termMonths,
                   enabled: !_busy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Vade (ay)'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Vade (ay)', 'Term (months)'),
+                  ),
                   onChanged: (_) => _syncTarget(),
                 ),
               ),
@@ -640,7 +754,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Aylık taksit'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Aylık taksit', 'Monthly installment'),
+                  ),
                   onChanged: (_) => _syncTarget(),
                 ),
               ),
@@ -652,7 +768,7 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Hedef tutar',
                     helperText: 'Taksit × vade',
                   ),
@@ -666,9 +782,15 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Katılım payı (sabit)',
-                    helperText: 'Peşin + taksitle ayrıştırılır',
+                  decoration: InputDecoration(
+                    labelText: context.s(
+                      'Katılım payı (sabit)',
+                      'Participation fee (fixed)',
+                    ),
+                    helperText: context.s(
+                      'Taksitlerle birlikte tahsil edilir',
+                      'Collected with installments',
+                    ),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -681,9 +803,15 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Katılım payı oranı (%)',
-                    helperText: 'Hedef tutar üzerinden',
+                  decoration: InputDecoration(
+                    labelText: context.s(
+                      'Katılım payı oranı (%)',
+                      'Participation fee rate (%)',
+                    ),
+                    helperText: context.s(
+                      'Hedef tutar üzerinden',
+                      'Of target amount',
+                    ),
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -694,7 +822,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   controller: _targetPeriod,
                   enabled: !_busy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Hedef dönem'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Hedef dönem', 'Target period'),
+                  ),
                 ),
               ),
               _field(
@@ -703,29 +833,29 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   isExpanded: true,
                   key: ValueKey<String>(_strategy),
                   initialValue: _strategy,
-                  decoration: const InputDecoration(
-                    labelText: 'Teslimat yöntemi',
+                  decoration: InputDecoration(
+                    labelText: context.s('Teslimat yöntemi', 'Delivery method'),
                   ),
-                  items: const <DropdownMenuItem<String>>[
+                  items: <DropdownMenuItem<String>>[
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_LOTTERY',
-                      child: Text('Kura'),
+                      child: Text(context.s('Kura', 'Lottery')),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_SEQUENTIAL',
-                      child: Text('Sıralı'),
+                      child: Text(context.s('Sıralı', 'Sequential')),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_SPLIT',
-                      child: Text('Parçalı'),
+                      child: Text(context.s('Parçalı', 'Split')),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_ACCELERATED',
-                      child: Text('Koşullu erken'),
+                      child: Text(context.s('Koşullu erken', 'Accelerated')),
                     ),
                     DropdownMenuItem(
                       value: 'DELIVERY_STRATEGY_REVISED',
-                      child: Text('Revizyonlu'),
+                      child: Text(context.s('Revizyonlu', 'Revised')),
                     ),
                   ],
                   onChanged: _busy
@@ -743,9 +873,12 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   controller: _splitCount,
                   enabled: !_busy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Parça sayısı',
-                    helperText: 'SPLIT için',
+                  decoration: InputDecoration(
+                    labelText: context.s('Parça sayısı', 'Split count'),
+                    helperText: context.s(
+                      'Parçalı teslimat için',
+                      'For split delivery',
+                    ),
                   ),
                 ),
               ),
@@ -757,7 +890,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Rezerv hedefi'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Rezerv hedefi', 'Reserve target'),
+                  ),
                 ),
               ),
               _field(
@@ -768,7 +903,9 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(labelText: 'Köprü limiti'),
+                  decoration: InputDecoration(
+                    labelText: context.s('Köprü limiti', 'Bridge limit'),
+                  ),
                 ),
               ),
               _field(
@@ -777,8 +914,11 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                   controller: _bridgeFeeBps,
                   enabled: !_busy,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Köprü ücreti (bps)',
+                  decoration: InputDecoration(
+                    labelText: context.s(
+                      'Köprü ücreti (bps)',
+                      'Bridge fee (bps)',
+                    ),
                   ),
                 ),
               ),
@@ -787,8 +927,8 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                 TextField(
                   controller: _policyVersion,
                   enabled: !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'Politika sürümü',
+                  decoration: InputDecoration(
+                    labelText: context.s('Politika sürümü', 'Policy version'),
                   ),
                 ),
               ),
@@ -800,21 +940,23 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
             runSpacing: 8,
             children: <Widget>[
               FilterChip(
-                label: const Text('Erken çıkış izinli'),
+                label: Text(
+                  context.s('Erken çıkış izinli', 'Early exit allowed'),
+                ),
                 selected: _earlyExitAllowed,
                 onSelected: _busy
                     ? null
                     : (value) => setState(() => _earlyExitAllowed = value),
               ),
               FilterChip(
-                label: const Text('Devir izinli'),
+                label: Text(context.s('Devir izinli', 'Transfer allowed')),
                 selected: _transferAllowed,
                 onSelected: _busy
                     ? null
                     : (value) => setState(() => _transferAllowed = value),
               ),
               FilterChip(
-                label: const Text('Revizyon izinli'),
+                label: Text(context.s('Revizyon izinli', 'Revision allowed')),
                 selected: _revisionAllowed,
                 onSelected: _busy
                     ? null
@@ -839,17 +981,19 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
                       ),
                 label: Text(
                   _busy
-                      ? 'Kaydediliyor'
+                      ? context.s('Kaydediliyor', 'Saving')
                       : editing
-                      ? 'Kampanyayı güncelle'
-                      : 'Kampanya oluştur',
+                      ? context.s('Kampanyayı güncelle', 'Update campaign')
+                      : context.s('Kampanya oluştur', 'Create campaign'),
                 ),
               ),
               if (editing)
                 OutlinedButton.icon(
                   onPressed: _busy ? null : () => setState(() => _resetForm()),
                   icon: const Icon(Icons.close_rounded, size: 17),
-                  label: const Text('Yeni kampanyaya dön'),
+                  label: Text(
+                    context.s('Yeni kampanyaya dön', 'Back to new campaign'),
+                  ),
                 ),
             ],
           ),
@@ -861,7 +1005,10 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
             const SizedBox(height: 12),
             InlineBanner(
               tone: BannerTone.warning,
-              message: 'Kampanya listesi yenilenemedi. Bağlantıyı kontrol edip “Listeyi yenile” düğmesini kullanın.',
+              message: context.s(
+                'Kampanya listesi yenilenemedi. Bağlantıyı kontrol edip “Listeyi yenile” düğmesini kullanın.',
+                'Campaign list could not be refreshed. Check the connection and use “Refresh list”.',
+              ),
             ),
           ],
         ],

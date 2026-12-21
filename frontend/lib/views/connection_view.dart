@@ -561,8 +561,8 @@ class _IntroPanel extends StatelessWidget {
             ),
             child: Text(
               context.s(
-                'Web önizleme · API dokümantasyonu sunucudaki /docs adresinde.',
-                'Web preview · API documentation is available at /docs on your server.',
+                'Demo sürümü · Ödeme kanalı bağlı değil; tahsilatlar manuel kaydedilir.',
+                'Demo edition · No payment channel is connected; collections are recorded manually.',
               ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: Colors.white.withValues(alpha: 0.72),

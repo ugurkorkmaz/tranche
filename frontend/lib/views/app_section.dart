@@ -1,1 +1,1 @@
-enum AppSection { overview, member, operator }
+enum AppSection { overview, member, operator, admin }

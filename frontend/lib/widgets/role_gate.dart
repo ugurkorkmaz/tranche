@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/jwt.dart';
+import '../core/l10n.dart';
 import '../state/app_controller.dart';
 import 'ui.dart';
 
@@ -25,14 +26,27 @@ class RoleGate extends StatelessWidget {
       return child;
     }
     final current = controller.effectiveRole;
+    final requiredName = roleLowerName(context, requiredRole);
+    final currentName = roleLowerName(context, current);
     final hint = controller.authJwt
-        ? 'Bu görünüm için yöneticinizden ${roleLabel(requiredRole)} rolü olan bir token isteyin.'
-        : 'Bu görünümü açmak için üst çubuktaki önizleme rolünü ${roleLabel(requiredRole)} yapın.';
+        ? context.s(
+            'Bu görünüm için yöneticinizden $requiredName rolü olan bir hesapla giriş yapmanızı isteyin.',
+            'Ask your administrator for an account with the $requiredName role to open this view.',
+          )
+        : context.s(
+            'Bu görünümü açmak için üst çubuktaki önizleme rolünü $requiredName yapın.',
+            'Set the preview role in the top bar to $requiredName to open this view.',
+          );
     return EmptyState(
       icon: Icons.lock_outline_rounded,
-      title: '$featureName ${roleLabel(requiredRole)} rolü ister',
-      message:
-          'Şu anki rolünüz: ${roleLabel(current)}. $hint API de bu yetkiyi her istekte ayrıca kontrol eder.',
+      title: context.s(
+        '$featureName $requiredName rolü ister',
+        '$featureName requires the $requiredName role',
+      ),
+      message: context.s(
+        'Şu anki rolünüz: $currentName. $hint Sunucu da bu yetkiyi her istekte ayrıca kontrol eder.',
+        'Your current role: $currentName. $hint The server also checks this permission on every request.',
+      ),
     );
   }
 }

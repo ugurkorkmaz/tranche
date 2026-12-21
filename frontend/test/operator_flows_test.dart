@@ -431,7 +431,7 @@ void main() {
 
       await tester.tap(find.text('Operatör'));
       await tester.pumpAndSettle();
-      expect(find.text('Operatör görünümü'), findsOneWidget);
+      expect(find.text('Operatör paneli'), findsOneWidget);
 
       final quotaSelector = find.byWidgetPredicate(
         (widget) =>
@@ -453,7 +453,7 @@ void main() {
       );
       await tester.ensureVisible(targetField);
       await tester.enterText(targetField, '13000.00');
-      await tester.tap(find.text('Kotayı revize et'));
+      await tester.tap(find.text('Planı revize et'));
       await tester.pumpAndSettle();
       final revisionPost = capturedPosts.firstWhere(
         (entry) => entry['path'] == '/v1/quotas/q-1/revisions',
@@ -463,8 +463,8 @@ void main() {
       expect(find.text('Revizyon kaydı'), findsOneWidget);
 
       // Transfer to a generated participant id.
-      await tester.ensureVisible(find.text('Kotayı devret'));
-      await tester.tap(find.text('Kotayı devret'));
+      await tester.ensureVisible(find.text('Planı devret'));
+      await tester.tap(find.text('Planı devret'));
       await tester.pumpAndSettle();
       final transferPost = capturedPosts.firstWhere(
         (entry) => entry['path'] == '/v1/quotas/q-1/transfers',
