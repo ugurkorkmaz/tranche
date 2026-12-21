@@ -24,7 +24,7 @@ const envTestDatabaseURL = "TRANCHE_TEST_DATABASE_URL"
 
 var expectedTables = map[database.Module][]string{
 	database.Ledger:     {"accounts", "entries", "idempotency_keys", "snapshots", "transactions"},
-	database.Pool:       {"allocations", "exits", "pools", "quotas", "revisions", "schedules", "transfers"},
+	database.Pool:       {"allocations", "draw_entries", "draws", "exit_installments", "exits", "pools", "quotas", "revisions", "schedules", "transfers"},
 	database.Liquidity:  {"bridge_facilities", "bridge_tranches", "reserves", "slip_events"},
 	database.Collateral: {"actions", "collaterals", "defaults", "liens", "valuations"},
 	database.Policy:     {"eval_traces", "policies", "policy_versions"},
@@ -33,7 +33,7 @@ var expectedTables = map[database.Module][]string{
 
 var appendOnlyTables = map[database.Module][]string{
 	database.Ledger:     {"accounts", "entries", "idempotency_keys", "snapshots", "transactions"},
-	database.Pool:       {"revisions"},
+	database.Pool:       {"draw_entries", "draws", "revisions"},
 	database.Liquidity:  {"slip_events"},
 	database.Collateral: {"valuations"},
 	database.Policy:     {"eval_traces"},
@@ -106,8 +106,8 @@ func TestDatabaseFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}
-	if len(results) != 10 {
-		t.Fatalf("applied %d migrations, want 10", len(results))
+	if len(results) != 12 {
+		t.Fatalf("applied %d migrations, want 12", len(results))
 	}
 
 	results, err = database.Migrate(ctx, pool)
@@ -135,6 +135,9 @@ func TestDatabaseFoundation(t *testing.T) {
 	})
 	t.Run("ledger idempotency", func(t *testing.T) {
 		checkLedgerIdempotency(t, ctx, pool)
+	})
+	t.Run("pool draws and exits", func(t *testing.T) {
+		checkPoolDeliveryAndExits(t, ctx, pool)
 	})
 	t.Run("runtime writes", func(t *testing.T) {
 		checkRuntimeWrites(t, ctx, pool)
@@ -1003,6 +1006,229 @@ func checkLedgerInvariants(t *testing.T, ctx context.Context, pool *pgxpool.Pool
 	_, err = pool.Exec(ctx, `
 		DELETE FROM ledger.transactions WHERE id = $1::uuid`, balancedTxID)
 	requirePgCode(t, err, "55000")
+}
+
+func checkPoolDeliveryAndExits(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+
+	var poolA, poolB, quotaA1, quotaA2, quotaB, drawID, drawEntryID string
+	err := database.WithModuleTx(ctx, pool, database.Pool, func(tx *database.ModuleTx) error {
+		var err error
+		poolA, err = insertTestPool(ctx, tx, "draw-pool-a", "LOTTERY")
+		if err != nil {
+			return err
+		}
+		poolB, err = insertTestPool(ctx, tx, "draw-pool-b", "LOTTERY")
+		if err != nil {
+			return err
+		}
+		quotaA1, err = insertTestQuota(ctx, tx, poolA, "A-1", "00000000-0000-0000-0000-000000000101", "LOTTERY")
+		if err != nil {
+			return err
+		}
+		quotaA2, err = insertTestQuota(ctx, tx, poolA, "A-2", "00000000-0000-0000-0000-000000000102", "LOTTERY")
+		if err != nil {
+			return err
+		}
+		quotaB, err = insertTestQuota(ctx, tx, poolB, "B-1", "00000000-0000-0000-0000-000000000103", "LOTTERY")
+		if err != nil {
+			return err
+		}
+
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO draws (pool_id, period, draw_no, seed, algorithm, policy_version, reason_code)
+			VALUES ($1::uuid, 1, 1, $2, 'sha256-fisher-yates-v1', 'v1', 'LOTTERY_DRAW')
+			RETURNING id::text`, poolA, []byte("0123456789abcdef0123456789abcdef")).Scan(&drawID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO draw_entries (draw_id, pool_id, quota_id, position, selected, selected_rank)
+			VALUES
+				($1::uuid, $2::uuid, $3::uuid, 1, false, NULL),
+				($1::uuid, $2::uuid, $4::uuid, 2, true, 1)`,
+			drawID, poolA, quotaA1, quotaA2); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `
+			SELECT id::text FROM draw_entries
+			WHERE draw_id = $1::uuid AND quota_id = $2::uuid`, drawID, quotaA2).Scan(&drawEntryID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO allocations (
+				quota_id, pool_id, period, amount,
+				reserve_amount, bridge_amount, slipped_amount, hold_amount,
+				currency, amount_scale, state, policy_version, reason_code, draw_entry_id
+			)
+			VALUES ($1::uuid, $2::uuid, 1, 1000, 1000, 0, 0, 0, 'TRY', 2, 'FUNDED_BY_RESERVE', 'v1', 'TEST_ALLOCATION', $3::uuid)`,
+			quotaA2, poolA, drawEntryID)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("create lottery draw and allocation: %v", err)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Pool, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO draw_entries (draw_id, pool_id, quota_id, position)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, 3)`, drawID, poolA, quotaB)
+		return err
+	})
+	requirePgCode(t, err, "23503")
+
+	_, err = pool.Exec(ctx, `
+		UPDATE pool.draws SET algorithm = 'changed' WHERE id = $1::uuid`, drawID)
+	requirePgCode(t, err, "55000")
+	_, err = pool.Exec(ctx, `
+		DELETE FROM pool.draw_entries WHERE id = $1::uuid`, drawEntryID)
+	requirePgCode(t, err, "55000")
+
+	var exitID string
+	err = database.WithModuleTx(ctx, pool, database.Pool, func(tx *database.ModuleTx) error {
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO exits (
+				quota_id, settlement_mode, installment_trigger, max_months,
+				principal_base, withheld_amount, settlement_amount,
+				currency, amount_scale, state, policy_version, reason_code
+			)
+			VALUES ($1::uuid, 'INSTALLMENTS', 'FIXED_DATE', 12, 1000, 100, 900, 'TRY', 2, 'APPROVED', 'v1', 'EARLY_EXIT')
+			RETURNING id::text`, quotaA1).Scan(&exitID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO exit_installments (exit_id, installment_no, amount, currency, amount_scale, due_on)
+			VALUES
+				($1::uuid, 1, 300, 'TRY', 2, DATE '2027-01-01'),
+				($1::uuid, 2, 600, 'TRY', 2, DATE '2027-02-01')`, exitID)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("create installment exit: %v", err)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Pool, func(tx *database.ModuleTx) error {
+		if _, err := tx.Exec(ctx, `
+			UPDATE exit_installments
+			SET status = 'PAID', paid_at = now()
+			WHERE exit_id = $1::uuid AND installment_no = 1`, exitID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			UPDATE exits SET paid_amount = 300, state = 'SETTLING' WHERE id = $1::uuid`, exitID)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("pay exit installment: %v", err)
+	}
+
+	var installmentCount int
+	var installmentTotal int64
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*), COALESCE(SUM(amount), 0)::bigint
+		FROM pool.exit_installments
+		WHERE exit_id = $1::uuid`, exitID).Scan(&installmentCount, &installmentTotal); err != nil {
+		t.Fatalf("query exit installments: %v", err)
+	}
+	if installmentCount != 2 || installmentTotal != 900 {
+		t.Errorf("exit installments = count %d total %d, want count 2 total 900", installmentCount, installmentTotal)
+	}
+
+	_, err = pool.Exec(ctx, `
+		UPDATE pool.exits SET paid_amount = settlement_amount + 1 WHERE id = $1::uuid`, exitID)
+	requirePgCode(t, err, "23514")
+
+	err = database.WithModuleTx(ctx, pool, database.Pool, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO exits (
+				quota_id, settlement_mode, installment_trigger,
+				principal_base, withheld_amount, settlement_amount,
+				currency, amount_scale, state, policy_version, reason_code
+			)
+			VALUES ($1::uuid, 'INSTALLMENTS', 'FIXED_DATE', 1000, 0, 1000, 'TRY', 2, 'APPROVED', 'v1', 'TEST_MISSING_INSTALLMENTS')`, quotaA1)
+		return err
+	})
+	requirePgCode(t, err, "23514")
+
+	err = database.WithModuleTx(ctx, pool, database.Pool, func(tx *database.ModuleTx) error {
+		var badExitID string
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO exits (
+				quota_id, settlement_mode, installment_trigger,
+				principal_base, withheld_amount, settlement_amount,
+				currency, amount_scale, state, policy_version, reason_code
+			)
+			VALUES ($1::uuid, 'INSTALLMENTS', 'HYBRID', 1000, 0, 1000, 'TRY', 2, 'APPROVED', 'v1', 'TEST_BAD_SUM')
+			RETURNING id::text`, quotaA1).Scan(&badExitID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO exit_installments (exit_id, installment_no, amount, currency, amount_scale)
+			VALUES ($1::uuid, 1, 500, 'TRY', 2)`, badExitID)
+		return err
+	})
+	requirePgCode(t, err, "23514")
+
+	err = database.WithModuleTx(ctx, pool, database.Pool, func(tx *database.ModuleTx) error {
+		var badExitID string
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO exits (
+				quota_id, settlement_mode,
+				principal_base, withheld_amount, settlement_amount,
+				currency, amount_scale, state, policy_version, reason_code
+			)
+			VALUES ($1::uuid, 'LUMP_SUM', 1000, 0, 1000, 'TRY', 2, 'APPROVED', 'v1', 'TEST_LUMP_WITH_INSTALLMENTS')
+			RETURNING id::text`, quotaA1).Scan(&badExitID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `
+			INSERT INTO exit_installments (exit_id, installment_no, amount, currency, amount_scale)
+			VALUES ($1::uuid, 1, 1000, 'TRY', 2)`, badExitID)
+		return err
+	})
+	requirePgCode(t, err, "23514")
+
+	err = database.WithModuleTx(ctx, pool, database.Pool, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO exits (
+				quota_id, settlement_mode,
+				principal_base, withheld_amount, settlement_amount,
+				currency, amount_scale, state, policy_version, reason_code
+			)
+			VALUES ($1::uuid, 'LUMP_SUM', 1000, 100, 800, 'TRY', 2, 'APPROVED', 'v1', 'TEST_BAD_SPLIT')`, quotaA1)
+		return err
+	})
+	requirePgCode(t, err, "23514")
+
+	var badExitCount int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM pool.exits WHERE reason_code LIKE 'TEST_%'`).Scan(&badExitCount); err != nil {
+		t.Fatalf("query rejected exits: %v", err)
+	}
+	if badExitCount != 0 {
+		t.Errorf("rejected exits persisted = %d, want 0", badExitCount)
+	}
+}
+
+func insertTestPool(ctx context.Context, tx *database.ModuleTx, code, strategy string) (string, error) {
+	var id string
+	err := tx.QueryRow(ctx, `
+		INSERT INTO pools (code, name, currency, amount_scale, delivery_strategy, status, policy_version)
+		VALUES ($1, $1, 'TRY', 2, $2, 'ACTIVE', 'v1')
+		RETURNING id::text`, code, strategy).Scan(&id)
+	return id, err
+}
+
+func insertTestQuota(ctx context.Context, tx *database.ModuleTx, poolID, quotaNo, participantID, strategy string) (string, error) {
+	var id string
+	err := tx.QueryRow(ctx, `
+		INSERT INTO quotas (
+			pool_id, quota_no, participant_id, state,
+			target_amount, installment_amount, installment_count, target_period,
+			delivery_strategy, currency, amount_scale, policy_version
+		)
+		VALUES ($1::uuid, $2, $3::uuid, 'ACTIVE', 12000, 1000, 12, 1, $4, 'TRY', 2, 'v1')
+		RETURNING id::text`, poolID, quotaNo, participantID, strategy).Scan(&id)
+	return id, err
 }
 
 func checkRuntimeWrites(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
