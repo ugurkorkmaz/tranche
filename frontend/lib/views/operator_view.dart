@@ -5,6 +5,7 @@ import '../state/app_controller.dart';
 import '../widgets/role_gate.dart';
 import '../widgets/ui.dart';
 import 'operator/operator_audit_tab.dart';
+import 'operator/operator_campaigns_tab.dart';
 import 'operator/operator_collateral_tab.dart';
 import 'operator/operator_liquidity_tab.dart';
 import 'operator/operator_pools_tab.dart';
@@ -29,7 +30,7 @@ class _OperatorViewState extends State<OperatorView> {
   @override
   void initState() {
     super.initState();
-    _tab = widget.initialTab.clamp(0, 3);
+    _tab = widget.initialTab.clamp(0, 4);
   }
 
   @override
@@ -61,6 +62,12 @@ class _OperatorViewState extends State<OperatorView> {
                 onTap: () => setState(() => _tab = 0),
               ),
               _TabChip(
+                label: 'Kampanyalar',
+                icon: Icons.campaign_outlined,
+                selected: _tab == 4,
+                onTap: () => setState(() => _tab = 4),
+              ),
+              _TabChip(
                 label: 'Likidite & Kapanış',
                 icon: Icons.waterfall_chart_rounded,
                 selected: _tab == 1,
@@ -83,6 +90,7 @@ class _OperatorViewState extends State<OperatorView> {
           const SizedBox(height: 16),
           switch (_tab) {
             0 => OperatorPoolsTab(controller: controller),
+            4 => OperatorCampaignsTab(controller: controller),
             1 => OperatorLiquidityTab(controller: controller),
             2 => OperatorCollateralTab(controller: controller),
             _ => OperatorAuditTab(controller: controller),

@@ -1945,6 +1945,252 @@ func (x *ListAuditLogsResponse) GetPage() *v1.PageResponse {
 	return nil
 }
 
+// Request to compare campaign templates in the simulation studio.
+type RunCampaignStudioRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Client-supplied idempotency key. It must be non-empty.
+	IdempotencyKey string `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// Campaign ids to include. When empty, every ACTIVE campaign is included.
+	CampaignIds []string `protobuf:"bytes,2,rep,name=campaign_ids,json=campaignIds,proto3" json:"campaign_ids,omitempty"`
+	// Scenario names to run. When empty, baseline is used.
+	Scenarios []string `protobuf:"bytes,3,rep,name=scenarios,proto3" json:"scenarios,omitempty"`
+	// Deterministic simulator seed.
+	Seed int64 `protobuf:"varint,4,opt,name=seed,proto3" json:"seed,omitempty"`
+	// Number of periods to close. Zero uses the simulator default of 6.
+	Periods int32 `protobuf:"varint,5,opt,name=periods,proto3" json:"periods,omitempty"`
+	// Number of synthetic participants per campaign. Zero uses 6.
+	Participants  int32 `protobuf:"varint,6,opt,name=participants,proto3" json:"participants,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunCampaignStudioRequest) Reset() {
+	*x = RunCampaignStudioRequest{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunCampaignStudioRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunCampaignStudioRequest) ProtoMessage() {}
+
+func (x *RunCampaignStudioRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunCampaignStudioRequest.ProtoReflect.Descriptor instead.
+func (*RunCampaignStudioRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *RunCampaignStudioRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *RunCampaignStudioRequest) GetCampaignIds() []string {
+	if x != nil {
+		return x.CampaignIds
+	}
+	return nil
+}
+
+func (x *RunCampaignStudioRequest) GetScenarios() []string {
+	if x != nil {
+		return x.Scenarios
+	}
+	return nil
+}
+
+func (x *RunCampaignStudioRequest) GetSeed() int64 {
+	if x != nil {
+		return x.Seed
+	}
+	return 0
+}
+
+func (x *RunCampaignStudioRequest) GetPeriods() int32 {
+	if x != nil {
+		return x.Periods
+	}
+	return 0
+}
+
+func (x *RunCampaignStudioRequest) GetParticipants() int32 {
+	if x != nil {
+		return x.Participants
+	}
+	return 0
+}
+
+// Deterministic result for one campaign and scenario combination.
+type CampaignStudioResult struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Campaign identifier that was simulated.
+	CampaignId string `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	// Campaign code snapshot.
+	CampaignCode string `protobuf:"bytes,2,opt,name=campaign_code,json=campaignCode,proto3" json:"campaign_code,omitempty"`
+	// Campaign name snapshot.
+	CampaignName string `protobuf:"bytes,3,opt,name=campaign_name,json=campaignName,proto3" json:"campaign_name,omitempty"`
+	// Scenario name that was run.
+	Scenario string `protobuf:"bytes,4,opt,name=scenario,proto3" json:"scenario,omitempty"`
+	// True when every period invariant passed.
+	Passed bool `protobuf:"varint,5,opt,name=passed,proto3" json:"passed,omitempty"`
+	// Stable deterministic report fingerprint.
+	Fingerprint string `protobuf:"bytes,6,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// Full simulator report as JSON text.
+	ReportJson string `protobuf:"bytes,7,opt,name=report_json,json=reportJson,proto3" json:"report_json,omitempty"`
+	// Failure detail when the run did not finish successfully.
+	Error         string `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CampaignStudioResult) Reset() {
+	*x = CampaignStudioResult{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CampaignStudioResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CampaignStudioResult) ProtoMessage() {}
+
+func (x *CampaignStudioResult) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CampaignStudioResult.ProtoReflect.Descriptor instead.
+func (*CampaignStudioResult) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *CampaignStudioResult) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+func (x *CampaignStudioResult) GetCampaignCode() string {
+	if x != nil {
+		return x.CampaignCode
+	}
+	return ""
+}
+
+func (x *CampaignStudioResult) GetCampaignName() string {
+	if x != nil {
+		return x.CampaignName
+	}
+	return ""
+}
+
+func (x *CampaignStudioResult) GetScenario() string {
+	if x != nil {
+		return x.Scenario
+	}
+	return ""
+}
+
+func (x *CampaignStudioResult) GetPassed() bool {
+	if x != nil {
+		return x.Passed
+	}
+	return false
+}
+
+func (x *CampaignStudioResult) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+func (x *CampaignStudioResult) GetReportJson() string {
+	if x != nil {
+		return x.ReportJson
+	}
+	return ""
+}
+
+func (x *CampaignStudioResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// Response with campaign studio comparison results.
+type RunCampaignStudioResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Results ordered by requested campaign and scenario order.
+	Results       []*CampaignStudioResult `protobuf:"bytes,1,rep,name=results,proto3" json:"results,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunCampaignStudioResponse) Reset() {
+	*x = RunCampaignStudioResponse{}
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunCampaignStudioResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunCampaignStudioResponse) ProtoMessage() {}
+
+func (x *RunCampaignStudioResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_runtime_v1_runtime_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunCampaignStudioResponse.ProtoReflect.Descriptor instead.
+func (*RunCampaignStudioResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_runtime_v1_runtime_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *RunCampaignStudioResponse) GetResults() []*CampaignStudioResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
 var File_tranche_runtime_v1_runtime_proto protoreflect.FileDescriptor
 
 const file_tranche_runtime_v1_runtime_proto_rawDesc = "" +
@@ -2084,7 +2330,27 @@ const file_tranche_runtime_v1_runtime_proto_rawDesc = "" +
 	"\x15ListAuditLogsResponse\x12;\n" +
 	"\n" +
 	"audit_logs\x18\x01 \x03(\v2\x1c.tranche.runtime.v1.AuditLogR\tauditLogs\x123\n" +
-	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page*\x9f\x01\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page\"\xdc\x01\n" +
+	"\x18RunCampaignStudioRequest\x12-\n" +
+	"\x0fidempotency_key\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12!\n" +
+	"\fcampaign_ids\x18\x02 \x03(\tR\vcampaignIds\x12\x1c\n" +
+	"\tscenarios\x18\x03 \x03(\tR\tscenarios\x12\x12\n" +
+	"\x04seed\x18\x04 \x01(\x03R\x04seed\x12\x18\n" +
+	"\aperiods\x18\x05 \x01(\x05R\aperiods\x12\"\n" +
+	"\fparticipants\x18\x06 \x01(\x05R\fparticipants\"\x8e\x02\n" +
+	"\x14CampaignStudioResult\x12\x1f\n" +
+	"\vcampaign_id\x18\x01 \x01(\tR\n" +
+	"campaignId\x12#\n" +
+	"\rcampaign_code\x18\x02 \x01(\tR\fcampaignCode\x12#\n" +
+	"\rcampaign_name\x18\x03 \x01(\tR\fcampaignName\x12\x1a\n" +
+	"\bscenario\x18\x04 \x01(\tR\bscenario\x12\x16\n" +
+	"\x06passed\x18\x05 \x01(\bR\x06passed\x12 \n" +
+	"\vfingerprint\x18\x06 \x01(\tR\vfingerprint\x12\x1f\n" +
+	"\vreport_json\x18\a \x01(\tR\n" +
+	"reportJson\x12\x14\n" +
+	"\x05error\x18\b \x01(\tR\x05error\"_\n" +
+	"\x19RunCampaignStudioResponse\x12B\n" +
+	"\aresults\x18\x01 \x03(\v2(.tranche.runtime.v1.CampaignStudioResultR\aresults*\x9f\x01\n" +
 	"\fSimRunStatus\x12\x1e\n" +
 	"\x1aSIM_RUN_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16SIM_RUN_STATUS_PENDING\x10\x01\x12\x1a\n" +
@@ -2095,7 +2361,7 @@ const file_tranche_runtime_v1_runtime_proto_rawDesc = "" +
 	"\x19OUTBOX_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15OUTBOX_STATUS_PENDING\x10\x01\x12\x1b\n" +
 	"\x17OUTBOX_STATUS_PUBLISHED\x10\x02\x12\x18\n" +
-	"\x14OUTBOX_STATUS_FAILED\x10\x032\xf4\v\n" +
+	"\x14OUTBOX_STATUS_FAILED\x10\x032\x8e\r\n" +
 	"\x0eRuntimeService\x12\x85\x01\n" +
 	"\x0fGetVirtualClock\x12*.tranche.runtime.v1.GetVirtualClockRequest\x1a+.tranche.runtime.v1.GetVirtualClockResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/runtime/clock\x12\x9c\x01\n" +
 	"\x13AdvanceVirtualClock\x12..tranche.runtime.v1.AdvanceVirtualClockRequest\x1a/.tranche.runtime.v1.AdvanceVirtualClockResponse\"$\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/v1/runtime/clock/advance\x12z\n" +
@@ -2107,7 +2373,8 @@ const file_tranche_runtime_v1_runtime_proto_rawDesc = "" +
 	"\tGetSimRun\x12$.tranche.runtime.v1.GetSimRunRequest\x1a%.tranche.runtime.v1.GetSimRunResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/sim-runs/{sim_run_id}\x12\x8d\x01\n" +
 	"\x0eGetOutboxEvent\x12).tranche.runtime.v1.GetOutboxEventRequest\x1a*.tranche.runtime.v1.GetOutboxEventResponse\"$\x82\xd3\xe4\x93\x02\x1e\x12\x1c/v1/outbox-events/{event_id}\x12|\n" +
 	"\rListAuditLogs\x12(.tranche.runtime.v1.ListAuditLogsRequest\x1a).tranche.runtime.v1.ListAuditLogsResponse\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/v1/audit-logs\x12\xa0\x01\n" +
-	"\x11ReplayOutboxEvent\x12,.tranche.runtime.v1.ReplayOutboxEventRequest\x1a-.tranche.runtime.v1.ReplayOutboxEventResponse\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/outbox-events/{event_id}/replayBDZBgithub.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1;runtimev1b\x06proto3"
+	"\x11ReplayOutboxEvent\x12,.tranche.runtime.v1.ReplayOutboxEventRequest\x1a-.tranche.runtime.v1.ReplayOutboxEventResponse\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/outbox-events/{event_id}/replay\x12\x97\x01\n" +
+	"\x11RunCampaignStudio\x12,.tranche.runtime.v1.RunCampaignStudioRequest\x1a-.tranche.runtime.v1.RunCampaignStudioResponse\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/v1/simulation-studio/runsBDZBgithub.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_tranche_runtime_v1_runtime_proto_rawDescOnce sync.Once
@@ -2122,7 +2389,7 @@ func file_tranche_runtime_v1_runtime_proto_rawDescGZIP() []byte {
 }
 
 var file_tranche_runtime_v1_runtime_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_tranche_runtime_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_tranche_runtime_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_tranche_runtime_v1_runtime_proto_goTypes = []any{
 	(SimRunStatus)(0),                   // 0: tranche.runtime.v1.SimRunStatus
 	(OutboxStatus)(0),                   // 1: tranche.runtime.v1.OutboxStatus
@@ -2153,75 +2420,81 @@ var file_tranche_runtime_v1_runtime_proto_goTypes = []any{
 	(*AuditLog)(nil),                    // 26: tranche.runtime.v1.AuditLog
 	(*ListAuditLogsRequest)(nil),        // 27: tranche.runtime.v1.ListAuditLogsRequest
 	(*ListAuditLogsResponse)(nil),       // 28: tranche.runtime.v1.ListAuditLogsResponse
-	(*timestamppb.Timestamp)(nil),       // 29: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),         // 30: google.protobuf.Duration
-	(*v1.PageRequest)(nil),              // 31: tranche.common.v1.PageRequest
-	(*v1.PageResponse)(nil),             // 32: tranche.common.v1.PageResponse
+	(*RunCampaignStudioRequest)(nil),    // 29: tranche.runtime.v1.RunCampaignStudioRequest
+	(*CampaignStudioResult)(nil),        // 30: tranche.runtime.v1.CampaignStudioResult
+	(*RunCampaignStudioResponse)(nil),   // 31: tranche.runtime.v1.RunCampaignStudioResponse
+	(*timestamppb.Timestamp)(nil),       // 32: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),         // 33: google.protobuf.Duration
+	(*v1.PageRequest)(nil),              // 34: tranche.common.v1.PageRequest
+	(*v1.PageResponse)(nil),             // 35: tranche.common.v1.PageResponse
 }
 var file_tranche_runtime_v1_runtime_proto_depIdxs = []int32{
-	29, // 0: tranche.runtime.v1.VirtualClock.now_at:type_name -> google.protobuf.Timestamp
-	29, // 1: tranche.runtime.v1.VirtualClock.updated_at:type_name -> google.protobuf.Timestamp
-	29, // 2: tranche.runtime.v1.Branch.created_at:type_name -> google.protobuf.Timestamp
-	29, // 3: tranche.runtime.v1.Branch.updated_at:type_name -> google.protobuf.Timestamp
+	32, // 0: tranche.runtime.v1.VirtualClock.now_at:type_name -> google.protobuf.Timestamp
+	32, // 1: tranche.runtime.v1.VirtualClock.updated_at:type_name -> google.protobuf.Timestamp
+	32, // 2: tranche.runtime.v1.Branch.created_at:type_name -> google.protobuf.Timestamp
+	32, // 3: tranche.runtime.v1.Branch.updated_at:type_name -> google.protobuf.Timestamp
 	2,  // 4: tranche.runtime.v1.GetVirtualClockResponse.clock:type_name -> tranche.runtime.v1.VirtualClock
-	30, // 5: tranche.runtime.v1.AdvanceVirtualClockRequest.advance_by:type_name -> google.protobuf.Duration
+	33, // 5: tranche.runtime.v1.AdvanceVirtualClockRequest.advance_by:type_name -> google.protobuf.Duration
 	2,  // 6: tranche.runtime.v1.AdvanceVirtualClockResponse.clock:type_name -> tranche.runtime.v1.VirtualClock
 	3,  // 7: tranche.runtime.v1.CreateBranchResponse.branch:type_name -> tranche.runtime.v1.Branch
-	31, // 8: tranche.runtime.v1.ListBranchesRequest.page:type_name -> tranche.common.v1.PageRequest
+	34, // 8: tranche.runtime.v1.ListBranchesRequest.page:type_name -> tranche.common.v1.PageRequest
 	3,  // 9: tranche.runtime.v1.ListBranchesResponse.branches:type_name -> tranche.runtime.v1.Branch
-	32, // 10: tranche.runtime.v1.ListBranchesResponse.page:type_name -> tranche.common.v1.PageResponse
+	35, // 10: tranche.runtime.v1.ListBranchesResponse.page:type_name -> tranche.common.v1.PageResponse
 	0,  // 11: tranche.runtime.v1.SimRun.status:type_name -> tranche.runtime.v1.SimRunStatus
-	29, // 12: tranche.runtime.v1.SimRun.clock_at:type_name -> google.protobuf.Timestamp
-	29, // 13: tranche.runtime.v1.SimRun.started_at:type_name -> google.protobuf.Timestamp
-	29, // 14: tranche.runtime.v1.SimRun.finished_at:type_name -> google.protobuf.Timestamp
-	29, // 15: tranche.runtime.v1.SimRun.created_at:type_name -> google.protobuf.Timestamp
-	29, // 16: tranche.runtime.v1.SimRun.updated_at:type_name -> google.protobuf.Timestamp
+	32, // 12: tranche.runtime.v1.SimRun.clock_at:type_name -> google.protobuf.Timestamp
+	32, // 13: tranche.runtime.v1.SimRun.started_at:type_name -> google.protobuf.Timestamp
+	32, // 14: tranche.runtime.v1.SimRun.finished_at:type_name -> google.protobuf.Timestamp
+	32, // 15: tranche.runtime.v1.SimRun.created_at:type_name -> google.protobuf.Timestamp
+	32, // 16: tranche.runtime.v1.SimRun.updated_at:type_name -> google.protobuf.Timestamp
 	12, // 17: tranche.runtime.v1.CreateSimRunResponse.sim_run:type_name -> tranche.runtime.v1.SimRun
-	29, // 18: tranche.runtime.v1.StartSimRunRequest.clock_at:type_name -> google.protobuf.Timestamp
+	32, // 18: tranche.runtime.v1.StartSimRunRequest.clock_at:type_name -> google.protobuf.Timestamp
 	12, // 19: tranche.runtime.v1.StartSimRunResponse.sim_run:type_name -> tranche.runtime.v1.SimRun
 	0,  // 20: tranche.runtime.v1.FinishSimRunRequest.status:type_name -> tranche.runtime.v1.SimRunStatus
-	29, // 21: tranche.runtime.v1.FinishSimRunRequest.clock_at:type_name -> google.protobuf.Timestamp
+	32, // 21: tranche.runtime.v1.FinishSimRunRequest.clock_at:type_name -> google.protobuf.Timestamp
 	12, // 22: tranche.runtime.v1.FinishSimRunResponse.sim_run:type_name -> tranche.runtime.v1.SimRun
 	12, // 23: tranche.runtime.v1.GetSimRunResponse.sim_run:type_name -> tranche.runtime.v1.SimRun
 	1,  // 24: tranche.runtime.v1.OutboxEvent.status:type_name -> tranche.runtime.v1.OutboxStatus
-	29, // 25: tranche.runtime.v1.OutboxEvent.available_at:type_name -> google.protobuf.Timestamp
-	29, // 26: tranche.runtime.v1.OutboxEvent.claimed_until:type_name -> google.protobuf.Timestamp
-	29, // 27: tranche.runtime.v1.OutboxEvent.last_attempt_at:type_name -> google.protobuf.Timestamp
-	29, // 28: tranche.runtime.v1.OutboxEvent.published_at:type_name -> google.protobuf.Timestamp
-	29, // 29: tranche.runtime.v1.OutboxEvent.created_at:type_name -> google.protobuf.Timestamp
+	32, // 25: tranche.runtime.v1.OutboxEvent.available_at:type_name -> google.protobuf.Timestamp
+	32, // 26: tranche.runtime.v1.OutboxEvent.claimed_until:type_name -> google.protobuf.Timestamp
+	32, // 27: tranche.runtime.v1.OutboxEvent.last_attempt_at:type_name -> google.protobuf.Timestamp
+	32, // 28: tranche.runtime.v1.OutboxEvent.published_at:type_name -> google.protobuf.Timestamp
+	32, // 29: tranche.runtime.v1.OutboxEvent.created_at:type_name -> google.protobuf.Timestamp
 	21, // 30: tranche.runtime.v1.GetOutboxEventResponse.event:type_name -> tranche.runtime.v1.OutboxEvent
 	21, // 31: tranche.runtime.v1.ReplayOutboxEventResponse.event:type_name -> tranche.runtime.v1.OutboxEvent
-	29, // 32: tranche.runtime.v1.AuditLog.created_at:type_name -> google.protobuf.Timestamp
-	31, // 33: tranche.runtime.v1.ListAuditLogsRequest.page:type_name -> tranche.common.v1.PageRequest
+	32, // 32: tranche.runtime.v1.AuditLog.created_at:type_name -> google.protobuf.Timestamp
+	34, // 33: tranche.runtime.v1.ListAuditLogsRequest.page:type_name -> tranche.common.v1.PageRequest
 	26, // 34: tranche.runtime.v1.ListAuditLogsResponse.audit_logs:type_name -> tranche.runtime.v1.AuditLog
-	32, // 35: tranche.runtime.v1.ListAuditLogsResponse.page:type_name -> tranche.common.v1.PageResponse
-	4,  // 36: tranche.runtime.v1.RuntimeService.GetVirtualClock:input_type -> tranche.runtime.v1.GetVirtualClockRequest
-	6,  // 37: tranche.runtime.v1.RuntimeService.AdvanceVirtualClock:input_type -> tranche.runtime.v1.AdvanceVirtualClockRequest
-	8,  // 38: tranche.runtime.v1.RuntimeService.CreateBranch:input_type -> tranche.runtime.v1.CreateBranchRequest
-	10, // 39: tranche.runtime.v1.RuntimeService.ListBranches:input_type -> tranche.runtime.v1.ListBranchesRequest
-	13, // 40: tranche.runtime.v1.RuntimeService.CreateSimRun:input_type -> tranche.runtime.v1.CreateSimRunRequest
-	15, // 41: tranche.runtime.v1.RuntimeService.StartSimRun:input_type -> tranche.runtime.v1.StartSimRunRequest
-	17, // 42: tranche.runtime.v1.RuntimeService.FinishSimRun:input_type -> tranche.runtime.v1.FinishSimRunRequest
-	19, // 43: tranche.runtime.v1.RuntimeService.GetSimRun:input_type -> tranche.runtime.v1.GetSimRunRequest
-	22, // 44: tranche.runtime.v1.RuntimeService.GetOutboxEvent:input_type -> tranche.runtime.v1.GetOutboxEventRequest
-	27, // 45: tranche.runtime.v1.RuntimeService.ListAuditLogs:input_type -> tranche.runtime.v1.ListAuditLogsRequest
-	24, // 46: tranche.runtime.v1.RuntimeService.ReplayOutboxEvent:input_type -> tranche.runtime.v1.ReplayOutboxEventRequest
-	5,  // 47: tranche.runtime.v1.RuntimeService.GetVirtualClock:output_type -> tranche.runtime.v1.GetVirtualClockResponse
-	7,  // 48: tranche.runtime.v1.RuntimeService.AdvanceVirtualClock:output_type -> tranche.runtime.v1.AdvanceVirtualClockResponse
-	9,  // 49: tranche.runtime.v1.RuntimeService.CreateBranch:output_type -> tranche.runtime.v1.CreateBranchResponse
-	11, // 50: tranche.runtime.v1.RuntimeService.ListBranches:output_type -> tranche.runtime.v1.ListBranchesResponse
-	14, // 51: tranche.runtime.v1.RuntimeService.CreateSimRun:output_type -> tranche.runtime.v1.CreateSimRunResponse
-	16, // 52: tranche.runtime.v1.RuntimeService.StartSimRun:output_type -> tranche.runtime.v1.StartSimRunResponse
-	18, // 53: tranche.runtime.v1.RuntimeService.FinishSimRun:output_type -> tranche.runtime.v1.FinishSimRunResponse
-	20, // 54: tranche.runtime.v1.RuntimeService.GetSimRun:output_type -> tranche.runtime.v1.GetSimRunResponse
-	23, // 55: tranche.runtime.v1.RuntimeService.GetOutboxEvent:output_type -> tranche.runtime.v1.GetOutboxEventResponse
-	28, // 56: tranche.runtime.v1.RuntimeService.ListAuditLogs:output_type -> tranche.runtime.v1.ListAuditLogsResponse
-	25, // 57: tranche.runtime.v1.RuntimeService.ReplayOutboxEvent:output_type -> tranche.runtime.v1.ReplayOutboxEventResponse
-	47, // [47:58] is the sub-list for method output_type
-	36, // [36:47] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	35, // 35: tranche.runtime.v1.ListAuditLogsResponse.page:type_name -> tranche.common.v1.PageResponse
+	30, // 36: tranche.runtime.v1.RunCampaignStudioResponse.results:type_name -> tranche.runtime.v1.CampaignStudioResult
+	4,  // 37: tranche.runtime.v1.RuntimeService.GetVirtualClock:input_type -> tranche.runtime.v1.GetVirtualClockRequest
+	6,  // 38: tranche.runtime.v1.RuntimeService.AdvanceVirtualClock:input_type -> tranche.runtime.v1.AdvanceVirtualClockRequest
+	8,  // 39: tranche.runtime.v1.RuntimeService.CreateBranch:input_type -> tranche.runtime.v1.CreateBranchRequest
+	10, // 40: tranche.runtime.v1.RuntimeService.ListBranches:input_type -> tranche.runtime.v1.ListBranchesRequest
+	13, // 41: tranche.runtime.v1.RuntimeService.CreateSimRun:input_type -> tranche.runtime.v1.CreateSimRunRequest
+	15, // 42: tranche.runtime.v1.RuntimeService.StartSimRun:input_type -> tranche.runtime.v1.StartSimRunRequest
+	17, // 43: tranche.runtime.v1.RuntimeService.FinishSimRun:input_type -> tranche.runtime.v1.FinishSimRunRequest
+	19, // 44: tranche.runtime.v1.RuntimeService.GetSimRun:input_type -> tranche.runtime.v1.GetSimRunRequest
+	22, // 45: tranche.runtime.v1.RuntimeService.GetOutboxEvent:input_type -> tranche.runtime.v1.GetOutboxEventRequest
+	27, // 46: tranche.runtime.v1.RuntimeService.ListAuditLogs:input_type -> tranche.runtime.v1.ListAuditLogsRequest
+	24, // 47: tranche.runtime.v1.RuntimeService.ReplayOutboxEvent:input_type -> tranche.runtime.v1.ReplayOutboxEventRequest
+	29, // 48: tranche.runtime.v1.RuntimeService.RunCampaignStudio:input_type -> tranche.runtime.v1.RunCampaignStudioRequest
+	5,  // 49: tranche.runtime.v1.RuntimeService.GetVirtualClock:output_type -> tranche.runtime.v1.GetVirtualClockResponse
+	7,  // 50: tranche.runtime.v1.RuntimeService.AdvanceVirtualClock:output_type -> tranche.runtime.v1.AdvanceVirtualClockResponse
+	9,  // 51: tranche.runtime.v1.RuntimeService.CreateBranch:output_type -> tranche.runtime.v1.CreateBranchResponse
+	11, // 52: tranche.runtime.v1.RuntimeService.ListBranches:output_type -> tranche.runtime.v1.ListBranchesResponse
+	14, // 53: tranche.runtime.v1.RuntimeService.CreateSimRun:output_type -> tranche.runtime.v1.CreateSimRunResponse
+	16, // 54: tranche.runtime.v1.RuntimeService.StartSimRun:output_type -> tranche.runtime.v1.StartSimRunResponse
+	18, // 55: tranche.runtime.v1.RuntimeService.FinishSimRun:output_type -> tranche.runtime.v1.FinishSimRunResponse
+	20, // 56: tranche.runtime.v1.RuntimeService.GetSimRun:output_type -> tranche.runtime.v1.GetSimRunResponse
+	23, // 57: tranche.runtime.v1.RuntimeService.GetOutboxEvent:output_type -> tranche.runtime.v1.GetOutboxEventResponse
+	28, // 58: tranche.runtime.v1.RuntimeService.ListAuditLogs:output_type -> tranche.runtime.v1.ListAuditLogsResponse
+	25, // 59: tranche.runtime.v1.RuntimeService.ReplayOutboxEvent:output_type -> tranche.runtime.v1.ReplayOutboxEventResponse
+	31, // 60: tranche.runtime.v1.RuntimeService.RunCampaignStudio:output_type -> tranche.runtime.v1.RunCampaignStudioResponse
+	49, // [49:61] is the sub-list for method output_type
+	37, // [37:49] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_tranche_runtime_v1_runtime_proto_init() }
@@ -2235,7 +2508,7 @@ func file_tranche_runtime_v1_runtime_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tranche_runtime_v1_runtime_proto_rawDesc), len(file_tranche_runtime_v1_runtime_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   27,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

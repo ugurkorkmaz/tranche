@@ -127,6 +127,10 @@ cards at the top of the page link directly to the relevant operator tabs.
   forms show Turkish reason labels with the raw `reason_code`,
   `policy_version`, and full API error details.
 - **Operatör (Operator)**
+  - **Kampanyalar**: create/edit DRAFT product campaigns, activate/archive,
+    one-click sample campaigns (`KONUT-24`, `TASIT-60`, `GENEL-120`), and
+    configure term, installment/target, delivery strategy, permissions, reserve
+    target, and bridge assumptions.
   - **Havuzlar & Katılımcılar**: create, activate, and close pools; select
     live pools and quotas from dropdowns (advanced UUID lookup stays
     available); create quotas with a participant name (the client generates
@@ -145,12 +149,13 @@ cards at the top of the page link directly to the relevant operator tabs.
     policy evaluation trace listing with policy/version/decision filters,
     chart of accounts, ledger transaction lookup, and outbox event lookup/
     replay.
-- **Simülasyon (Simulation)**: read and advance the virtual clock with quick
-  `+1 saat`, `+1 gün`, and `+30 gün` buttons; create, start, finish, and load
-  simulation runs; and inspect invariant report JSON. Hidden and API-gated when
-  demo mode is off. Scenario names are stored with each run; the deterministic
-  synthetic scenario engine runs through `tranche simulate` against an isolated
-  simulation database (see `docs/simulator.md`).
+- **Simülasyon (Simulation)**: **Kampanya Simülasyon Stüdyosu** runs selected
+  active campaigns under a deterministic scenario/seed/period/participant
+  configuration against the isolated simulation database and compares cash,
+  reserve, bridge, payouts, events, period tables, invariants, and report
+  fingerprints; plus virtual clock controls (`+1 saat`, `+1 gün`, `+30 gün`),
+  simulation-run lifecycle records, and invariant report JSON. Hidden and
+  API-gated when demo mode is off (see `docs/simulator.md`).
 
 ## Money and contracts
 

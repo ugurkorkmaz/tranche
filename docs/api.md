@@ -22,7 +22,8 @@ alongside `tranche migrate`. Configuration comes from environment variables:
 | `TRANCHE_GRPC_ADDR` | `:50051` | gRPC listen address |
 | `TRANCHE_HTTP_ADDR` | `:8080` | Gateway HTTP listen address |
 | `TRANCHE_REQUEST_TIMEOUT` | `15s` | per-request timeout |
-| `TRANCHE_DEMO_MODE` | `false` | enables demo-only endpoints such as clock advance |
+| `TRANCHE_DEMO_MODE` | `false` | enables demo-only endpoints such as clock advance and simulation studio |
+| `TRANCHE_SIM_DATABASE_URL` | empty | isolated simulation database used by the demo-gated campaign simulation studio; must differ from the main database |
 | `TRANCHE_CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | comma-separated browser origins allowed to call the Gateway; `*` allows any origin for local experiments |
 | `TRANCHE_AUTH_MODE` | `disabled` | `disabled` for local development or `jwt` |
 | `TRANCHE_JWT_ISSUER` | required for `jwt` | expected `iss` claim |
@@ -108,7 +109,9 @@ are denied. With
 `RuntimeService.AdvanceVirtualClock` returns `PermissionDenied` with code
 `DEMO_MODE_DISABLED` even for admins; setting demo mode to `true` allows
 operators and admins. The simulation run endpoints (`CreateSimRun`,
-`StartSimRun`, `FinishSimRun`, and `GetSimRun`) use the same demo-mode gate.
+`StartSimRun`, `FinishSimRun`, `GetSimRun`, and `RunCampaignStudio`) use the
+same demo-mode gate. Campaign reads require at least the member role; campaign
+writes and studio runs require the operator role.
 `TRANCHE_AUTH_MODE=disabled` explicitly bypasses token and role checks for local
 development.
 
@@ -125,12 +128,14 @@ handling, and error mapping apply equally to gRPC and REST requests.
 - Pool: create/get/activate/close/list pool, create/get/list quota, quota state
   transitions, schedule listing, lottery draw/run/get, allocation create/get/
   list, quota revision, quota installment payment recording with ledger
-  posting, early exit request/get, exit installment settlement, and quota
-  transfer create/get with the real collateral gate.
+  posting, early exit request/get, exit installment settlement, quota transfer
+  create/get with the real collateral gate, and campaign catalog
+  create/get/list/update/activate/archive.
 - Policy: signing keys (register/list), policies, versions, signed activation,
   evaluation, and evaluation trace listing (`GET /v1/policy-eval-traces`).
 - Runtime: virtual clock (read/advance), branches (create/list), sim run
-  lifecycle (create/start/finish/get), audit log listing
+  lifecycle (create/start/finish/get), demo-only campaign simulation studio
+  comparison (`POST /v1/simulation-studio/runs`), audit log listing
   (`GET /v1/audit-logs`), and outbox get/replay.
 - Liquidity: liquidity position, reserve configuration, bridge facility
   create/list, tranche open/draw/repay, slip recording, and period-close

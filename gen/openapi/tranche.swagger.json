@@ -538,6 +538,250 @@
         ]
       }
     },
+    "/v1/campaigns": {
+      "get": {
+        "summary": "Lists campaign templates ordered by creation time descending, then id.",
+        "description": "An optional status filter narrows the list. The current handler returns\nall matching rows and leaves page metadata unset. Requires at least the\nmember role.",
+        "operationId": "PoolService_ListCampaigns",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListCampaignsResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "status",
+            "description": "Optional status filter. UNSPECIFIED returns campaigns in every status.\n\n - CAMPAIGN_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored campaign.\n - CAMPAIGN_STATUS_DRAFT: The campaign is editable and not yet available for selection.\n - CAMPAIGN_STATUS_ACTIVE: The campaign is available for simulation and pool setup.\n - CAMPAIGN_STATUS_ARCHIVED: The campaign is kept for history and cannot be activated again.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "CAMPAIGN_STATUS_UNSPECIFIED",
+              "CAMPAIGN_STATUS_DRAFT",
+              "CAMPAIGN_STATUS_ACTIVE",
+              "CAMPAIGN_STATUS_ARCHIVED"
+            ],
+            "default": "CAMPAIGN_STATUS_UNSPECIFIED"
+          },
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      },
+      "post": {
+        "summary": "Creates a DRAFT campaign template for a savings product.",
+        "description": "code and name are required and code must be unique. currency/scale apply\nto every money field. installment_amount multiplied by term_months must\nequal target_amount. target_period must be between 1 and term_months.\ndelivery_strategy must be a known strategy. reserve_target and bridge_cap\nmust not be negative and bridge_fee_bps must be between 0 and 100000.\nRequires the operator role and an idempotency_key.",
+        "operationId": "PoolService_CreateCampaign",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1CreateCampaignResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "description": "Request to create a DRAFT campaign.",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1CreateCampaignRequest"
+            }
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      }
+    },
+    "/v1/campaigns/{campaign_id}": {
+      "get": {
+        "summary": "Reads one campaign template by id.",
+        "description": "Returns NOT_FOUND when the campaign id does not exist. Requires at least\nthe member role.",
+        "operationId": "PoolService_GetCampaign",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetCampaignResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "description": "Campaign identifier.",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      }
+    },
+    "/v1/campaigns/{campaign_id}/activate": {
+      "post": {
+        "summary": "Activates a DRAFT campaign template.",
+        "description": "Only DRAFT to ACTIVE is allowed. Requires the operator role and an\nidempotency_key.",
+        "operationId": "PoolService_ActivateCampaign",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ActivateCampaignResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "description": "Campaign identifier.",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PoolServiceActivateCampaignBody"
+            }
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      }
+    },
+    "/v1/campaigns/{campaign_id}/archive": {
+      "post": {
+        "summary": "Archives a DRAFT or ACTIVE campaign template.",
+        "description": "Archived campaigns are kept for history and cannot be activated again.\nRequires the operator role and an idempotency_key.",
+        "operationId": "PoolService_ArchiveCampaign",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ArchiveCampaignResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "description": "Campaign identifier.",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PoolServiceArchiveCampaignBody"
+            }
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      }
+    },
+    "/v1/campaigns/{campaign_id}/update": {
+      "post": {
+        "summary": "Replaces the fields of a DRAFT campaign template.",
+        "description": "Only DRAFT campaigns can be updated; ACTIVE and ARCHIVED campaigns return\nFAILED_PRECONDITION. The fields follow CreateCampaign validation rules.\nRequires the operator role and an idempotency_key.",
+        "operationId": "PoolService_UpdateCampaign",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1UpdateCampaignResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "description": "Campaign identifier.",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/PoolServiceUpdateCampaignBody"
+            }
+          }
+        ],
+        "tags": [
+          "PoolService"
+        ]
+      }
+    },
     "/v1/collaterals": {
       "get": {
         "summary": "Lists collateral records ordered by creation time descending, then id.",
@@ -2659,6 +2903,41 @@
         ]
       }
     },
+    "/v1/simulation-studio/runs": {
+      "post": {
+        "summary": "Runs the deterministic campaign simulation studio comparison.",
+        "description": "This demo-only operator method loads selected campaign templates from the\nmain database and runs each campaign under every requested scenario in the\nisolated simulation database configured by TRANCHE_SIM_DATABASE_URL. When\ncampaign_ids is empty all ACTIVE campaigns are used; when scenarios is\nempty the baseline scenario is used. Each result includes the deterministic\nreport JSON and invariant pass status. The method fails with\nFAILED_PRECONDITION when the simulation database is not configured.\nRequires demo mode, the operator role, and an idempotency_key.",
+        "operationId": "RuntimeService_RunCampaignStudio",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1RunCampaignStudioResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "description": "Request to compare campaign templates in the simulation studio.",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1RunCampaignStudioRequest"
+            }
+          }
+        ],
+        "tags": [
+          "RuntimeService"
+        ]
+      }
+    },
     "/v1/transfers/{transfer_id}": {
       "get": {
         "summary": "Reads one quota transfer record.",
@@ -3077,6 +3356,19 @@
         "checksum"
       ]
     },
+    "PoolServiceActivateCampaignBody": {
+      "type": "object",
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "description": "Client-supplied idempotency key."
+        }
+      },
+      "description": "Request to activate a DRAFT campaign.",
+      "required": [
+        "idempotency_key"
+      ]
+    },
     "PoolServiceActivatePoolBody": {
       "type": "object",
       "properties": {
@@ -3086,6 +3378,19 @@
         }
       },
       "description": "Request to activate a draft pool.",
+      "required": [
+        "idempotency_key"
+      ]
+    },
+    "PoolServiceArchiveCampaignBody": {
+      "type": "object",
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "description": "Client-supplied idempotency key."
+        }
+      },
+      "description": "Request to archive a campaign.",
       "required": [
         "idempotency_key"
       ]
@@ -3391,6 +3696,106 @@
         "target_state"
       ]
     },
+    "PoolServiceUpdateCampaignBody": {
+      "type": "object",
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "description": "Client-supplied idempotency key."
+        },
+        "code": {
+          "type": "string",
+          "description": "Unique campaign code."
+        },
+        "name": {
+          "type": "string",
+          "description": "Campaign name."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional campaign description."
+        },
+        "product_type": {
+          "type": "string",
+          "description": "Product family label. Empty defaults to SAVINGS_POOL."
+        },
+        "currency": {
+          "$ref": "#/definitions/v1CurrencySpec",
+          "description": "Currency and scale for all money fields."
+        },
+        "term_months": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Term length in months."
+        },
+        "installment_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Monthly installment amount."
+        },
+        "target_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Target delivery amount."
+        },
+        "target_period": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Target delivery period."
+        },
+        "delivery_strategy": {
+          "$ref": "#/definitions/v1DeliveryStrategy",
+          "description": "Delivery strategy."
+        },
+        "split_count": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Number of slices for SPLIT strategy; zero defaults to 2."
+        },
+        "early_exit_allowed": {
+          "type": "boolean",
+          "description": "Whether early exits are allowed."
+        },
+        "transfer_allowed": {
+          "type": "boolean",
+          "description": "Whether transfers are allowed."
+        },
+        "revision_allowed": {
+          "type": "boolean",
+          "description": "Whether revisions are allowed."
+        },
+        "reserve_target": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Reserve buffer target."
+        },
+        "bridge_cap": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Bridge facility cap."
+        },
+        "bridge_fee_bps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Bridge fee in basis points."
+        },
+        "policy_version": {
+          "type": "string",
+          "description": "Policy version label."
+        }
+      },
+      "description": "Request to update a DRAFT campaign.",
+      "required": [
+        "idempotency_key",
+        "code",
+        "name",
+        "currency",
+        "term_months",
+        "installment_amount",
+        "target_amount",
+        "target_period",
+        "delivery_strategy",
+        "reserve_target",
+        "bridge_cap",
+        "policy_version"
+      ]
+    },
     "RuntimeServiceFinishSimRunBody": {
       "type": "object",
       "properties": {
@@ -3507,6 +3912,16 @@
       ],
       "default": "ACTION_STATUS_UNSPECIFIED",
       "description": "Execution status of a recorded default action.\n\n - ACTION_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored action.\n - ACTION_STATUS_PLANNED: The action is planned but not executed.\n - ACTION_STATUS_DONE: The action was executed and stored in the audit trail. Actions created by\nRecordDefaultAction use this status.\n - ACTION_STATUS_CANCELLED: The action was cancelled and has no effect."
+    },
+    "v1ActivateCampaignResponse": {
+      "type": "object",
+      "properties": {
+        "campaign": {
+          "$ref": "#/definitions/v1Campaign",
+          "description": "Campaign in ACTIVE status."
+        }
+      },
+      "description": "Response with the activated campaign."
     },
     "v1ActivatePolicyVersionResponse": {
       "type": "object",
@@ -3636,6 +4051,16 @@
       ],
       "default": "ALLOCATION_STATE_UNSPECIFIED",
       "description": "Delivery state of one allocation plan.\n\nAn allocation starts DRAFT. Period close moves it to a funded, slipped, or\non-hold state. Funded allocations can move to settlement and then to a final\nsettled or compensated state.\n\n - ALLOCATION_STATE_UNSPECIFIED: Default zero value. It is never returned for a stored allocation.\n - ALLOCATION_STATE_DRAFT: The plan is stored and waiting for a period close. Its funding mix is\nusually hold-funded at this point.\n - ALLOCATION_STATE_FUNDABILITY_CHECKED: The plan passed fundability checks and is ready for funding.\n - ALLOCATION_STATE_FUNDED_BY_RESERVE: The allocation was funded from pool cash or the reserve buffer without\nbridge cash.\n - ALLOCATION_STATE_FUNDED_BY_HYBRID_BRIDGE: The allocation was funded with bridge cash, usually with a mix of cash,\nreserve, and bridge parts.\n - ALLOCATION_STATE_SLIPPED_RESCHEDULED: The allocation was deferred to a later period and an immutable slip event\nwas recorded.\n - ALLOCATION_STATE_ON_HOLD: The allocation is held for a later close because liquidity was not enough\nand the slip limit was reached.\n - ALLOCATION_STATE_SETTLEMENT_PENDING: Funding completed and settlement is pending.\n - ALLOCATION_STATE_SETTLED: The allocation reached its final settled state.\n - ALLOCATION_STATE_COMPENSATED: The allocation was compensated after funding."
+    },
+    "v1ArchiveCampaignResponse": {
+      "type": "object",
+      "properties": {
+        "campaign": {
+          "$ref": "#/definitions/v1Campaign",
+          "description": "Campaign in ARCHIVED status."
+        }
+      },
+      "description": "Response with the archived campaign."
     },
     "v1AuditLog": {
       "type": "object",
@@ -3834,6 +4259,155 @@
       ],
       "default": "BRIDGE_TRANCHE_STATE_UNSPECIFIED",
       "description": "Lifecycle state of one bridge tranche.\n\nNormal flow: AVAILABLE -\u003e DRAWN -\u003e PARTIALLY_REPAID -\u003e REPAID. A tranche can\nmove to OVERDUE_ESCALATED from DRAWN or PARTIALLY_REPAID when it is overdue,\nand then back to PARTIALLY_REPAID or REPAID after payment. CAPPED_REJECTED is\nan end state for a tranche that could not be committed within the facility\ncap.\n\n - BRIDGE_TRANCHE_STATE_UNSPECIFIED: Default zero value. It is never returned for a stored tranche.\n - BRIDGE_TRANCHE_STATE_AVAILABLE: Capacity is opened and committed under the facility cap, but no cash has\nbeen drawn yet. Outstanding amount is zero.\n - BRIDGE_TRANCHE_STATE_DRAWN: Cash has been drawn. Outstanding amount equals the full principal.\n - BRIDGE_TRANCHE_STATE_PARTIALLY_REPAID: Some principal has been repaid. Outstanding amount is positive and below\nthe principal.\n - BRIDGE_TRANCHE_STATE_REPAID: The full principal has been repaid. Outstanding amount is zero.\n - BRIDGE_TRANCHE_STATE_CAPPED_REJECTED: The tranche was rejected because it exceeded the facility cap.\n - BRIDGE_TRANCHE_STATE_OVERDUE_ESCALATED: The tranche is past due and escalated for repayment priority."
+    },
+    "v1Campaign": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique campaign identifier."
+        },
+        "code": {
+          "type": "string",
+          "description": "Unique short campaign code."
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable campaign name."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional campaign description."
+        },
+        "product_type": {
+          "type": "string",
+          "description": "Product family label, such as HOUSING, VEHICLE, or SAVINGS_POOL."
+        },
+        "status": {
+          "$ref": "#/definitions/v1CampaignStatus",
+          "description": "Current lifecycle status."
+        },
+        "currency": {
+          "$ref": "#/definitions/v1CurrencySpec",
+          "description": "Currency and scale shared by every money field."
+        },
+        "term_months": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Term length in months, between 1 and 360."
+        },
+        "installment_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Monthly installment amount; term_months times this value must equal\ntarget_amount."
+        },
+        "target_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Delivery target amount."
+        },
+        "target_period": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Target delivery period between 1 and term_months."
+        },
+        "delivery_strategy": {
+          "$ref": "#/definitions/v1DeliveryStrategy",
+          "description": "Delivery strategy used when this campaign is simulated or instantiated."
+        },
+        "split_count": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Number of slices used by SPLIT strategy simulations, between 1 and 24."
+        },
+        "early_exit_allowed": {
+          "type": "boolean",
+          "description": "Whether the campaign permits early exits."
+        },
+        "transfer_allowed": {
+          "type": "boolean",
+          "description": "Whether the campaign permits quota transfers."
+        },
+        "revision_allowed": {
+          "type": "boolean",
+          "description": "Whether the campaign permits quota revisions."
+        },
+        "reserve_target": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Reserve buffer target used for liquidity simulations."
+        },
+        "bridge_cap": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Bridge facility cap used for liquidity simulations."
+        },
+        "bridge_fee_bps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Bridge fee in basis points, between 0 and 100000."
+        },
+        "policy_version": {
+          "type": "string",
+          "description": "Policy version label attached to the campaign."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time when the campaign was created."
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time when the campaign last changed."
+        }
+      },
+      "description": "Reusable savings campaign/product definition.\n\nA campaign stores the term, installment, delivery strategy, permissions,\nreserve target, and bridge assumptions used by the simulation studio and\nfuture pool templates."
+    },
+    "v1CampaignStatus": {
+      "type": "string",
+      "enum": [
+        "CAMPAIGN_STATUS_UNSPECIFIED",
+        "CAMPAIGN_STATUS_DRAFT",
+        "CAMPAIGN_STATUS_ACTIVE",
+        "CAMPAIGN_STATUS_ARCHIVED"
+      ],
+      "default": "CAMPAIGN_STATUS_UNSPECIFIED",
+      "description": "Lifecycle status of a campaign template.\n\n - CAMPAIGN_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored campaign.\n - CAMPAIGN_STATUS_DRAFT: The campaign is editable and not yet available for selection.\n - CAMPAIGN_STATUS_ACTIVE: The campaign is available for simulation and pool setup.\n - CAMPAIGN_STATUS_ARCHIVED: The campaign is kept for history and cannot be activated again."
+    },
+    "v1CampaignStudioResult": {
+      "type": "object",
+      "properties": {
+        "campaign_id": {
+          "type": "string",
+          "description": "Campaign identifier that was simulated."
+        },
+        "campaign_code": {
+          "type": "string",
+          "description": "Campaign code snapshot."
+        },
+        "campaign_name": {
+          "type": "string",
+          "description": "Campaign name snapshot."
+        },
+        "scenario": {
+          "type": "string",
+          "description": "Scenario name that was run."
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "True when every period invariant passed."
+        },
+        "fingerprint": {
+          "type": "string",
+          "description": "Stable deterministic report fingerprint."
+        },
+        "report_json": {
+          "type": "string",
+          "description": "Full simulator report as JSON text."
+        },
+        "error": {
+          "type": "string",
+          "description": "Failure detail when the run did not finish successfully."
+        }
+      },
+      "description": "Deterministic result for one campaign and scenario combination."
     },
     "v1ClosePeriodResponse": {
       "type": "object",
@@ -4348,6 +4922,116 @@
         }
       },
       "description": "Response with the registered bridge facility."
+    },
+    "v1CreateCampaignRequest": {
+      "type": "object",
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "description": "Client-supplied idempotency key. It must be non-empty."
+        },
+        "code": {
+          "type": "string",
+          "description": "Unique campaign code."
+        },
+        "name": {
+          "type": "string",
+          "description": "Campaign name."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional campaign description."
+        },
+        "product_type": {
+          "type": "string",
+          "description": "Product family label. Empty defaults to SAVINGS_POOL."
+        },
+        "currency": {
+          "$ref": "#/definitions/v1CurrencySpec",
+          "description": "Currency and scale for all money fields."
+        },
+        "term_months": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Term length in months."
+        },
+        "installment_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Monthly installment amount."
+        },
+        "target_amount": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Target delivery amount."
+        },
+        "target_period": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Target delivery period."
+        },
+        "delivery_strategy": {
+          "$ref": "#/definitions/v1DeliveryStrategy",
+          "description": "Delivery strategy."
+        },
+        "split_count": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Number of slices for SPLIT strategy; zero defaults to 2."
+        },
+        "early_exit_allowed": {
+          "type": "boolean",
+          "description": "Whether early exits are allowed."
+        },
+        "transfer_allowed": {
+          "type": "boolean",
+          "description": "Whether transfers are allowed."
+        },
+        "revision_allowed": {
+          "type": "boolean",
+          "description": "Whether revisions are allowed."
+        },
+        "reserve_target": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Reserve buffer target."
+        },
+        "bridge_cap": {
+          "$ref": "#/definitions/v1Money",
+          "description": "Bridge facility cap."
+        },
+        "bridge_fee_bps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Bridge fee in basis points."
+        },
+        "policy_version": {
+          "type": "string",
+          "description": "Policy version label."
+        }
+      },
+      "description": "Request to create a DRAFT campaign.",
+      "required": [
+        "idempotency_key",
+        "code",
+        "name",
+        "currency",
+        "term_months",
+        "installment_amount",
+        "target_amount",
+        "target_period",
+        "delivery_strategy",
+        "reserve_target",
+        "bridge_cap",
+        "policy_version"
+      ]
+    },
+    "v1CreateCampaignResponse": {
+      "type": "object",
+      "properties": {
+        "campaign": {
+          "$ref": "#/definitions/v1Campaign",
+          "description": "Newly created campaign in DRAFT status."
+        }
+      },
+      "description": "Response with the created DRAFT campaign."
     },
     "v1CreateCollateralRequest": {
       "type": "object",
@@ -5034,6 +5718,16 @@
       },
       "description": "Response with one allocation."
     },
+    "v1GetCampaignResponse": {
+      "type": "object",
+      "properties": {
+        "campaign": {
+          "$ref": "#/definitions/v1Campaign",
+          "description": "Requested campaign."
+        }
+      },
+      "description": "Response with one campaign."
+    },
     "v1GetCollateralResponse": {
       "type": "object",
       "properties": {
@@ -5433,6 +6127,24 @@
         }
       },
       "description": "Response containing bridge facilities."
+    },
+    "v1ListCampaignsResponse": {
+      "type": "object",
+      "properties": {
+        "campaigns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Campaign"
+          },
+          "description": "Matching campaigns ordered by creation time descending, then id."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset."
+        }
+      },
+      "description": "Response containing campaigns."
     },
     "v1ListCollateralsResponse": {
       "type": "object",
@@ -6757,6 +7469,62 @@
       },
       "description": "Response with the immutable revision and updated quota."
     },
+    "v1RunCampaignStudioRequest": {
+      "type": "object",
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "description": "Client-supplied idempotency key. It must be non-empty."
+        },
+        "campaign_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Campaign ids to include. When empty, every ACTIVE campaign is included."
+        },
+        "scenarios": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Scenario names to run. When empty, baseline is used."
+        },
+        "seed": {
+          "type": "string",
+          "format": "int64",
+          "description": "Deterministic simulator seed."
+        },
+        "periods": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Number of periods to close. Zero uses the simulator default of 6."
+        },
+        "participants": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Number of synthetic participants per campaign. Zero uses 6."
+        }
+      },
+      "description": "Request to compare campaign templates in the simulation studio.",
+      "required": [
+        "idempotency_key"
+      ]
+    },
+    "v1RunCampaignStudioResponse": {
+      "type": "object",
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1CampaignStudioResult"
+          },
+          "description": "Results ordered by requested campaign and scenario order."
+        }
+      },
+      "description": "Response with campaign studio comparison results."
+    },
     "v1RunDrawResponse": {
       "type": "object",
       "properties": {
@@ -7083,6 +7851,16 @@
         }
       },
       "description": "Response with the updated quota."
+    },
+    "v1UpdateCampaignResponse": {
+      "type": "object",
+      "properties": {
+        "campaign": {
+          "$ref": "#/definitions/v1Campaign",
+          "description": "Campaign after the update."
+        }
+      },
+      "description": "Response with the updated DRAFT campaign."
     },
     "v1VirtualClock": {
       "type": "object",

@@ -717,6 +717,63 @@ func (TransferState) EnumDescriptor() ([]byte, []int) {
 	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{9}
 }
 
+// Lifecycle status of a campaign template.
+type CampaignStatus int32
+
+const (
+	// Default zero value. It is never returned for a stored campaign.
+	CampaignStatus_CAMPAIGN_STATUS_UNSPECIFIED CampaignStatus = 0
+	// The campaign is editable and not yet available for selection.
+	CampaignStatus_CAMPAIGN_STATUS_DRAFT CampaignStatus = 1
+	// The campaign is available for simulation and pool setup.
+	CampaignStatus_CAMPAIGN_STATUS_ACTIVE CampaignStatus = 2
+	// The campaign is kept for history and cannot be activated again.
+	CampaignStatus_CAMPAIGN_STATUS_ARCHIVED CampaignStatus = 3
+)
+
+// Enum value maps for CampaignStatus.
+var (
+	CampaignStatus_name = map[int32]string{
+		0: "CAMPAIGN_STATUS_UNSPECIFIED",
+		1: "CAMPAIGN_STATUS_DRAFT",
+		2: "CAMPAIGN_STATUS_ACTIVE",
+		3: "CAMPAIGN_STATUS_ARCHIVED",
+	}
+	CampaignStatus_value = map[string]int32{
+		"CAMPAIGN_STATUS_UNSPECIFIED": 0,
+		"CAMPAIGN_STATUS_DRAFT":       1,
+		"CAMPAIGN_STATUS_ACTIVE":      2,
+		"CAMPAIGN_STATUS_ARCHIVED":    3,
+	}
+)
+
+func (x CampaignStatus) Enum() *CampaignStatus {
+	p := new(CampaignStatus)
+	*p = x
+	return p
+}
+
+func (x CampaignStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CampaignStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_tranche_pool_v1_pool_proto_enumTypes[10].Descriptor()
+}
+
+func (CampaignStatus) Type() protoreflect.EnumType {
+	return &file_tranche_pool_v1_pool_proto_enumTypes[10]
+}
+
+func (x CampaignStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CampaignStatus.Descriptor instead.
+func (CampaignStatus) EnumDescriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{10}
+}
+
 // One savings pool with currency, strategy, status, and date bounds.
 type Pool struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -5132,6 +5189,1167 @@ func (x *ListAllocationsResponse) GetPage() *v1.PageResponse {
 	return nil
 }
 
+// Reusable savings campaign/product definition.
+//
+// A campaign stores the term, installment, delivery strategy, permissions,
+// reserve target, and bridge assumptions used by the simulation studio and
+// future pool templates.
+type Campaign struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Unique campaign identifier.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Unique short campaign code.
+	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	// Human-readable campaign name.
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// Optional campaign description.
+	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	// Product family label, such as HOUSING, VEHICLE, or SAVINGS_POOL.
+	ProductType string `protobuf:"bytes,5,opt,name=product_type,json=productType,proto3" json:"product_type,omitempty"`
+	// Current lifecycle status.
+	Status CampaignStatus `protobuf:"varint,6,opt,name=status,proto3,enum=tranche.pool.v1.CampaignStatus" json:"status,omitempty"`
+	// Currency and scale shared by every money field.
+	Currency *v1.CurrencySpec `protobuf:"bytes,7,opt,name=currency,proto3" json:"currency,omitempty"`
+	// Term length in months, between 1 and 360.
+	TermMonths int32 `protobuf:"varint,8,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
+	// Monthly installment amount; term_months times this value must equal
+	// target_amount.
+	InstallmentAmount *v1.Money `protobuf:"bytes,9,opt,name=installment_amount,json=installmentAmount,proto3" json:"installment_amount,omitempty"`
+	// Delivery target amount.
+	TargetAmount *v1.Money `protobuf:"bytes,10,opt,name=target_amount,json=targetAmount,proto3" json:"target_amount,omitempty"`
+	// Target delivery period between 1 and term_months.
+	TargetPeriod int32 `protobuf:"varint,11,opt,name=target_period,json=targetPeriod,proto3" json:"target_period,omitempty"`
+	// Delivery strategy used when this campaign is simulated or instantiated.
+	DeliveryStrategy DeliveryStrategy `protobuf:"varint,12,opt,name=delivery_strategy,json=deliveryStrategy,proto3,enum=tranche.pool.v1.DeliveryStrategy" json:"delivery_strategy,omitempty"`
+	// Number of slices used by SPLIT strategy simulations, between 1 and 24.
+	SplitCount int32 `protobuf:"varint,13,opt,name=split_count,json=splitCount,proto3" json:"split_count,omitempty"`
+	// Whether the campaign permits early exits.
+	EarlyExitAllowed bool `protobuf:"varint,14,opt,name=early_exit_allowed,json=earlyExitAllowed,proto3" json:"early_exit_allowed,omitempty"`
+	// Whether the campaign permits quota transfers.
+	TransferAllowed bool `protobuf:"varint,15,opt,name=transfer_allowed,json=transferAllowed,proto3" json:"transfer_allowed,omitempty"`
+	// Whether the campaign permits quota revisions.
+	RevisionAllowed bool `protobuf:"varint,16,opt,name=revision_allowed,json=revisionAllowed,proto3" json:"revision_allowed,omitempty"`
+	// Reserve buffer target used for liquidity simulations.
+	ReserveTarget *v1.Money `protobuf:"bytes,17,opt,name=reserve_target,json=reserveTarget,proto3" json:"reserve_target,omitempty"`
+	// Bridge facility cap used for liquidity simulations.
+	BridgeCap *v1.Money `protobuf:"bytes,18,opt,name=bridge_cap,json=bridgeCap,proto3" json:"bridge_cap,omitempty"`
+	// Bridge fee in basis points, between 0 and 100000.
+	BridgeFeeBps int32 `protobuf:"varint,19,opt,name=bridge_fee_bps,json=bridgeFeeBps,proto3" json:"bridge_fee_bps,omitempty"`
+	// Policy version label attached to the campaign.
+	PolicyVersion string `protobuf:"bytes,20,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	// Time when the campaign was created.
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Time when the campaign last changed.
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,22,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Campaign) Reset() {
+	*x = Campaign{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Campaign) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Campaign) ProtoMessage() {}
+
+func (x *Campaign) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Campaign.ProtoReflect.Descriptor instead.
+func (*Campaign) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *Campaign) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Campaign) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *Campaign) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Campaign) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *Campaign) GetProductType() string {
+	if x != nil {
+		return x.ProductType
+	}
+	return ""
+}
+
+func (x *Campaign) GetStatus() CampaignStatus {
+	if x != nil {
+		return x.Status
+	}
+	return CampaignStatus_CAMPAIGN_STATUS_UNSPECIFIED
+}
+
+func (x *Campaign) GetCurrency() *v1.CurrencySpec {
+	if x != nil {
+		return x.Currency
+	}
+	return nil
+}
+
+func (x *Campaign) GetTermMonths() int32 {
+	if x != nil {
+		return x.TermMonths
+	}
+	return 0
+}
+
+func (x *Campaign) GetInstallmentAmount() *v1.Money {
+	if x != nil {
+		return x.InstallmentAmount
+	}
+	return nil
+}
+
+func (x *Campaign) GetTargetAmount() *v1.Money {
+	if x != nil {
+		return x.TargetAmount
+	}
+	return nil
+}
+
+func (x *Campaign) GetTargetPeriod() int32 {
+	if x != nil {
+		return x.TargetPeriod
+	}
+	return 0
+}
+
+func (x *Campaign) GetDeliveryStrategy() DeliveryStrategy {
+	if x != nil {
+		return x.DeliveryStrategy
+	}
+	return DeliveryStrategy_DELIVERY_STRATEGY_UNSPECIFIED
+}
+
+func (x *Campaign) GetSplitCount() int32 {
+	if x != nil {
+		return x.SplitCount
+	}
+	return 0
+}
+
+func (x *Campaign) GetEarlyExitAllowed() bool {
+	if x != nil {
+		return x.EarlyExitAllowed
+	}
+	return false
+}
+
+func (x *Campaign) GetTransferAllowed() bool {
+	if x != nil {
+		return x.TransferAllowed
+	}
+	return false
+}
+
+func (x *Campaign) GetRevisionAllowed() bool {
+	if x != nil {
+		return x.RevisionAllowed
+	}
+	return false
+}
+
+func (x *Campaign) GetReserveTarget() *v1.Money {
+	if x != nil {
+		return x.ReserveTarget
+	}
+	return nil
+}
+
+func (x *Campaign) GetBridgeCap() *v1.Money {
+	if x != nil {
+		return x.BridgeCap
+	}
+	return nil
+}
+
+func (x *Campaign) GetBridgeFeeBps() int32 {
+	if x != nil {
+		return x.BridgeFeeBps
+	}
+	return 0
+}
+
+func (x *Campaign) GetPolicyVersion() string {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return ""
+}
+
+func (x *Campaign) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *Campaign) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+// Request to create a DRAFT campaign.
+type CreateCampaignRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Client-supplied idempotency key. It must be non-empty.
+	IdempotencyKey string `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// Unique campaign code.
+	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
+	// Campaign name.
+	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
+	// Optional campaign description.
+	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	// Product family label. Empty defaults to SAVINGS_POOL.
+	ProductType string `protobuf:"bytes,5,opt,name=product_type,json=productType,proto3" json:"product_type,omitempty"`
+	// Currency and scale for all money fields.
+	Currency *v1.CurrencySpec `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
+	// Term length in months.
+	TermMonths int32 `protobuf:"varint,7,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
+	// Monthly installment amount.
+	InstallmentAmount *v1.Money `protobuf:"bytes,8,opt,name=installment_amount,json=installmentAmount,proto3" json:"installment_amount,omitempty"`
+	// Target delivery amount.
+	TargetAmount *v1.Money `protobuf:"bytes,9,opt,name=target_amount,json=targetAmount,proto3" json:"target_amount,omitempty"`
+	// Target delivery period.
+	TargetPeriod int32 `protobuf:"varint,10,opt,name=target_period,json=targetPeriod,proto3" json:"target_period,omitempty"`
+	// Delivery strategy.
+	DeliveryStrategy DeliveryStrategy `protobuf:"varint,11,opt,name=delivery_strategy,json=deliveryStrategy,proto3,enum=tranche.pool.v1.DeliveryStrategy" json:"delivery_strategy,omitempty"`
+	// Number of slices for SPLIT strategy; zero defaults to 2.
+	SplitCount int32 `protobuf:"varint,12,opt,name=split_count,json=splitCount,proto3" json:"split_count,omitempty"`
+	// Whether early exits are allowed.
+	EarlyExitAllowed bool `protobuf:"varint,13,opt,name=early_exit_allowed,json=earlyExitAllowed,proto3" json:"early_exit_allowed,omitempty"`
+	// Whether transfers are allowed.
+	TransferAllowed bool `protobuf:"varint,14,opt,name=transfer_allowed,json=transferAllowed,proto3" json:"transfer_allowed,omitempty"`
+	// Whether revisions are allowed.
+	RevisionAllowed bool `protobuf:"varint,15,opt,name=revision_allowed,json=revisionAllowed,proto3" json:"revision_allowed,omitempty"`
+	// Reserve buffer target.
+	ReserveTarget *v1.Money `protobuf:"bytes,16,opt,name=reserve_target,json=reserveTarget,proto3" json:"reserve_target,omitempty"`
+	// Bridge facility cap.
+	BridgeCap *v1.Money `protobuf:"bytes,17,opt,name=bridge_cap,json=bridgeCap,proto3" json:"bridge_cap,omitempty"`
+	// Bridge fee in basis points.
+	BridgeFeeBps int32 `protobuf:"varint,18,opt,name=bridge_fee_bps,json=bridgeFeeBps,proto3" json:"bridge_fee_bps,omitempty"`
+	// Policy version label.
+	PolicyVersion string `protobuf:"bytes,19,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateCampaignRequest) Reset() {
+	*x = CreateCampaignRequest{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[59]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateCampaignRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateCampaignRequest) ProtoMessage() {}
+
+func (x *CreateCampaignRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[59]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateCampaignRequest.ProtoReflect.Descriptor instead.
+func (*CreateCampaignRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{59}
+}
+
+func (x *CreateCampaignRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *CreateCampaignRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *CreateCampaignRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CreateCampaignRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *CreateCampaignRequest) GetProductType() string {
+	if x != nil {
+		return x.ProductType
+	}
+	return ""
+}
+
+func (x *CreateCampaignRequest) GetCurrency() *v1.CurrencySpec {
+	if x != nil {
+		return x.Currency
+	}
+	return nil
+}
+
+func (x *CreateCampaignRequest) GetTermMonths() int32 {
+	if x != nil {
+		return x.TermMonths
+	}
+	return 0
+}
+
+func (x *CreateCampaignRequest) GetInstallmentAmount() *v1.Money {
+	if x != nil {
+		return x.InstallmentAmount
+	}
+	return nil
+}
+
+func (x *CreateCampaignRequest) GetTargetAmount() *v1.Money {
+	if x != nil {
+		return x.TargetAmount
+	}
+	return nil
+}
+
+func (x *CreateCampaignRequest) GetTargetPeriod() int32 {
+	if x != nil {
+		return x.TargetPeriod
+	}
+	return 0
+}
+
+func (x *CreateCampaignRequest) GetDeliveryStrategy() DeliveryStrategy {
+	if x != nil {
+		return x.DeliveryStrategy
+	}
+	return DeliveryStrategy_DELIVERY_STRATEGY_UNSPECIFIED
+}
+
+func (x *CreateCampaignRequest) GetSplitCount() int32 {
+	if x != nil {
+		return x.SplitCount
+	}
+	return 0
+}
+
+func (x *CreateCampaignRequest) GetEarlyExitAllowed() bool {
+	if x != nil {
+		return x.EarlyExitAllowed
+	}
+	return false
+}
+
+func (x *CreateCampaignRequest) GetTransferAllowed() bool {
+	if x != nil {
+		return x.TransferAllowed
+	}
+	return false
+}
+
+func (x *CreateCampaignRequest) GetRevisionAllowed() bool {
+	if x != nil {
+		return x.RevisionAllowed
+	}
+	return false
+}
+
+func (x *CreateCampaignRequest) GetReserveTarget() *v1.Money {
+	if x != nil {
+		return x.ReserveTarget
+	}
+	return nil
+}
+
+func (x *CreateCampaignRequest) GetBridgeCap() *v1.Money {
+	if x != nil {
+		return x.BridgeCap
+	}
+	return nil
+}
+
+func (x *CreateCampaignRequest) GetBridgeFeeBps() int32 {
+	if x != nil {
+		return x.BridgeFeeBps
+	}
+	return 0
+}
+
+func (x *CreateCampaignRequest) GetPolicyVersion() string {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return ""
+}
+
+// Response with the created DRAFT campaign.
+type CreateCampaignResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Newly created campaign in DRAFT status.
+	Campaign      *Campaign `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateCampaignResponse) Reset() {
+	*x = CreateCampaignResponse{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[60]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateCampaignResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateCampaignResponse) ProtoMessage() {}
+
+func (x *CreateCampaignResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[60]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateCampaignResponse.ProtoReflect.Descriptor instead.
+func (*CreateCampaignResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{60}
+}
+
+func (x *CreateCampaignResponse) GetCampaign() *Campaign {
+	if x != nil {
+		return x.Campaign
+	}
+	return nil
+}
+
+// Request to list campaigns.
+type ListCampaignsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional status filter. UNSPECIFIED returns campaigns in every status.
+	Status CampaignStatus `protobuf:"varint,1,opt,name=status,proto3,enum=tranche.pool.v1.CampaignStatus" json:"status,omitempty"`
+	// Optional pagination input reserved for future pagination.
+	Page          *v1.PageRequest `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCampaignsRequest) Reset() {
+	*x = ListCampaignsRequest{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[61]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCampaignsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCampaignsRequest) ProtoMessage() {}
+
+func (x *ListCampaignsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[61]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCampaignsRequest.ProtoReflect.Descriptor instead.
+func (*ListCampaignsRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *ListCampaignsRequest) GetStatus() CampaignStatus {
+	if x != nil {
+		return x.Status
+	}
+	return CampaignStatus_CAMPAIGN_STATUS_UNSPECIFIED
+}
+
+func (x *ListCampaignsRequest) GetPage() *v1.PageRequest {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+// Response containing campaigns.
+type ListCampaignsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Matching campaigns ordered by creation time descending, then id.
+	Campaigns []*Campaign `protobuf:"bytes,1,rep,name=campaigns,proto3" json:"campaigns,omitempty"`
+	// Page metadata. The current handler leaves this unset.
+	Page          *v1.PageResponse `protobuf:"bytes,2,opt,name=page,proto3" json:"page,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListCampaignsResponse) Reset() {
+	*x = ListCampaignsResponse{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListCampaignsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListCampaignsResponse) ProtoMessage() {}
+
+func (x *ListCampaignsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListCampaignsResponse.ProtoReflect.Descriptor instead.
+func (*ListCampaignsResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *ListCampaignsResponse) GetCampaigns() []*Campaign {
+	if x != nil {
+		return x.Campaigns
+	}
+	return nil
+}
+
+func (x *ListCampaignsResponse) GetPage() *v1.PageResponse {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+// Request to read one campaign.
+type GetCampaignRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Campaign identifier.
+	CampaignId    string `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCampaignRequest) Reset() {
+	*x = GetCampaignRequest{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCampaignRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCampaignRequest) ProtoMessage() {}
+
+func (x *GetCampaignRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCampaignRequest.ProtoReflect.Descriptor instead.
+func (*GetCampaignRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *GetCampaignRequest) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+// Response with one campaign.
+type GetCampaignResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Requested campaign.
+	Campaign      *Campaign `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCampaignResponse) Reset() {
+	*x = GetCampaignResponse{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCampaignResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCampaignResponse) ProtoMessage() {}
+
+func (x *GetCampaignResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCampaignResponse.ProtoReflect.Descriptor instead.
+func (*GetCampaignResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *GetCampaignResponse) GetCampaign() *Campaign {
+	if x != nil {
+		return x.Campaign
+	}
+	return nil
+}
+
+// Request to update a DRAFT campaign.
+type UpdateCampaignRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Campaign identifier.
+	CampaignId string `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	// Client-supplied idempotency key.
+	IdempotencyKey string `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	// Unique campaign code.
+	Code string `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
+	// Campaign name.
+	Name string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	// Optional campaign description.
+	Description string `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
+	// Product family label. Empty defaults to SAVINGS_POOL.
+	ProductType string `protobuf:"bytes,6,opt,name=product_type,json=productType,proto3" json:"product_type,omitempty"`
+	// Currency and scale for all money fields.
+	Currency *v1.CurrencySpec `protobuf:"bytes,7,opt,name=currency,proto3" json:"currency,omitempty"`
+	// Term length in months.
+	TermMonths int32 `protobuf:"varint,8,opt,name=term_months,json=termMonths,proto3" json:"term_months,omitempty"`
+	// Monthly installment amount.
+	InstallmentAmount *v1.Money `protobuf:"bytes,9,opt,name=installment_amount,json=installmentAmount,proto3" json:"installment_amount,omitempty"`
+	// Target delivery amount.
+	TargetAmount *v1.Money `protobuf:"bytes,10,opt,name=target_amount,json=targetAmount,proto3" json:"target_amount,omitempty"`
+	// Target delivery period.
+	TargetPeriod int32 `protobuf:"varint,11,opt,name=target_period,json=targetPeriod,proto3" json:"target_period,omitempty"`
+	// Delivery strategy.
+	DeliveryStrategy DeliveryStrategy `protobuf:"varint,12,opt,name=delivery_strategy,json=deliveryStrategy,proto3,enum=tranche.pool.v1.DeliveryStrategy" json:"delivery_strategy,omitempty"`
+	// Number of slices for SPLIT strategy; zero defaults to 2.
+	SplitCount int32 `protobuf:"varint,13,opt,name=split_count,json=splitCount,proto3" json:"split_count,omitempty"`
+	// Whether early exits are allowed.
+	EarlyExitAllowed bool `protobuf:"varint,14,opt,name=early_exit_allowed,json=earlyExitAllowed,proto3" json:"early_exit_allowed,omitempty"`
+	// Whether transfers are allowed.
+	TransferAllowed bool `protobuf:"varint,15,opt,name=transfer_allowed,json=transferAllowed,proto3" json:"transfer_allowed,omitempty"`
+	// Whether revisions are allowed.
+	RevisionAllowed bool `protobuf:"varint,16,opt,name=revision_allowed,json=revisionAllowed,proto3" json:"revision_allowed,omitempty"`
+	// Reserve buffer target.
+	ReserveTarget *v1.Money `protobuf:"bytes,17,opt,name=reserve_target,json=reserveTarget,proto3" json:"reserve_target,omitempty"`
+	// Bridge facility cap.
+	BridgeCap *v1.Money `protobuf:"bytes,18,opt,name=bridge_cap,json=bridgeCap,proto3" json:"bridge_cap,omitempty"`
+	// Bridge fee in basis points.
+	BridgeFeeBps int32 `protobuf:"varint,19,opt,name=bridge_fee_bps,json=bridgeFeeBps,proto3" json:"bridge_fee_bps,omitempty"`
+	// Policy version label.
+	PolicyVersion string `protobuf:"bytes,20,opt,name=policy_version,json=policyVersion,proto3" json:"policy_version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateCampaignRequest) Reset() {
+	*x = UpdateCampaignRequest{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateCampaignRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateCampaignRequest) ProtoMessage() {}
+
+func (x *UpdateCampaignRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateCampaignRequest.ProtoReflect.Descriptor instead.
+func (*UpdateCampaignRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *UpdateCampaignRequest) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+func (x *UpdateCampaignRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+func (x *UpdateCampaignRequest) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *UpdateCampaignRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *UpdateCampaignRequest) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *UpdateCampaignRequest) GetProductType() string {
+	if x != nil {
+		return x.ProductType
+	}
+	return ""
+}
+
+func (x *UpdateCampaignRequest) GetCurrency() *v1.CurrencySpec {
+	if x != nil {
+		return x.Currency
+	}
+	return nil
+}
+
+func (x *UpdateCampaignRequest) GetTermMonths() int32 {
+	if x != nil {
+		return x.TermMonths
+	}
+	return 0
+}
+
+func (x *UpdateCampaignRequest) GetInstallmentAmount() *v1.Money {
+	if x != nil {
+		return x.InstallmentAmount
+	}
+	return nil
+}
+
+func (x *UpdateCampaignRequest) GetTargetAmount() *v1.Money {
+	if x != nil {
+		return x.TargetAmount
+	}
+	return nil
+}
+
+func (x *UpdateCampaignRequest) GetTargetPeriod() int32 {
+	if x != nil {
+		return x.TargetPeriod
+	}
+	return 0
+}
+
+func (x *UpdateCampaignRequest) GetDeliveryStrategy() DeliveryStrategy {
+	if x != nil {
+		return x.DeliveryStrategy
+	}
+	return DeliveryStrategy_DELIVERY_STRATEGY_UNSPECIFIED
+}
+
+func (x *UpdateCampaignRequest) GetSplitCount() int32 {
+	if x != nil {
+		return x.SplitCount
+	}
+	return 0
+}
+
+func (x *UpdateCampaignRequest) GetEarlyExitAllowed() bool {
+	if x != nil {
+		return x.EarlyExitAllowed
+	}
+	return false
+}
+
+func (x *UpdateCampaignRequest) GetTransferAllowed() bool {
+	if x != nil {
+		return x.TransferAllowed
+	}
+	return false
+}
+
+func (x *UpdateCampaignRequest) GetRevisionAllowed() bool {
+	if x != nil {
+		return x.RevisionAllowed
+	}
+	return false
+}
+
+func (x *UpdateCampaignRequest) GetReserveTarget() *v1.Money {
+	if x != nil {
+		return x.ReserveTarget
+	}
+	return nil
+}
+
+func (x *UpdateCampaignRequest) GetBridgeCap() *v1.Money {
+	if x != nil {
+		return x.BridgeCap
+	}
+	return nil
+}
+
+func (x *UpdateCampaignRequest) GetBridgeFeeBps() int32 {
+	if x != nil {
+		return x.BridgeFeeBps
+	}
+	return 0
+}
+
+func (x *UpdateCampaignRequest) GetPolicyVersion() string {
+	if x != nil {
+		return x.PolicyVersion
+	}
+	return ""
+}
+
+// Response with the updated DRAFT campaign.
+type UpdateCampaignResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Campaign after the update.
+	Campaign      *Campaign `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateCampaignResponse) Reset() {
+	*x = UpdateCampaignResponse{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateCampaignResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateCampaignResponse) ProtoMessage() {}
+
+func (x *UpdateCampaignResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateCampaignResponse.ProtoReflect.Descriptor instead.
+func (*UpdateCampaignResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *UpdateCampaignResponse) GetCampaign() *Campaign {
+	if x != nil {
+		return x.Campaign
+	}
+	return nil
+}
+
+// Request to activate a DRAFT campaign.
+type ActivateCampaignRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Campaign identifier.
+	CampaignId string `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	// Client-supplied idempotency key.
+	IdempotencyKey string `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ActivateCampaignRequest) Reset() {
+	*x = ActivateCampaignRequest{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ActivateCampaignRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ActivateCampaignRequest) ProtoMessage() {}
+
+func (x *ActivateCampaignRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ActivateCampaignRequest.ProtoReflect.Descriptor instead.
+func (*ActivateCampaignRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *ActivateCampaignRequest) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+func (x *ActivateCampaignRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+// Response with the activated campaign.
+type ActivateCampaignResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Campaign in ACTIVE status.
+	Campaign      *Campaign `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ActivateCampaignResponse) Reset() {
+	*x = ActivateCampaignResponse{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ActivateCampaignResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ActivateCampaignResponse) ProtoMessage() {}
+
+func (x *ActivateCampaignResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ActivateCampaignResponse.ProtoReflect.Descriptor instead.
+func (*ActivateCampaignResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *ActivateCampaignResponse) GetCampaign() *Campaign {
+	if x != nil {
+		return x.Campaign
+	}
+	return nil
+}
+
+// Request to archive a campaign.
+type ArchiveCampaignRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Campaign identifier.
+	CampaignId string `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	// Client-supplied idempotency key.
+	IdempotencyKey string `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ArchiveCampaignRequest) Reset() {
+	*x = ArchiveCampaignRequest{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArchiveCampaignRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArchiveCampaignRequest) ProtoMessage() {}
+
+func (x *ArchiveCampaignRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ArchiveCampaignRequest.ProtoReflect.Descriptor instead.
+func (*ArchiveCampaignRequest) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *ArchiveCampaignRequest) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+func (x *ArchiveCampaignRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+// Response with the archived campaign.
+type ArchiveCampaignResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Campaign in ARCHIVED status.
+	Campaign      *Campaign `protobuf:"bytes,1,opt,name=campaign,proto3" json:"campaign,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ArchiveCampaignResponse) Reset() {
+	*x = ArchiveCampaignResponse{}
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ArchiveCampaignResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ArchiveCampaignResponse) ProtoMessage() {}
+
+func (x *ArchiveCampaignResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_tranche_pool_v1_pool_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ArchiveCampaignResponse.ProtoReflect.Descriptor instead.
+func (*ArchiveCampaignResponse) Descriptor() ([]byte, []int) {
+	return file_tranche_pool_v1_pool_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *ArchiveCampaignResponse) GetCampaign() *Campaign {
+	if x != nil {
+		return x.Campaign
+	}
+	return nil
+}
+
 var File_tranche_pool_v1_pool_proto protoreflect.FileDescriptor
 
 const file_tranche_pool_v1_pool_proto_rawDesc = "" +
@@ -5477,7 +6695,113 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\x04page\x18\x03 \x01(\v2\x1e.tranche.common.v1.PageRequestR\x04page\"\x91\x01\n" +
 	"\x17ListAllocationsResponse\x12A\n" +
 	"\vallocations\x18\x01 \x03(\v2\x1f.tranche.pool.v1.PoolAllocationR\vallocations\x123\n" +
-	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page*\xd5\x01\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page\"\xfd\a\n" +
+	"\bCampaign\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12!\n" +
+	"\fproduct_type\x18\x05 \x01(\tR\vproductType\x127\n" +
+	"\x06status\x18\x06 \x01(\x0e2\x1f.tranche.pool.v1.CampaignStatusR\x06status\x12;\n" +
+	"\bcurrency\x18\a \x01(\v2\x1f.tranche.common.v1.CurrencySpecR\bcurrency\x12\x1f\n" +
+	"\vterm_months\x18\b \x01(\x05R\n" +
+	"termMonths\x12G\n" +
+	"\x12installment_amount\x18\t \x01(\v2\x18.tranche.common.v1.MoneyR\x11installmentAmount\x12=\n" +
+	"\rtarget_amount\x18\n" +
+	" \x01(\v2\x18.tranche.common.v1.MoneyR\ftargetAmount\x12#\n" +
+	"\rtarget_period\x18\v \x01(\x05R\ftargetPeriod\x12N\n" +
+	"\x11delivery_strategy\x18\f \x01(\x0e2!.tranche.pool.v1.DeliveryStrategyR\x10deliveryStrategy\x12\x1f\n" +
+	"\vsplit_count\x18\r \x01(\x05R\n" +
+	"splitCount\x12,\n" +
+	"\x12early_exit_allowed\x18\x0e \x01(\bR\x10earlyExitAllowed\x12)\n" +
+	"\x10transfer_allowed\x18\x0f \x01(\bR\x0ftransferAllowed\x12)\n" +
+	"\x10revision_allowed\x18\x10 \x01(\bR\x0frevisionAllowed\x12?\n" +
+	"\x0ereserve_target\x18\x11 \x01(\v2\x18.tranche.common.v1.MoneyR\rreserveTarget\x127\n" +
+	"\n" +
+	"bridge_cap\x18\x12 \x01(\v2\x18.tranche.common.v1.MoneyR\tbridgeCap\x12$\n" +
+	"\x0ebridge_fee_bps\x18\x13 \x01(\x05R\fbridgeFeeBps\x12%\n" +
+	"\x0epolicy_version\x18\x14 \x01(\tR\rpolicyVersion\x129\n" +
+	"\n" +
+	"created_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"\n" +
+	"updated_at\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xbc\a\n" +
+	"\x15CreateCampaignRequest\x12-\n" +
+	"\x0fidempotency_key\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12\x18\n" +
+	"\x04code\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04code\x12\x18\n" +
+	"\x04name\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04name\x12 \n" +
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x12!\n" +
+	"\fproduct_type\x18\x05 \x01(\tR\vproductType\x12A\n" +
+	"\bcurrency\x18\x06 \x01(\v2\x1f.tranche.common.v1.CurrencySpecB\x04\xe2A\x01\x02R\bcurrency\x12%\n" +
+	"\vterm_months\x18\a \x01(\x05B\x04\xe2A\x01\x02R\n" +
+	"termMonths\x12M\n" +
+	"\x12installment_amount\x18\b \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\x11installmentAmount\x12C\n" +
+	"\rtarget_amount\x18\t \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\ftargetAmount\x12)\n" +
+	"\rtarget_period\x18\n" +
+	" \x01(\x05B\x04\xe2A\x01\x02R\ftargetPeriod\x12T\n" +
+	"\x11delivery_strategy\x18\v \x01(\x0e2!.tranche.pool.v1.DeliveryStrategyB\x04\xe2A\x01\x02R\x10deliveryStrategy\x12\x1f\n" +
+	"\vsplit_count\x18\f \x01(\x05R\n" +
+	"splitCount\x12,\n" +
+	"\x12early_exit_allowed\x18\r \x01(\bR\x10earlyExitAllowed\x12)\n" +
+	"\x10transfer_allowed\x18\x0e \x01(\bR\x0ftransferAllowed\x12)\n" +
+	"\x10revision_allowed\x18\x0f \x01(\bR\x0frevisionAllowed\x12E\n" +
+	"\x0ereserve_target\x18\x10 \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\rreserveTarget\x12=\n" +
+	"\n" +
+	"bridge_cap\x18\x11 \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\tbridgeCap\x12$\n" +
+	"\x0ebridge_fee_bps\x18\x12 \x01(\x05R\fbridgeFeeBps\x12+\n" +
+	"\x0epolicy_version\x18\x13 \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\"O\n" +
+	"\x16CreateCampaignResponse\x125\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"\x83\x01\n" +
+	"\x14ListCampaignsRequest\x127\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x1f.tranche.pool.v1.CampaignStatusR\x06status\x122\n" +
+	"\x04page\x18\x02 \x01(\v2\x1e.tranche.common.v1.PageRequestR\x04page\"\x85\x01\n" +
+	"\x15ListCampaignsResponse\x127\n" +
+	"\tcampaigns\x18\x01 \x03(\v2\x19.tranche.pool.v1.CampaignR\tcampaigns\x123\n" +
+	"\x04page\x18\x02 \x01(\v2\x1f.tranche.common.v1.PageResponseR\x04page\";\n" +
+	"\x12GetCampaignRequest\x12%\n" +
+	"\vcampaign_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +
+	"campaignId\"L\n" +
+	"\x13GetCampaignResponse\x125\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"\xe3\a\n" +
+	"\x15UpdateCampaignRequest\x12%\n" +
+	"\vcampaign_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +
+	"campaignId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\x12\x18\n" +
+	"\x04code\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04code\x12\x18\n" +
+	"\x04name\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\x04name\x12 \n" +
+	"\vdescription\x18\x05 \x01(\tR\vdescription\x12!\n" +
+	"\fproduct_type\x18\x06 \x01(\tR\vproductType\x12A\n" +
+	"\bcurrency\x18\a \x01(\v2\x1f.tranche.common.v1.CurrencySpecB\x04\xe2A\x01\x02R\bcurrency\x12%\n" +
+	"\vterm_months\x18\b \x01(\x05B\x04\xe2A\x01\x02R\n" +
+	"termMonths\x12M\n" +
+	"\x12installment_amount\x18\t \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\x11installmentAmount\x12C\n" +
+	"\rtarget_amount\x18\n" +
+	" \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\ftargetAmount\x12)\n" +
+	"\rtarget_period\x18\v \x01(\x05B\x04\xe2A\x01\x02R\ftargetPeriod\x12T\n" +
+	"\x11delivery_strategy\x18\f \x01(\x0e2!.tranche.pool.v1.DeliveryStrategyB\x04\xe2A\x01\x02R\x10deliveryStrategy\x12\x1f\n" +
+	"\vsplit_count\x18\r \x01(\x05R\n" +
+	"splitCount\x12,\n" +
+	"\x12early_exit_allowed\x18\x0e \x01(\bR\x10earlyExitAllowed\x12)\n" +
+	"\x10transfer_allowed\x18\x0f \x01(\bR\x0ftransferAllowed\x12)\n" +
+	"\x10revision_allowed\x18\x10 \x01(\bR\x0frevisionAllowed\x12E\n" +
+	"\x0ereserve_target\x18\x11 \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\rreserveTarget\x12=\n" +
+	"\n" +
+	"bridge_cap\x18\x12 \x01(\v2\x18.tranche.common.v1.MoneyB\x04\xe2A\x01\x02R\tbridgeCap\x12$\n" +
+	"\x0ebridge_fee_bps\x18\x13 \x01(\x05R\fbridgeFeeBps\x12+\n" +
+	"\x0epolicy_version\x18\x14 \x01(\tB\x04\xe2A\x01\x02R\rpolicyVersion\"O\n" +
+	"\x16UpdateCampaignResponse\x125\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"o\n" +
+	"\x17ActivateCampaignRequest\x12%\n" +
+	"\vcampaign_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +
+	"campaignId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\"Q\n" +
+	"\x18ActivateCampaignResponse\x125\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign\"n\n" +
+	"\x16ArchiveCampaignRequest\x12%\n" +
+	"\vcampaign_id\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\n" +
+	"campaignId\x12-\n" +
+	"\x0fidempotency_key\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x0eidempotencyKey\"P\n" +
+	"\x17ArchiveCampaignResponse\x125\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x19.tranche.pool.v1.CampaignR\bcampaign*\xd5\x01\n" +
 	"\x10DeliveryStrategy\x12!\n" +
 	"\x1dDELIVERY_STRATEGY_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19DELIVERY_STRATEGY_LOTTERY\x10\x01\x12 \n" +
@@ -5550,7 +6874,12 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\"TRANSFER_STATE_COLLATERAL_VERIFIED\x10\x02\x12\x1b\n" +
 	"\x17TRANSFER_STATE_APPROVED\x10\x03\x12\x1c\n" +
 	"\x18TRANSFER_STATE_COMPLETED\x10\x04\x12\x1c\n" +
-	"\x18TRANSFER_STATE_CANCELLED\x10\x052\x99\x16\n" +
+	"\x18TRANSFER_STATE_CANCELLED\x10\x05*\x86\x01\n" +
+	"\x0eCampaignStatus\x12\x1f\n" +
+	"\x1bCAMPAIGN_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15CAMPAIGN_STATUS_DRAFT\x10\x01\x12\x1a\n" +
+	"\x16CAMPAIGN_STATUS_ACTIVE\x10\x02\x12\x1c\n" +
+	"\x18CAMPAIGN_STATUS_ARCHIVED\x10\x032\xd1\x1c\n" +
 	"\vPoolService\x12k\n" +
 	"\n" +
 	"CreatePool\x12\".tranche.pool.v1.CreatePoolRequest\x1a#.tranche.pool.v1.CreatePoolResponse\"\x14\x82\xd3\xe4\x93\x02\x0e:\x01*\"\t/v1/pools\x12i\n" +
@@ -5576,7 +6905,13 @@ const file_tranche_pool_v1_pool_proto_rawDesc = "" +
 	"\rGetAllocation\x12%.tranche.pool.v1.GetAllocationRequest\x1a&.tranche.pool.v1.GetAllocationResponse\"'\x82\xd3\xe4\x93\x02!\x12\x1f/v1/allocations/{allocation_id}\x12}\n" +
 	"\x0fListAllocations\x12'.tranche.pool.v1.ListAllocationsRequest\x1a(.tranche.pool.v1.ListAllocationsResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/allocations\x12i\n" +
 	"\aGetExit\x12\x1f.tranche.pool.v1.GetExitRequest\x1a .tranche.pool.v1.GetExitResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/exits/{exit_id}\x12}\n" +
-	"\vGetTransfer\x12#.tranche.pool.v1.GetTransferRequest\x1a$.tranche.pool.v1.GetTransferResponse\"#\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/transfers/{transfer_id}B>Z<github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1;poolv1b\x06proto3"
+	"\vGetTransfer\x12#.tranche.pool.v1.GetTransferRequest\x1a$.tranche.pool.v1.GetTransferResponse\"#\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/transfers/{transfer_id}\x12{\n" +
+	"\x0eCreateCampaign\x12&.tranche.pool.v1.CreateCampaignRequest\x1a'.tranche.pool.v1.CreateCampaignResponse\"\x18\x82\xd3\xe4\x93\x02\x12:\x01*\"\r/v1/campaigns\x12u\n" +
+	"\rListCampaigns\x12%.tranche.pool.v1.ListCampaignsRequest\x1a&.tranche.pool.v1.ListCampaignsResponse\"\x15\x82\xd3\xe4\x93\x02\x0f\x12\r/v1/campaigns\x12}\n" +
+	"\vGetCampaign\x12#.tranche.pool.v1.GetCampaignRequest\x1a$.tranche.pool.v1.GetCampaignResponse\"#\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/campaigns/{campaign_id}\x12\x90\x01\n" +
+	"\x0eUpdateCampaign\x12&.tranche.pool.v1.UpdateCampaignRequest\x1a'.tranche.pool.v1.UpdateCampaignResponse\"-\x82\xd3\xe4\x93\x02':\x01*\"\"/v1/campaigns/{campaign_id}/update\x12\x98\x01\n" +
+	"\x10ActivateCampaign\x12(.tranche.pool.v1.ActivateCampaignRequest\x1a).tranche.pool.v1.ActivateCampaignResponse\"/\x82\xd3\xe4\x93\x02):\x01*\"$/v1/campaigns/{campaign_id}/activate\x12\x94\x01\n" +
+	"\x0fArchiveCampaign\x12'.tranche.pool.v1.ArchiveCampaignRequest\x1a(.tranche.pool.v1.ArchiveCampaignResponse\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/campaigns/{campaign_id}/archiveB>Z<github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1;poolv1b\x06proto3"
 
 var (
 	file_tranche_pool_v1_pool_proto_rawDescOnce sync.Once
@@ -5590,8 +6925,8 @@ func file_tranche_pool_v1_pool_proto_rawDescGZIP() []byte {
 	return file_tranche_pool_v1_pool_proto_rawDescData
 }
 
-var file_tranche_pool_v1_pool_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_tranche_pool_v1_pool_proto_msgTypes = make([]protoimpl.MessageInfo, 58)
+var file_tranche_pool_v1_pool_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
+var file_tranche_pool_v1_pool_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
 var file_tranche_pool_v1_pool_proto_goTypes = []any{
 	(DeliveryStrategy)(0),                 // 0: tranche.pool.v1.DeliveryStrategy
 	(PoolStatus)(0),                       // 1: tranche.pool.v1.PoolStatus
@@ -5603,234 +6938,290 @@ var file_tranche_pool_v1_pool_proto_goTypes = []any{
 	(InstallmentStatus)(0),                // 7: tranche.pool.v1.InstallmentStatus
 	(TransferFeePayer)(0),                 // 8: tranche.pool.v1.TransferFeePayer
 	(TransferState)(0),                    // 9: tranche.pool.v1.TransferState
-	(*Pool)(nil),                          // 10: tranche.pool.v1.Pool
-	(*Quota)(nil),                         // 11: tranche.pool.v1.Quota
-	(*FundingMix)(nil),                    // 12: tranche.pool.v1.FundingMix
-	(*AllocationCondition)(nil),           // 13: tranche.pool.v1.AllocationCondition
-	(*AllocationPlan)(nil),                // 14: tranche.pool.v1.AllocationPlan
-	(*PoolAllocation)(nil),                // 15: tranche.pool.v1.PoolAllocation
-	(*LotteryDrawEntry)(nil),              // 16: tranche.pool.v1.LotteryDrawEntry
-	(*LotteryDraw)(nil),                   // 17: tranche.pool.v1.LotteryDraw
-	(*QuotaRevision)(nil),                 // 18: tranche.pool.v1.QuotaRevision
-	(*ExitInstallment)(nil),               // 19: tranche.pool.v1.ExitInstallment
-	(*QuotaExit)(nil),                     // 20: tranche.pool.v1.QuotaExit
-	(*QuotaTransfer)(nil),                 // 21: tranche.pool.v1.QuotaTransfer
-	(*CreatePoolRequest)(nil),             // 22: tranche.pool.v1.CreatePoolRequest
-	(*CreatePoolResponse)(nil),            // 23: tranche.pool.v1.CreatePoolResponse
-	(*GetPoolRequest)(nil),                // 24: tranche.pool.v1.GetPoolRequest
-	(*GetPoolResponse)(nil),               // 25: tranche.pool.v1.GetPoolResponse
-	(*CreateQuotaRequest)(nil),            // 26: tranche.pool.v1.CreateQuotaRequest
-	(*CreateQuotaResponse)(nil),           // 27: tranche.pool.v1.CreateQuotaResponse
-	(*GetQuotaRequest)(nil),               // 28: tranche.pool.v1.GetQuotaRequest
-	(*GetQuotaResponse)(nil),              // 29: tranche.pool.v1.GetQuotaResponse
-	(*RunDrawRequest)(nil),                // 30: tranche.pool.v1.RunDrawRequest
-	(*RunDrawResponse)(nil),               // 31: tranche.pool.v1.RunDrawResponse
-	(*CreateAllocationRequest)(nil),       // 32: tranche.pool.v1.CreateAllocationRequest
-	(*CreateAllocationResponse)(nil),      // 33: tranche.pool.v1.CreateAllocationResponse
-	(*ReviseQuotaRequest)(nil),            // 34: tranche.pool.v1.ReviseQuotaRequest
-	(*ReviseQuotaResponse)(nil),           // 35: tranche.pool.v1.ReviseQuotaResponse
-	(*RequestExitRequest)(nil),            // 36: tranche.pool.v1.RequestExitRequest
-	(*RequestExitResponse)(nil),           // 37: tranche.pool.v1.RequestExitResponse
-	(*SettleExitInstallmentRequest)(nil),  // 38: tranche.pool.v1.SettleExitInstallmentRequest
-	(*SettleExitInstallmentResponse)(nil), // 39: tranche.pool.v1.SettleExitInstallmentResponse
-	(*TransferQuotaRequest)(nil),          // 40: tranche.pool.v1.TransferQuotaRequest
-	(*TransferQuotaResponse)(nil),         // 41: tranche.pool.v1.TransferQuotaResponse
-	(*Schedule)(nil),                      // 42: tranche.pool.v1.Schedule
-	(*ActivatePoolRequest)(nil),           // 43: tranche.pool.v1.ActivatePoolRequest
-	(*ActivatePoolResponse)(nil),          // 44: tranche.pool.v1.ActivatePoolResponse
-	(*ClosePoolRequest)(nil),              // 45: tranche.pool.v1.ClosePoolRequest
-	(*ClosePoolResponse)(nil),             // 46: tranche.pool.v1.ClosePoolResponse
-	(*TransitionQuotaStateRequest)(nil),   // 47: tranche.pool.v1.TransitionQuotaStateRequest
-	(*TransitionQuotaStateResponse)(nil),  // 48: tranche.pool.v1.TransitionQuotaStateResponse
-	(*ListSchedulesRequest)(nil),          // 49: tranche.pool.v1.ListSchedulesRequest
-	(*ListSchedulesResponse)(nil),         // 50: tranche.pool.v1.ListSchedulesResponse
-	(*GetDrawRequest)(nil),                // 51: tranche.pool.v1.GetDrawRequest
-	(*GetDrawResponse)(nil),               // 52: tranche.pool.v1.GetDrawResponse
-	(*GetAllocationRequest)(nil),          // 53: tranche.pool.v1.GetAllocationRequest
-	(*GetAllocationResponse)(nil),         // 54: tranche.pool.v1.GetAllocationResponse
-	(*GetExitRequest)(nil),                // 55: tranche.pool.v1.GetExitRequest
-	(*GetExitResponse)(nil),               // 56: tranche.pool.v1.GetExitResponse
-	(*GetTransferRequest)(nil),            // 57: tranche.pool.v1.GetTransferRequest
-	(*GetTransferResponse)(nil),           // 58: tranche.pool.v1.GetTransferResponse
-	(*QuotaPayment)(nil),                  // 59: tranche.pool.v1.QuotaPayment
-	(*RecordQuotaPaymentRequest)(nil),     // 60: tranche.pool.v1.RecordQuotaPaymentRequest
-	(*RecordQuotaPaymentResponse)(nil),    // 61: tranche.pool.v1.RecordQuotaPaymentResponse
-	(*ListPoolsRequest)(nil),              // 62: tranche.pool.v1.ListPoolsRequest
-	(*ListPoolsResponse)(nil),             // 63: tranche.pool.v1.ListPoolsResponse
-	(*ListQuotasRequest)(nil),             // 64: tranche.pool.v1.ListQuotasRequest
-	(*ListQuotasResponse)(nil),            // 65: tranche.pool.v1.ListQuotasResponse
-	(*ListAllocationsRequest)(nil),        // 66: tranche.pool.v1.ListAllocationsRequest
-	(*ListAllocationsResponse)(nil),       // 67: tranche.pool.v1.ListAllocationsResponse
-	(*v1.CurrencySpec)(nil),               // 68: tranche.common.v1.CurrencySpec
-	(*timestamppb.Timestamp)(nil),         // 69: google.protobuf.Timestamp
-	(*v1.Money)(nil),                      // 70: tranche.common.v1.Money
-	(v1.ReasonCode)(0),                    // 71: tranche.common.v1.ReasonCode
-	(*v1.PageRequest)(nil),                // 72: tranche.common.v1.PageRequest
-	(*v1.PageResponse)(nil),               // 73: tranche.common.v1.PageResponse
+	(CampaignStatus)(0),                   // 10: tranche.pool.v1.CampaignStatus
+	(*Pool)(nil),                          // 11: tranche.pool.v1.Pool
+	(*Quota)(nil),                         // 12: tranche.pool.v1.Quota
+	(*FundingMix)(nil),                    // 13: tranche.pool.v1.FundingMix
+	(*AllocationCondition)(nil),           // 14: tranche.pool.v1.AllocationCondition
+	(*AllocationPlan)(nil),                // 15: tranche.pool.v1.AllocationPlan
+	(*PoolAllocation)(nil),                // 16: tranche.pool.v1.PoolAllocation
+	(*LotteryDrawEntry)(nil),              // 17: tranche.pool.v1.LotteryDrawEntry
+	(*LotteryDraw)(nil),                   // 18: tranche.pool.v1.LotteryDraw
+	(*QuotaRevision)(nil),                 // 19: tranche.pool.v1.QuotaRevision
+	(*ExitInstallment)(nil),               // 20: tranche.pool.v1.ExitInstallment
+	(*QuotaExit)(nil),                     // 21: tranche.pool.v1.QuotaExit
+	(*QuotaTransfer)(nil),                 // 22: tranche.pool.v1.QuotaTransfer
+	(*CreatePoolRequest)(nil),             // 23: tranche.pool.v1.CreatePoolRequest
+	(*CreatePoolResponse)(nil),            // 24: tranche.pool.v1.CreatePoolResponse
+	(*GetPoolRequest)(nil),                // 25: tranche.pool.v1.GetPoolRequest
+	(*GetPoolResponse)(nil),               // 26: tranche.pool.v1.GetPoolResponse
+	(*CreateQuotaRequest)(nil),            // 27: tranche.pool.v1.CreateQuotaRequest
+	(*CreateQuotaResponse)(nil),           // 28: tranche.pool.v1.CreateQuotaResponse
+	(*GetQuotaRequest)(nil),               // 29: tranche.pool.v1.GetQuotaRequest
+	(*GetQuotaResponse)(nil),              // 30: tranche.pool.v1.GetQuotaResponse
+	(*RunDrawRequest)(nil),                // 31: tranche.pool.v1.RunDrawRequest
+	(*RunDrawResponse)(nil),               // 32: tranche.pool.v1.RunDrawResponse
+	(*CreateAllocationRequest)(nil),       // 33: tranche.pool.v1.CreateAllocationRequest
+	(*CreateAllocationResponse)(nil),      // 34: tranche.pool.v1.CreateAllocationResponse
+	(*ReviseQuotaRequest)(nil),            // 35: tranche.pool.v1.ReviseQuotaRequest
+	(*ReviseQuotaResponse)(nil),           // 36: tranche.pool.v1.ReviseQuotaResponse
+	(*RequestExitRequest)(nil),            // 37: tranche.pool.v1.RequestExitRequest
+	(*RequestExitResponse)(nil),           // 38: tranche.pool.v1.RequestExitResponse
+	(*SettleExitInstallmentRequest)(nil),  // 39: tranche.pool.v1.SettleExitInstallmentRequest
+	(*SettleExitInstallmentResponse)(nil), // 40: tranche.pool.v1.SettleExitInstallmentResponse
+	(*TransferQuotaRequest)(nil),          // 41: tranche.pool.v1.TransferQuotaRequest
+	(*TransferQuotaResponse)(nil),         // 42: tranche.pool.v1.TransferQuotaResponse
+	(*Schedule)(nil),                      // 43: tranche.pool.v1.Schedule
+	(*ActivatePoolRequest)(nil),           // 44: tranche.pool.v1.ActivatePoolRequest
+	(*ActivatePoolResponse)(nil),          // 45: tranche.pool.v1.ActivatePoolResponse
+	(*ClosePoolRequest)(nil),              // 46: tranche.pool.v1.ClosePoolRequest
+	(*ClosePoolResponse)(nil),             // 47: tranche.pool.v1.ClosePoolResponse
+	(*TransitionQuotaStateRequest)(nil),   // 48: tranche.pool.v1.TransitionQuotaStateRequest
+	(*TransitionQuotaStateResponse)(nil),  // 49: tranche.pool.v1.TransitionQuotaStateResponse
+	(*ListSchedulesRequest)(nil),          // 50: tranche.pool.v1.ListSchedulesRequest
+	(*ListSchedulesResponse)(nil),         // 51: tranche.pool.v1.ListSchedulesResponse
+	(*GetDrawRequest)(nil),                // 52: tranche.pool.v1.GetDrawRequest
+	(*GetDrawResponse)(nil),               // 53: tranche.pool.v1.GetDrawResponse
+	(*GetAllocationRequest)(nil),          // 54: tranche.pool.v1.GetAllocationRequest
+	(*GetAllocationResponse)(nil),         // 55: tranche.pool.v1.GetAllocationResponse
+	(*GetExitRequest)(nil),                // 56: tranche.pool.v1.GetExitRequest
+	(*GetExitResponse)(nil),               // 57: tranche.pool.v1.GetExitResponse
+	(*GetTransferRequest)(nil),            // 58: tranche.pool.v1.GetTransferRequest
+	(*GetTransferResponse)(nil),           // 59: tranche.pool.v1.GetTransferResponse
+	(*QuotaPayment)(nil),                  // 60: tranche.pool.v1.QuotaPayment
+	(*RecordQuotaPaymentRequest)(nil),     // 61: tranche.pool.v1.RecordQuotaPaymentRequest
+	(*RecordQuotaPaymentResponse)(nil),    // 62: tranche.pool.v1.RecordQuotaPaymentResponse
+	(*ListPoolsRequest)(nil),              // 63: tranche.pool.v1.ListPoolsRequest
+	(*ListPoolsResponse)(nil),             // 64: tranche.pool.v1.ListPoolsResponse
+	(*ListQuotasRequest)(nil),             // 65: tranche.pool.v1.ListQuotasRequest
+	(*ListQuotasResponse)(nil),            // 66: tranche.pool.v1.ListQuotasResponse
+	(*ListAllocationsRequest)(nil),        // 67: tranche.pool.v1.ListAllocationsRequest
+	(*ListAllocationsResponse)(nil),       // 68: tranche.pool.v1.ListAllocationsResponse
+	(*Campaign)(nil),                      // 69: tranche.pool.v1.Campaign
+	(*CreateCampaignRequest)(nil),         // 70: tranche.pool.v1.CreateCampaignRequest
+	(*CreateCampaignResponse)(nil),        // 71: tranche.pool.v1.CreateCampaignResponse
+	(*ListCampaignsRequest)(nil),          // 72: tranche.pool.v1.ListCampaignsRequest
+	(*ListCampaignsResponse)(nil),         // 73: tranche.pool.v1.ListCampaignsResponse
+	(*GetCampaignRequest)(nil),            // 74: tranche.pool.v1.GetCampaignRequest
+	(*GetCampaignResponse)(nil),           // 75: tranche.pool.v1.GetCampaignResponse
+	(*UpdateCampaignRequest)(nil),         // 76: tranche.pool.v1.UpdateCampaignRequest
+	(*UpdateCampaignResponse)(nil),        // 77: tranche.pool.v1.UpdateCampaignResponse
+	(*ActivateCampaignRequest)(nil),       // 78: tranche.pool.v1.ActivateCampaignRequest
+	(*ActivateCampaignResponse)(nil),      // 79: tranche.pool.v1.ActivateCampaignResponse
+	(*ArchiveCampaignRequest)(nil),        // 80: tranche.pool.v1.ArchiveCampaignRequest
+	(*ArchiveCampaignResponse)(nil),       // 81: tranche.pool.v1.ArchiveCampaignResponse
+	(*v1.CurrencySpec)(nil),               // 82: tranche.common.v1.CurrencySpec
+	(*timestamppb.Timestamp)(nil),         // 83: google.protobuf.Timestamp
+	(*v1.Money)(nil),                      // 84: tranche.common.v1.Money
+	(v1.ReasonCode)(0),                    // 85: tranche.common.v1.ReasonCode
+	(*v1.PageRequest)(nil),                // 86: tranche.common.v1.PageRequest
+	(*v1.PageResponse)(nil),               // 87: tranche.common.v1.PageResponse
 }
 var file_tranche_pool_v1_pool_proto_depIdxs = []int32{
-	68,  // 0: tranche.pool.v1.Pool.currency:type_name -> tranche.common.v1.CurrencySpec
+	82,  // 0: tranche.pool.v1.Pool.currency:type_name -> tranche.common.v1.CurrencySpec
 	0,   // 1: tranche.pool.v1.Pool.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
 	1,   // 2: tranche.pool.v1.Pool.status:type_name -> tranche.pool.v1.PoolStatus
-	69,  // 3: tranche.pool.v1.Pool.created_at:type_name -> google.protobuf.Timestamp
-	69,  // 4: tranche.pool.v1.Pool.updated_at:type_name -> google.protobuf.Timestamp
+	83,  // 3: tranche.pool.v1.Pool.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 4: tranche.pool.v1.Pool.updated_at:type_name -> google.protobuf.Timestamp
 	2,   // 5: tranche.pool.v1.Quota.state:type_name -> tranche.pool.v1.QuotaState
-	70,  // 6: tranche.pool.v1.Quota.target_amount:type_name -> tranche.common.v1.Money
-	70,  // 7: tranche.pool.v1.Quota.paid_amount:type_name -> tranche.common.v1.Money
-	70,  // 8: tranche.pool.v1.Quota.installment_amount:type_name -> tranche.common.v1.Money
+	84,  // 6: tranche.pool.v1.Quota.target_amount:type_name -> tranche.common.v1.Money
+	84,  // 7: tranche.pool.v1.Quota.paid_amount:type_name -> tranche.common.v1.Money
+	84,  // 8: tranche.pool.v1.Quota.installment_amount:type_name -> tranche.common.v1.Money
 	0,   // 9: tranche.pool.v1.Quota.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	69,  // 10: tranche.pool.v1.Quota.created_at:type_name -> google.protobuf.Timestamp
-	69,  // 11: tranche.pool.v1.Quota.updated_at:type_name -> google.protobuf.Timestamp
-	70,  // 12: tranche.pool.v1.FundingMix.reserve:type_name -> tranche.common.v1.Money
-	70,  // 13: tranche.pool.v1.FundingMix.bridge:type_name -> tranche.common.v1.Money
-	70,  // 14: tranche.pool.v1.FundingMix.slipped:type_name -> tranche.common.v1.Money
-	70,  // 15: tranche.pool.v1.FundingMix.hold:type_name -> tranche.common.v1.Money
-	70,  // 16: tranche.pool.v1.FundingMix.cash:type_name -> tranche.common.v1.Money
-	70,  // 17: tranche.pool.v1.AllocationPlan.amount:type_name -> tranche.common.v1.Money
-	12,  // 18: tranche.pool.v1.AllocationPlan.funding_mix:type_name -> tranche.pool.v1.FundingMix
-	13,  // 19: tranche.pool.v1.AllocationPlan.conditions:type_name -> tranche.pool.v1.AllocationCondition
-	71,  // 20: tranche.pool.v1.AllocationPlan.reason_code:type_name -> tranche.common.v1.ReasonCode
-	14,  // 21: tranche.pool.v1.PoolAllocation.plan:type_name -> tranche.pool.v1.AllocationPlan
+	83,  // 10: tranche.pool.v1.Quota.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 11: tranche.pool.v1.Quota.updated_at:type_name -> google.protobuf.Timestamp
+	84,  // 12: tranche.pool.v1.FundingMix.reserve:type_name -> tranche.common.v1.Money
+	84,  // 13: tranche.pool.v1.FundingMix.bridge:type_name -> tranche.common.v1.Money
+	84,  // 14: tranche.pool.v1.FundingMix.slipped:type_name -> tranche.common.v1.Money
+	84,  // 15: tranche.pool.v1.FundingMix.hold:type_name -> tranche.common.v1.Money
+	84,  // 16: tranche.pool.v1.FundingMix.cash:type_name -> tranche.common.v1.Money
+	84,  // 17: tranche.pool.v1.AllocationPlan.amount:type_name -> tranche.common.v1.Money
+	13,  // 18: tranche.pool.v1.AllocationPlan.funding_mix:type_name -> tranche.pool.v1.FundingMix
+	14,  // 19: tranche.pool.v1.AllocationPlan.conditions:type_name -> tranche.pool.v1.AllocationCondition
+	85,  // 20: tranche.pool.v1.AllocationPlan.reason_code:type_name -> tranche.common.v1.ReasonCode
+	15,  // 21: tranche.pool.v1.PoolAllocation.plan:type_name -> tranche.pool.v1.AllocationPlan
 	3,   // 22: tranche.pool.v1.PoolAllocation.state:type_name -> tranche.pool.v1.AllocationState
-	71,  // 23: tranche.pool.v1.PoolAllocation.reason_code:type_name -> tranche.common.v1.ReasonCode
-	69,  // 24: tranche.pool.v1.PoolAllocation.created_at:type_name -> google.protobuf.Timestamp
-	69,  // 25: tranche.pool.v1.PoolAllocation.updated_at:type_name -> google.protobuf.Timestamp
-	71,  // 26: tranche.pool.v1.LotteryDraw.reason_code:type_name -> tranche.common.v1.ReasonCode
-	69,  // 27: tranche.pool.v1.LotteryDraw.drawn_at:type_name -> google.protobuf.Timestamp
-	16,  // 28: tranche.pool.v1.LotteryDraw.entries:type_name -> tranche.pool.v1.LotteryDrawEntry
-	70,  // 29: tranche.pool.v1.QuotaRevision.old_target_amount:type_name -> tranche.common.v1.Money
-	70,  // 30: tranche.pool.v1.QuotaRevision.new_target_amount:type_name -> tranche.common.v1.Money
-	70,  // 31: tranche.pool.v1.QuotaRevision.old_installment_amount:type_name -> tranche.common.v1.Money
-	70,  // 32: tranche.pool.v1.QuotaRevision.new_installment_amount:type_name -> tranche.common.v1.Money
-	71,  // 33: tranche.pool.v1.QuotaRevision.reason_code:type_name -> tranche.common.v1.ReasonCode
-	69,  // 34: tranche.pool.v1.QuotaRevision.created_at:type_name -> google.protobuf.Timestamp
-	70,  // 35: tranche.pool.v1.ExitInstallment.amount:type_name -> tranche.common.v1.Money
+	85,  // 23: tranche.pool.v1.PoolAllocation.reason_code:type_name -> tranche.common.v1.ReasonCode
+	83,  // 24: tranche.pool.v1.PoolAllocation.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 25: tranche.pool.v1.PoolAllocation.updated_at:type_name -> google.protobuf.Timestamp
+	85,  // 26: tranche.pool.v1.LotteryDraw.reason_code:type_name -> tranche.common.v1.ReasonCode
+	83,  // 27: tranche.pool.v1.LotteryDraw.drawn_at:type_name -> google.protobuf.Timestamp
+	17,  // 28: tranche.pool.v1.LotteryDraw.entries:type_name -> tranche.pool.v1.LotteryDrawEntry
+	84,  // 29: tranche.pool.v1.QuotaRevision.old_target_amount:type_name -> tranche.common.v1.Money
+	84,  // 30: tranche.pool.v1.QuotaRevision.new_target_amount:type_name -> tranche.common.v1.Money
+	84,  // 31: tranche.pool.v1.QuotaRevision.old_installment_amount:type_name -> tranche.common.v1.Money
+	84,  // 32: tranche.pool.v1.QuotaRevision.new_installment_amount:type_name -> tranche.common.v1.Money
+	85,  // 33: tranche.pool.v1.QuotaRevision.reason_code:type_name -> tranche.common.v1.ReasonCode
+	83,  // 34: tranche.pool.v1.QuotaRevision.created_at:type_name -> google.protobuf.Timestamp
+	84,  // 35: tranche.pool.v1.ExitInstallment.amount:type_name -> tranche.common.v1.Money
 	7,   // 36: tranche.pool.v1.ExitInstallment.status:type_name -> tranche.pool.v1.InstallmentStatus
-	69,  // 37: tranche.pool.v1.ExitInstallment.paid_at:type_name -> google.protobuf.Timestamp
+	83,  // 37: tranche.pool.v1.ExitInstallment.paid_at:type_name -> google.protobuf.Timestamp
 	4,   // 38: tranche.pool.v1.QuotaExit.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
 	5,   // 39: tranche.pool.v1.QuotaExit.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
-	70,  // 40: tranche.pool.v1.QuotaExit.principal_base:type_name -> tranche.common.v1.Money
-	70,  // 41: tranche.pool.v1.QuotaExit.withheld_amount:type_name -> tranche.common.v1.Money
-	70,  // 42: tranche.pool.v1.QuotaExit.settlement_amount:type_name -> tranche.common.v1.Money
-	70,  // 43: tranche.pool.v1.QuotaExit.paid_amount:type_name -> tranche.common.v1.Money
+	84,  // 40: tranche.pool.v1.QuotaExit.principal_base:type_name -> tranche.common.v1.Money
+	84,  // 41: tranche.pool.v1.QuotaExit.withheld_amount:type_name -> tranche.common.v1.Money
+	84,  // 42: tranche.pool.v1.QuotaExit.settlement_amount:type_name -> tranche.common.v1.Money
+	84,  // 43: tranche.pool.v1.QuotaExit.paid_amount:type_name -> tranche.common.v1.Money
 	6,   // 44: tranche.pool.v1.QuotaExit.state:type_name -> tranche.pool.v1.ExitState
-	71,  // 45: tranche.pool.v1.QuotaExit.reason_code:type_name -> tranche.common.v1.ReasonCode
-	19,  // 46: tranche.pool.v1.QuotaExit.installments:type_name -> tranche.pool.v1.ExitInstallment
-	69,  // 47: tranche.pool.v1.QuotaExit.created_at:type_name -> google.protobuf.Timestamp
-	69,  // 48: tranche.pool.v1.QuotaExit.updated_at:type_name -> google.protobuf.Timestamp
-	70,  // 49: tranche.pool.v1.QuotaTransfer.transfer_fee:type_name -> tranche.common.v1.Money
+	85,  // 45: tranche.pool.v1.QuotaExit.reason_code:type_name -> tranche.common.v1.ReasonCode
+	20,  // 46: tranche.pool.v1.QuotaExit.installments:type_name -> tranche.pool.v1.ExitInstallment
+	83,  // 47: tranche.pool.v1.QuotaExit.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 48: tranche.pool.v1.QuotaExit.updated_at:type_name -> google.protobuf.Timestamp
+	84,  // 49: tranche.pool.v1.QuotaTransfer.transfer_fee:type_name -> tranche.common.v1.Money
 	8,   // 50: tranche.pool.v1.QuotaTransfer.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
 	9,   // 51: tranche.pool.v1.QuotaTransfer.state:type_name -> tranche.pool.v1.TransferState
-	71,  // 52: tranche.pool.v1.QuotaTransfer.reason_code:type_name -> tranche.common.v1.ReasonCode
-	69,  // 53: tranche.pool.v1.QuotaTransfer.created_at:type_name -> google.protobuf.Timestamp
-	69,  // 54: tranche.pool.v1.QuotaTransfer.completed_at:type_name -> google.protobuf.Timestamp
-	68,  // 55: tranche.pool.v1.CreatePoolRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	85,  // 52: tranche.pool.v1.QuotaTransfer.reason_code:type_name -> tranche.common.v1.ReasonCode
+	83,  // 53: tranche.pool.v1.QuotaTransfer.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 54: tranche.pool.v1.QuotaTransfer.completed_at:type_name -> google.protobuf.Timestamp
+	82,  // 55: tranche.pool.v1.CreatePoolRequest.currency:type_name -> tranche.common.v1.CurrencySpec
 	0,   // 56: tranche.pool.v1.CreatePoolRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	10,  // 57: tranche.pool.v1.CreatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	10,  // 58: tranche.pool.v1.GetPoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	70,  // 59: tranche.pool.v1.CreateQuotaRequest.target_amount:type_name -> tranche.common.v1.Money
-	70,  // 60: tranche.pool.v1.CreateQuotaRequest.installment_amount:type_name -> tranche.common.v1.Money
+	11,  // 57: tranche.pool.v1.CreatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	11,  // 58: tranche.pool.v1.GetPoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	84,  // 59: tranche.pool.v1.CreateQuotaRequest.target_amount:type_name -> tranche.common.v1.Money
+	84,  // 60: tranche.pool.v1.CreateQuotaRequest.installment_amount:type_name -> tranche.common.v1.Money
 	0,   // 61: tranche.pool.v1.CreateQuotaRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
-	11,  // 62: tranche.pool.v1.CreateQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	11,  // 63: tranche.pool.v1.GetQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	17,  // 64: tranche.pool.v1.RunDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
-	14,  // 65: tranche.pool.v1.CreateAllocationRequest.plan:type_name -> tranche.pool.v1.AllocationPlan
-	15,  // 66: tranche.pool.v1.CreateAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
-	70,  // 67: tranche.pool.v1.ReviseQuotaRequest.new_target_amount:type_name -> tranche.common.v1.Money
-	70,  // 68: tranche.pool.v1.ReviseQuotaRequest.new_installment_amount:type_name -> tranche.common.v1.Money
-	18,  // 69: tranche.pool.v1.ReviseQuotaResponse.revision:type_name -> tranche.pool.v1.QuotaRevision
-	11,  // 70: tranche.pool.v1.ReviseQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	12,  // 62: tranche.pool.v1.CreateQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	12,  // 63: tranche.pool.v1.GetQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	18,  // 64: tranche.pool.v1.RunDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
+	15,  // 65: tranche.pool.v1.CreateAllocationRequest.plan:type_name -> tranche.pool.v1.AllocationPlan
+	16,  // 66: tranche.pool.v1.CreateAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
+	84,  // 67: tranche.pool.v1.ReviseQuotaRequest.new_target_amount:type_name -> tranche.common.v1.Money
+	84,  // 68: tranche.pool.v1.ReviseQuotaRequest.new_installment_amount:type_name -> tranche.common.v1.Money
+	19,  // 69: tranche.pool.v1.ReviseQuotaResponse.revision:type_name -> tranche.pool.v1.QuotaRevision
+	12,  // 70: tranche.pool.v1.ReviseQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
 	4,   // 71: tranche.pool.v1.RequestExitRequest.settlement_mode:type_name -> tranche.pool.v1.SettlementMode
 	5,   // 72: tranche.pool.v1.RequestExitRequest.installment_trigger:type_name -> tranche.pool.v1.InstallmentTrigger
-	70,  // 73: tranche.pool.v1.RequestExitRequest.principal_base:type_name -> tranche.common.v1.Money
-	70,  // 74: tranche.pool.v1.RequestExitRequest.withheld_amount:type_name -> tranche.common.v1.Money
-	70,  // 75: tranche.pool.v1.RequestExitRequest.settlement_amount:type_name -> tranche.common.v1.Money
-	20,  // 76: tranche.pool.v1.RequestExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
-	69,  // 77: tranche.pool.v1.SettleExitInstallmentRequest.paid_at:type_name -> google.protobuf.Timestamp
-	20,  // 78: tranche.pool.v1.SettleExitInstallmentResponse.exit:type_name -> tranche.pool.v1.QuotaExit
-	70,  // 79: tranche.pool.v1.TransferQuotaRequest.transfer_fee:type_name -> tranche.common.v1.Money
+	84,  // 73: tranche.pool.v1.RequestExitRequest.principal_base:type_name -> tranche.common.v1.Money
+	84,  // 74: tranche.pool.v1.RequestExitRequest.withheld_amount:type_name -> tranche.common.v1.Money
+	84,  // 75: tranche.pool.v1.RequestExitRequest.settlement_amount:type_name -> tranche.common.v1.Money
+	21,  // 76: tranche.pool.v1.RequestExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
+	83,  // 77: tranche.pool.v1.SettleExitInstallmentRequest.paid_at:type_name -> google.protobuf.Timestamp
+	21,  // 78: tranche.pool.v1.SettleExitInstallmentResponse.exit:type_name -> tranche.pool.v1.QuotaExit
+	84,  // 79: tranche.pool.v1.TransferQuotaRequest.transfer_fee:type_name -> tranche.common.v1.Money
 	8,   // 80: tranche.pool.v1.TransferQuotaRequest.fee_payer:type_name -> tranche.pool.v1.TransferFeePayer
-	21,  // 81: tranche.pool.v1.TransferQuotaResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
-	11,  // 82: tranche.pool.v1.TransferQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
-	70,  // 83: tranche.pool.v1.Schedule.amount:type_name -> tranche.common.v1.Money
-	69,  // 84: tranche.pool.v1.Schedule.paid_at:type_name -> google.protobuf.Timestamp
-	10,  // 85: tranche.pool.v1.ActivatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
-	10,  // 86: tranche.pool.v1.ClosePoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	22,  // 81: tranche.pool.v1.TransferQuotaResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
+	12,  // 82: tranche.pool.v1.TransferQuotaResponse.quota:type_name -> tranche.pool.v1.Quota
+	84,  // 83: tranche.pool.v1.Schedule.amount:type_name -> tranche.common.v1.Money
+	83,  // 84: tranche.pool.v1.Schedule.paid_at:type_name -> google.protobuf.Timestamp
+	11,  // 85: tranche.pool.v1.ActivatePoolResponse.pool:type_name -> tranche.pool.v1.Pool
+	11,  // 86: tranche.pool.v1.ClosePoolResponse.pool:type_name -> tranche.pool.v1.Pool
 	2,   // 87: tranche.pool.v1.TransitionQuotaStateRequest.target_state:type_name -> tranche.pool.v1.QuotaState
-	11,  // 88: tranche.pool.v1.TransitionQuotaStateResponse.quota:type_name -> tranche.pool.v1.Quota
-	42,  // 89: tranche.pool.v1.ListSchedulesResponse.schedules:type_name -> tranche.pool.v1.Schedule
-	17,  // 90: tranche.pool.v1.GetDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
-	15,  // 91: tranche.pool.v1.GetAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
-	20,  // 92: tranche.pool.v1.GetExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
-	21,  // 93: tranche.pool.v1.GetTransferResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
-	70,  // 94: tranche.pool.v1.QuotaPayment.amount:type_name -> tranche.common.v1.Money
-	69,  // 95: tranche.pool.v1.QuotaPayment.paid_at:type_name -> google.protobuf.Timestamp
-	71,  // 96: tranche.pool.v1.QuotaPayment.reason_code:type_name -> tranche.common.v1.ReasonCode
-	69,  // 97: tranche.pool.v1.QuotaPayment.created_at:type_name -> google.protobuf.Timestamp
-	69,  // 98: tranche.pool.v1.RecordQuotaPaymentRequest.paid_at:type_name -> google.protobuf.Timestamp
-	59,  // 99: tranche.pool.v1.RecordQuotaPaymentResponse.payment:type_name -> tranche.pool.v1.QuotaPayment
-	11,  // 100: tranche.pool.v1.RecordQuotaPaymentResponse.quota:type_name -> tranche.pool.v1.Quota
-	42,  // 101: tranche.pool.v1.RecordQuotaPaymentResponse.schedule:type_name -> tranche.pool.v1.Schedule
+	12,  // 88: tranche.pool.v1.TransitionQuotaStateResponse.quota:type_name -> tranche.pool.v1.Quota
+	43,  // 89: tranche.pool.v1.ListSchedulesResponse.schedules:type_name -> tranche.pool.v1.Schedule
+	18,  // 90: tranche.pool.v1.GetDrawResponse.draw:type_name -> tranche.pool.v1.LotteryDraw
+	16,  // 91: tranche.pool.v1.GetAllocationResponse.allocation:type_name -> tranche.pool.v1.PoolAllocation
+	21,  // 92: tranche.pool.v1.GetExitResponse.exit:type_name -> tranche.pool.v1.QuotaExit
+	22,  // 93: tranche.pool.v1.GetTransferResponse.transfer:type_name -> tranche.pool.v1.QuotaTransfer
+	84,  // 94: tranche.pool.v1.QuotaPayment.amount:type_name -> tranche.common.v1.Money
+	83,  // 95: tranche.pool.v1.QuotaPayment.paid_at:type_name -> google.protobuf.Timestamp
+	85,  // 96: tranche.pool.v1.QuotaPayment.reason_code:type_name -> tranche.common.v1.ReasonCode
+	83,  // 97: tranche.pool.v1.QuotaPayment.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 98: tranche.pool.v1.RecordQuotaPaymentRequest.paid_at:type_name -> google.protobuf.Timestamp
+	60,  // 99: tranche.pool.v1.RecordQuotaPaymentResponse.payment:type_name -> tranche.pool.v1.QuotaPayment
+	12,  // 100: tranche.pool.v1.RecordQuotaPaymentResponse.quota:type_name -> tranche.pool.v1.Quota
+	43,  // 101: tranche.pool.v1.RecordQuotaPaymentResponse.schedule:type_name -> tranche.pool.v1.Schedule
 	1,   // 102: tranche.pool.v1.ListPoolsRequest.status:type_name -> tranche.pool.v1.PoolStatus
-	72,  // 103: tranche.pool.v1.ListPoolsRequest.page:type_name -> tranche.common.v1.PageRequest
-	10,  // 104: tranche.pool.v1.ListPoolsResponse.pools:type_name -> tranche.pool.v1.Pool
-	73,  // 105: tranche.pool.v1.ListPoolsResponse.page:type_name -> tranche.common.v1.PageResponse
+	86,  // 103: tranche.pool.v1.ListPoolsRequest.page:type_name -> tranche.common.v1.PageRequest
+	11,  // 104: tranche.pool.v1.ListPoolsResponse.pools:type_name -> tranche.pool.v1.Pool
+	87,  // 105: tranche.pool.v1.ListPoolsResponse.page:type_name -> tranche.common.v1.PageResponse
 	2,   // 106: tranche.pool.v1.ListQuotasRequest.state:type_name -> tranche.pool.v1.QuotaState
-	72,  // 107: tranche.pool.v1.ListQuotasRequest.page:type_name -> tranche.common.v1.PageRequest
-	11,  // 108: tranche.pool.v1.ListQuotasResponse.quotas:type_name -> tranche.pool.v1.Quota
-	73,  // 109: tranche.pool.v1.ListQuotasResponse.page:type_name -> tranche.common.v1.PageResponse
-	72,  // 110: tranche.pool.v1.ListAllocationsRequest.page:type_name -> tranche.common.v1.PageRequest
-	15,  // 111: tranche.pool.v1.ListAllocationsResponse.allocations:type_name -> tranche.pool.v1.PoolAllocation
-	73,  // 112: tranche.pool.v1.ListAllocationsResponse.page:type_name -> tranche.common.v1.PageResponse
-	22,  // 113: tranche.pool.v1.PoolService.CreatePool:input_type -> tranche.pool.v1.CreatePoolRequest
-	24,  // 114: tranche.pool.v1.PoolService.GetPool:input_type -> tranche.pool.v1.GetPoolRequest
-	62,  // 115: tranche.pool.v1.PoolService.ListPools:input_type -> tranche.pool.v1.ListPoolsRequest
-	26,  // 116: tranche.pool.v1.PoolService.CreateQuota:input_type -> tranche.pool.v1.CreateQuotaRequest
-	28,  // 117: tranche.pool.v1.PoolService.GetQuota:input_type -> tranche.pool.v1.GetQuotaRequest
-	64,  // 118: tranche.pool.v1.PoolService.ListQuotas:input_type -> tranche.pool.v1.ListQuotasRequest
-	30,  // 119: tranche.pool.v1.PoolService.RunDraw:input_type -> tranche.pool.v1.RunDrawRequest
-	32,  // 120: tranche.pool.v1.PoolService.CreateAllocation:input_type -> tranche.pool.v1.CreateAllocationRequest
-	34,  // 121: tranche.pool.v1.PoolService.ReviseQuota:input_type -> tranche.pool.v1.ReviseQuotaRequest
-	36,  // 122: tranche.pool.v1.PoolService.RequestExit:input_type -> tranche.pool.v1.RequestExitRequest
-	38,  // 123: tranche.pool.v1.PoolService.SettleExitInstallment:input_type -> tranche.pool.v1.SettleExitInstallmentRequest
-	60,  // 124: tranche.pool.v1.PoolService.RecordQuotaPayment:input_type -> tranche.pool.v1.RecordQuotaPaymentRequest
-	40,  // 125: tranche.pool.v1.PoolService.TransferQuota:input_type -> tranche.pool.v1.TransferQuotaRequest
-	43,  // 126: tranche.pool.v1.PoolService.ActivatePool:input_type -> tranche.pool.v1.ActivatePoolRequest
-	45,  // 127: tranche.pool.v1.PoolService.ClosePool:input_type -> tranche.pool.v1.ClosePoolRequest
-	47,  // 128: tranche.pool.v1.PoolService.TransitionQuotaState:input_type -> tranche.pool.v1.TransitionQuotaStateRequest
-	49,  // 129: tranche.pool.v1.PoolService.ListSchedules:input_type -> tranche.pool.v1.ListSchedulesRequest
-	51,  // 130: tranche.pool.v1.PoolService.GetDraw:input_type -> tranche.pool.v1.GetDrawRequest
-	53,  // 131: tranche.pool.v1.PoolService.GetAllocation:input_type -> tranche.pool.v1.GetAllocationRequest
-	66,  // 132: tranche.pool.v1.PoolService.ListAllocations:input_type -> tranche.pool.v1.ListAllocationsRequest
-	55,  // 133: tranche.pool.v1.PoolService.GetExit:input_type -> tranche.pool.v1.GetExitRequest
-	57,  // 134: tranche.pool.v1.PoolService.GetTransfer:input_type -> tranche.pool.v1.GetTransferRequest
-	23,  // 135: tranche.pool.v1.PoolService.CreatePool:output_type -> tranche.pool.v1.CreatePoolResponse
-	25,  // 136: tranche.pool.v1.PoolService.GetPool:output_type -> tranche.pool.v1.GetPoolResponse
-	63,  // 137: tranche.pool.v1.PoolService.ListPools:output_type -> tranche.pool.v1.ListPoolsResponse
-	27,  // 138: tranche.pool.v1.PoolService.CreateQuota:output_type -> tranche.pool.v1.CreateQuotaResponse
-	29,  // 139: tranche.pool.v1.PoolService.GetQuota:output_type -> tranche.pool.v1.GetQuotaResponse
-	65,  // 140: tranche.pool.v1.PoolService.ListQuotas:output_type -> tranche.pool.v1.ListQuotasResponse
-	31,  // 141: tranche.pool.v1.PoolService.RunDraw:output_type -> tranche.pool.v1.RunDrawResponse
-	33,  // 142: tranche.pool.v1.PoolService.CreateAllocation:output_type -> tranche.pool.v1.CreateAllocationResponse
-	35,  // 143: tranche.pool.v1.PoolService.ReviseQuota:output_type -> tranche.pool.v1.ReviseQuotaResponse
-	37,  // 144: tranche.pool.v1.PoolService.RequestExit:output_type -> tranche.pool.v1.RequestExitResponse
-	39,  // 145: tranche.pool.v1.PoolService.SettleExitInstallment:output_type -> tranche.pool.v1.SettleExitInstallmentResponse
-	61,  // 146: tranche.pool.v1.PoolService.RecordQuotaPayment:output_type -> tranche.pool.v1.RecordQuotaPaymentResponse
-	41,  // 147: tranche.pool.v1.PoolService.TransferQuota:output_type -> tranche.pool.v1.TransferQuotaResponse
-	44,  // 148: tranche.pool.v1.PoolService.ActivatePool:output_type -> tranche.pool.v1.ActivatePoolResponse
-	46,  // 149: tranche.pool.v1.PoolService.ClosePool:output_type -> tranche.pool.v1.ClosePoolResponse
-	48,  // 150: tranche.pool.v1.PoolService.TransitionQuotaState:output_type -> tranche.pool.v1.TransitionQuotaStateResponse
-	50,  // 151: tranche.pool.v1.PoolService.ListSchedules:output_type -> tranche.pool.v1.ListSchedulesResponse
-	52,  // 152: tranche.pool.v1.PoolService.GetDraw:output_type -> tranche.pool.v1.GetDrawResponse
-	54,  // 153: tranche.pool.v1.PoolService.GetAllocation:output_type -> tranche.pool.v1.GetAllocationResponse
-	67,  // 154: tranche.pool.v1.PoolService.ListAllocations:output_type -> tranche.pool.v1.ListAllocationsResponse
-	56,  // 155: tranche.pool.v1.PoolService.GetExit:output_type -> tranche.pool.v1.GetExitResponse
-	58,  // 156: tranche.pool.v1.PoolService.GetTransfer:output_type -> tranche.pool.v1.GetTransferResponse
-	135, // [135:157] is the sub-list for method output_type
-	113, // [113:135] is the sub-list for method input_type
-	113, // [113:113] is the sub-list for extension type_name
-	113, // [113:113] is the sub-list for extension extendee
-	0,   // [0:113] is the sub-list for field type_name
+	86,  // 107: tranche.pool.v1.ListQuotasRequest.page:type_name -> tranche.common.v1.PageRequest
+	12,  // 108: tranche.pool.v1.ListQuotasResponse.quotas:type_name -> tranche.pool.v1.Quota
+	87,  // 109: tranche.pool.v1.ListQuotasResponse.page:type_name -> tranche.common.v1.PageResponse
+	86,  // 110: tranche.pool.v1.ListAllocationsRequest.page:type_name -> tranche.common.v1.PageRequest
+	16,  // 111: tranche.pool.v1.ListAllocationsResponse.allocations:type_name -> tranche.pool.v1.PoolAllocation
+	87,  // 112: tranche.pool.v1.ListAllocationsResponse.page:type_name -> tranche.common.v1.PageResponse
+	10,  // 113: tranche.pool.v1.Campaign.status:type_name -> tranche.pool.v1.CampaignStatus
+	82,  // 114: tranche.pool.v1.Campaign.currency:type_name -> tranche.common.v1.CurrencySpec
+	84,  // 115: tranche.pool.v1.Campaign.installment_amount:type_name -> tranche.common.v1.Money
+	84,  // 116: tranche.pool.v1.Campaign.target_amount:type_name -> tranche.common.v1.Money
+	0,   // 117: tranche.pool.v1.Campaign.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	84,  // 118: tranche.pool.v1.Campaign.reserve_target:type_name -> tranche.common.v1.Money
+	84,  // 119: tranche.pool.v1.Campaign.bridge_cap:type_name -> tranche.common.v1.Money
+	83,  // 120: tranche.pool.v1.Campaign.created_at:type_name -> google.protobuf.Timestamp
+	83,  // 121: tranche.pool.v1.Campaign.updated_at:type_name -> google.protobuf.Timestamp
+	82,  // 122: tranche.pool.v1.CreateCampaignRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	84,  // 123: tranche.pool.v1.CreateCampaignRequest.installment_amount:type_name -> tranche.common.v1.Money
+	84,  // 124: tranche.pool.v1.CreateCampaignRequest.target_amount:type_name -> tranche.common.v1.Money
+	0,   // 125: tranche.pool.v1.CreateCampaignRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	84,  // 126: tranche.pool.v1.CreateCampaignRequest.reserve_target:type_name -> tranche.common.v1.Money
+	84,  // 127: tranche.pool.v1.CreateCampaignRequest.bridge_cap:type_name -> tranche.common.v1.Money
+	69,  // 128: tranche.pool.v1.CreateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	10,  // 129: tranche.pool.v1.ListCampaignsRequest.status:type_name -> tranche.pool.v1.CampaignStatus
+	86,  // 130: tranche.pool.v1.ListCampaignsRequest.page:type_name -> tranche.common.v1.PageRequest
+	69,  // 131: tranche.pool.v1.ListCampaignsResponse.campaigns:type_name -> tranche.pool.v1.Campaign
+	87,  // 132: tranche.pool.v1.ListCampaignsResponse.page:type_name -> tranche.common.v1.PageResponse
+	69,  // 133: tranche.pool.v1.GetCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	82,  // 134: tranche.pool.v1.UpdateCampaignRequest.currency:type_name -> tranche.common.v1.CurrencySpec
+	84,  // 135: tranche.pool.v1.UpdateCampaignRequest.installment_amount:type_name -> tranche.common.v1.Money
+	84,  // 136: tranche.pool.v1.UpdateCampaignRequest.target_amount:type_name -> tranche.common.v1.Money
+	0,   // 137: tranche.pool.v1.UpdateCampaignRequest.delivery_strategy:type_name -> tranche.pool.v1.DeliveryStrategy
+	84,  // 138: tranche.pool.v1.UpdateCampaignRequest.reserve_target:type_name -> tranche.common.v1.Money
+	84,  // 139: tranche.pool.v1.UpdateCampaignRequest.bridge_cap:type_name -> tranche.common.v1.Money
+	69,  // 140: tranche.pool.v1.UpdateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	69,  // 141: tranche.pool.v1.ActivateCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	69,  // 142: tranche.pool.v1.ArchiveCampaignResponse.campaign:type_name -> tranche.pool.v1.Campaign
+	23,  // 143: tranche.pool.v1.PoolService.CreatePool:input_type -> tranche.pool.v1.CreatePoolRequest
+	25,  // 144: tranche.pool.v1.PoolService.GetPool:input_type -> tranche.pool.v1.GetPoolRequest
+	63,  // 145: tranche.pool.v1.PoolService.ListPools:input_type -> tranche.pool.v1.ListPoolsRequest
+	27,  // 146: tranche.pool.v1.PoolService.CreateQuota:input_type -> tranche.pool.v1.CreateQuotaRequest
+	29,  // 147: tranche.pool.v1.PoolService.GetQuota:input_type -> tranche.pool.v1.GetQuotaRequest
+	65,  // 148: tranche.pool.v1.PoolService.ListQuotas:input_type -> tranche.pool.v1.ListQuotasRequest
+	31,  // 149: tranche.pool.v1.PoolService.RunDraw:input_type -> tranche.pool.v1.RunDrawRequest
+	33,  // 150: tranche.pool.v1.PoolService.CreateAllocation:input_type -> tranche.pool.v1.CreateAllocationRequest
+	35,  // 151: tranche.pool.v1.PoolService.ReviseQuota:input_type -> tranche.pool.v1.ReviseQuotaRequest
+	37,  // 152: tranche.pool.v1.PoolService.RequestExit:input_type -> tranche.pool.v1.RequestExitRequest
+	39,  // 153: tranche.pool.v1.PoolService.SettleExitInstallment:input_type -> tranche.pool.v1.SettleExitInstallmentRequest
+	61,  // 154: tranche.pool.v1.PoolService.RecordQuotaPayment:input_type -> tranche.pool.v1.RecordQuotaPaymentRequest
+	41,  // 155: tranche.pool.v1.PoolService.TransferQuota:input_type -> tranche.pool.v1.TransferQuotaRequest
+	44,  // 156: tranche.pool.v1.PoolService.ActivatePool:input_type -> tranche.pool.v1.ActivatePoolRequest
+	46,  // 157: tranche.pool.v1.PoolService.ClosePool:input_type -> tranche.pool.v1.ClosePoolRequest
+	48,  // 158: tranche.pool.v1.PoolService.TransitionQuotaState:input_type -> tranche.pool.v1.TransitionQuotaStateRequest
+	50,  // 159: tranche.pool.v1.PoolService.ListSchedules:input_type -> tranche.pool.v1.ListSchedulesRequest
+	52,  // 160: tranche.pool.v1.PoolService.GetDraw:input_type -> tranche.pool.v1.GetDrawRequest
+	54,  // 161: tranche.pool.v1.PoolService.GetAllocation:input_type -> tranche.pool.v1.GetAllocationRequest
+	67,  // 162: tranche.pool.v1.PoolService.ListAllocations:input_type -> tranche.pool.v1.ListAllocationsRequest
+	56,  // 163: tranche.pool.v1.PoolService.GetExit:input_type -> tranche.pool.v1.GetExitRequest
+	58,  // 164: tranche.pool.v1.PoolService.GetTransfer:input_type -> tranche.pool.v1.GetTransferRequest
+	70,  // 165: tranche.pool.v1.PoolService.CreateCampaign:input_type -> tranche.pool.v1.CreateCampaignRequest
+	72,  // 166: tranche.pool.v1.PoolService.ListCampaigns:input_type -> tranche.pool.v1.ListCampaignsRequest
+	74,  // 167: tranche.pool.v1.PoolService.GetCampaign:input_type -> tranche.pool.v1.GetCampaignRequest
+	76,  // 168: tranche.pool.v1.PoolService.UpdateCampaign:input_type -> tranche.pool.v1.UpdateCampaignRequest
+	78,  // 169: tranche.pool.v1.PoolService.ActivateCampaign:input_type -> tranche.pool.v1.ActivateCampaignRequest
+	80,  // 170: tranche.pool.v1.PoolService.ArchiveCampaign:input_type -> tranche.pool.v1.ArchiveCampaignRequest
+	24,  // 171: tranche.pool.v1.PoolService.CreatePool:output_type -> tranche.pool.v1.CreatePoolResponse
+	26,  // 172: tranche.pool.v1.PoolService.GetPool:output_type -> tranche.pool.v1.GetPoolResponse
+	64,  // 173: tranche.pool.v1.PoolService.ListPools:output_type -> tranche.pool.v1.ListPoolsResponse
+	28,  // 174: tranche.pool.v1.PoolService.CreateQuota:output_type -> tranche.pool.v1.CreateQuotaResponse
+	30,  // 175: tranche.pool.v1.PoolService.GetQuota:output_type -> tranche.pool.v1.GetQuotaResponse
+	66,  // 176: tranche.pool.v1.PoolService.ListQuotas:output_type -> tranche.pool.v1.ListQuotasResponse
+	32,  // 177: tranche.pool.v1.PoolService.RunDraw:output_type -> tranche.pool.v1.RunDrawResponse
+	34,  // 178: tranche.pool.v1.PoolService.CreateAllocation:output_type -> tranche.pool.v1.CreateAllocationResponse
+	36,  // 179: tranche.pool.v1.PoolService.ReviseQuota:output_type -> tranche.pool.v1.ReviseQuotaResponse
+	38,  // 180: tranche.pool.v1.PoolService.RequestExit:output_type -> tranche.pool.v1.RequestExitResponse
+	40,  // 181: tranche.pool.v1.PoolService.SettleExitInstallment:output_type -> tranche.pool.v1.SettleExitInstallmentResponse
+	62,  // 182: tranche.pool.v1.PoolService.RecordQuotaPayment:output_type -> tranche.pool.v1.RecordQuotaPaymentResponse
+	42,  // 183: tranche.pool.v1.PoolService.TransferQuota:output_type -> tranche.pool.v1.TransferQuotaResponse
+	45,  // 184: tranche.pool.v1.PoolService.ActivatePool:output_type -> tranche.pool.v1.ActivatePoolResponse
+	47,  // 185: tranche.pool.v1.PoolService.ClosePool:output_type -> tranche.pool.v1.ClosePoolResponse
+	49,  // 186: tranche.pool.v1.PoolService.TransitionQuotaState:output_type -> tranche.pool.v1.TransitionQuotaStateResponse
+	51,  // 187: tranche.pool.v1.PoolService.ListSchedules:output_type -> tranche.pool.v1.ListSchedulesResponse
+	53,  // 188: tranche.pool.v1.PoolService.GetDraw:output_type -> tranche.pool.v1.GetDrawResponse
+	55,  // 189: tranche.pool.v1.PoolService.GetAllocation:output_type -> tranche.pool.v1.GetAllocationResponse
+	68,  // 190: tranche.pool.v1.PoolService.ListAllocations:output_type -> tranche.pool.v1.ListAllocationsResponse
+	57,  // 191: tranche.pool.v1.PoolService.GetExit:output_type -> tranche.pool.v1.GetExitResponse
+	59,  // 192: tranche.pool.v1.PoolService.GetTransfer:output_type -> tranche.pool.v1.GetTransferResponse
+	71,  // 193: tranche.pool.v1.PoolService.CreateCampaign:output_type -> tranche.pool.v1.CreateCampaignResponse
+	73,  // 194: tranche.pool.v1.PoolService.ListCampaigns:output_type -> tranche.pool.v1.ListCampaignsResponse
+	75,  // 195: tranche.pool.v1.PoolService.GetCampaign:output_type -> tranche.pool.v1.GetCampaignResponse
+	77,  // 196: tranche.pool.v1.PoolService.UpdateCampaign:output_type -> tranche.pool.v1.UpdateCampaignResponse
+	79,  // 197: tranche.pool.v1.PoolService.ActivateCampaign:output_type -> tranche.pool.v1.ActivateCampaignResponse
+	81,  // 198: tranche.pool.v1.PoolService.ArchiveCampaign:output_type -> tranche.pool.v1.ArchiveCampaignResponse
+	171, // [171:199] is the sub-list for method output_type
+	143, // [143:171] is the sub-list for method input_type
+	143, // [143:143] is the sub-list for extension type_name
+	143, // [143:143] is the sub-list for extension extendee
+	0,   // [0:143] is the sub-list for field type_name
 }
 
 func init() { file_tranche_pool_v1_pool_proto_init() }
@@ -5843,8 +7234,8 @@ func file_tranche_pool_v1_pool_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tranche_pool_v1_pool_proto_rawDesc), len(file_tranche_pool_v1_pool_proto_rawDesc)),
-			NumEnums:      10,
-			NumMessages:   58,
+			NumEnums:      11,
+			NumMessages:   71,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

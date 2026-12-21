@@ -37,6 +37,7 @@ import (
 
 func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("TRANCHE_DATABASE_URL", "postgres://user:pass@localhost:5432/tranche")
+	t.Setenv("TRANCHE_SIM_DATABASE_URL", "")
 	t.Setenv("TRANCHE_GRPC_ADDR", "")
 	t.Setenv("TRANCHE_HTTP_ADDR", "")
 	t.Setenv("TRANCHE_REQUEST_TIMEOUT", "")
@@ -53,6 +54,7 @@ func TestConfigFromEnv(t *testing.T) {
 	}
 	if cfg.GRPCAddr != ":50051" || cfg.HTTPAddr != ":8080" ||
 		cfg.RequestTimeout != 15*time.Second || cfg.DemoMode ||
+		cfg.SimDatabaseURL != "" ||
 		cfg.AuthMode != api.AuthModeDisabled ||
 		len(cfg.CORSAllowedOrigins) != 2 ||
 		cfg.CORSAllowedOrigins[0] != "http://localhost:3000" ||
@@ -64,6 +66,7 @@ func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("TRANCHE_HTTP_ADDR", "127.0.0.1:9001")
 	t.Setenv("TRANCHE_REQUEST_TIMEOUT", "3s")
 	t.Setenv("TRANCHE_DEMO_MODE", "true")
+	t.Setenv("TRANCHE_SIM_DATABASE_URL", "postgres://user:pass@localhost:5432/tranche_sim?sslmode=disable")
 	t.Setenv("TRANCHE_CORS_ORIGINS", "https://app.example.com, https://admin.example.com/")
 	cfg, err = api.ConfigFromEnv()
 	if err != nil {
@@ -71,6 +74,7 @@ func TestConfigFromEnv(t *testing.T) {
 	}
 	if cfg.GRPCAddr != "127.0.0.1:9000" || cfg.HTTPAddr != "127.0.0.1:9001" ||
 		cfg.RequestTimeout != 3*time.Second || !cfg.DemoMode ||
+		cfg.SimDatabaseURL != "postgres://user:pass@localhost:5432/tranche_sim?sslmode=disable" ||
 		len(cfg.CORSAllowedOrigins) != 2 ||
 		cfg.CORSAllowedOrigins[0] != "https://app.example.com" ||
 		cfg.CORSAllowedOrigins[1] != "https://admin.example.com" {

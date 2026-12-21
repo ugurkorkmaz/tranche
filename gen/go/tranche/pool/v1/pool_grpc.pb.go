@@ -49,6 +49,12 @@ const (
 	PoolService_ListAllocations_FullMethodName       = "/tranche.pool.v1.PoolService/ListAllocations"
 	PoolService_GetExit_FullMethodName               = "/tranche.pool.v1.PoolService/GetExit"
 	PoolService_GetTransfer_FullMethodName           = "/tranche.pool.v1.PoolService/GetTransfer"
+	PoolService_CreateCampaign_FullMethodName        = "/tranche.pool.v1.PoolService/CreateCampaign"
+	PoolService_ListCampaigns_FullMethodName         = "/tranche.pool.v1.PoolService/ListCampaigns"
+	PoolService_GetCampaign_FullMethodName           = "/tranche.pool.v1.PoolService/GetCampaign"
+	PoolService_UpdateCampaign_FullMethodName        = "/tranche.pool.v1.PoolService/UpdateCampaign"
+	PoolService_ActivateCampaign_FullMethodName      = "/tranche.pool.v1.PoolService/ActivateCampaign"
+	PoolService_ArchiveCampaign_FullMethodName       = "/tranche.pool.v1.PoolService/ArchiveCampaign"
 )
 
 // PoolServiceClient is the client API for PoolService service.
@@ -242,6 +248,42 @@ type PoolServiceClient interface {
 	// Returns NOT_FOUND when the transfer id does not exist. The record keeps
 	// both participant ids, fee terms, state, and completion time.
 	GetTransfer(ctx context.Context, in *GetTransferRequest, opts ...grpc.CallOption) (*GetTransferResponse, error)
+	// Creates a DRAFT campaign template for a savings product.
+	//
+	// code and name are required and code must be unique. currency/scale apply
+	// to every money field. installment_amount multiplied by term_months must
+	// equal target_amount. target_period must be between 1 and term_months.
+	// delivery_strategy must be a known strategy. reserve_target and bridge_cap
+	// must not be negative and bridge_fee_bps must be between 0 and 100000.
+	// Requires the operator role and an idempotency_key.
+	CreateCampaign(ctx context.Context, in *CreateCampaignRequest, opts ...grpc.CallOption) (*CreateCampaignResponse, error)
+	// Lists campaign templates ordered by creation time descending, then id.
+	//
+	// An optional status filter narrows the list. The current handler returns
+	// all matching rows and leaves page metadata unset. Requires at least the
+	// member role.
+	ListCampaigns(ctx context.Context, in *ListCampaignsRequest, opts ...grpc.CallOption) (*ListCampaignsResponse, error)
+	// Reads one campaign template by id.
+	//
+	// Returns NOT_FOUND when the campaign id does not exist. Requires at least
+	// the member role.
+	GetCampaign(ctx context.Context, in *GetCampaignRequest, opts ...grpc.CallOption) (*GetCampaignResponse, error)
+	// Replaces the fields of a DRAFT campaign template.
+	//
+	// Only DRAFT campaigns can be updated; ACTIVE and ARCHIVED campaigns return
+	// FAILED_PRECONDITION. The fields follow CreateCampaign validation rules.
+	// Requires the operator role and an idempotency_key.
+	UpdateCampaign(ctx context.Context, in *UpdateCampaignRequest, opts ...grpc.CallOption) (*UpdateCampaignResponse, error)
+	// Activates a DRAFT campaign template.
+	//
+	// Only DRAFT to ACTIVE is allowed. Requires the operator role and an
+	// idempotency_key.
+	ActivateCampaign(ctx context.Context, in *ActivateCampaignRequest, opts ...grpc.CallOption) (*ActivateCampaignResponse, error)
+	// Archives a DRAFT or ACTIVE campaign template.
+	//
+	// Archived campaigns are kept for history and cannot be activated again.
+	// Requires the operator role and an idempotency_key.
+	ArchiveCampaign(ctx context.Context, in *ArchiveCampaignRequest, opts ...grpc.CallOption) (*ArchiveCampaignResponse, error)
 }
 
 type poolServiceClient struct {
@@ -472,6 +514,66 @@ func (c *poolServiceClient) GetTransfer(ctx context.Context, in *GetTransferRequ
 	return out, nil
 }
 
+func (c *poolServiceClient) CreateCampaign(ctx context.Context, in *CreateCampaignRequest, opts ...grpc.CallOption) (*CreateCampaignResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateCampaignResponse)
+	err := c.cc.Invoke(ctx, PoolService_CreateCampaign_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) ListCampaigns(ctx context.Context, in *ListCampaignsRequest, opts ...grpc.CallOption) (*ListCampaignsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCampaignsResponse)
+	err := c.cc.Invoke(ctx, PoolService_ListCampaigns_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) GetCampaign(ctx context.Context, in *GetCampaignRequest, opts ...grpc.CallOption) (*GetCampaignResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetCampaignResponse)
+	err := c.cc.Invoke(ctx, PoolService_GetCampaign_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) UpdateCampaign(ctx context.Context, in *UpdateCampaignRequest, opts ...grpc.CallOption) (*UpdateCampaignResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateCampaignResponse)
+	err := c.cc.Invoke(ctx, PoolService_UpdateCampaign_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) ActivateCampaign(ctx context.Context, in *ActivateCampaignRequest, opts ...grpc.CallOption) (*ActivateCampaignResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ActivateCampaignResponse)
+	err := c.cc.Invoke(ctx, PoolService_ActivateCampaign_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *poolServiceClient) ArchiveCampaign(ctx context.Context, in *ArchiveCampaignRequest, opts ...grpc.CallOption) (*ArchiveCampaignResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ArchiveCampaignResponse)
+	err := c.cc.Invoke(ctx, PoolService_ArchiveCampaign_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PoolServiceServer is the server API for PoolService service.
 // All implementations must embed UnimplementedPoolServiceServer
 // for forward compatibility.
@@ -663,6 +765,42 @@ type PoolServiceServer interface {
 	// Returns NOT_FOUND when the transfer id does not exist. The record keeps
 	// both participant ids, fee terms, state, and completion time.
 	GetTransfer(context.Context, *GetTransferRequest) (*GetTransferResponse, error)
+	// Creates a DRAFT campaign template for a savings product.
+	//
+	// code and name are required and code must be unique. currency/scale apply
+	// to every money field. installment_amount multiplied by term_months must
+	// equal target_amount. target_period must be between 1 and term_months.
+	// delivery_strategy must be a known strategy. reserve_target and bridge_cap
+	// must not be negative and bridge_fee_bps must be between 0 and 100000.
+	// Requires the operator role and an idempotency_key.
+	CreateCampaign(context.Context, *CreateCampaignRequest) (*CreateCampaignResponse, error)
+	// Lists campaign templates ordered by creation time descending, then id.
+	//
+	// An optional status filter narrows the list. The current handler returns
+	// all matching rows and leaves page metadata unset. Requires at least the
+	// member role.
+	ListCampaigns(context.Context, *ListCampaignsRequest) (*ListCampaignsResponse, error)
+	// Reads one campaign template by id.
+	//
+	// Returns NOT_FOUND when the campaign id does not exist. Requires at least
+	// the member role.
+	GetCampaign(context.Context, *GetCampaignRequest) (*GetCampaignResponse, error)
+	// Replaces the fields of a DRAFT campaign template.
+	//
+	// Only DRAFT campaigns can be updated; ACTIVE and ARCHIVED campaigns return
+	// FAILED_PRECONDITION. The fields follow CreateCampaign validation rules.
+	// Requires the operator role and an idempotency_key.
+	UpdateCampaign(context.Context, *UpdateCampaignRequest) (*UpdateCampaignResponse, error)
+	// Activates a DRAFT campaign template.
+	//
+	// Only DRAFT to ACTIVE is allowed. Requires the operator role and an
+	// idempotency_key.
+	ActivateCampaign(context.Context, *ActivateCampaignRequest) (*ActivateCampaignResponse, error)
+	// Archives a DRAFT or ACTIVE campaign template.
+	//
+	// Archived campaigns are kept for history and cannot be activated again.
+	// Requires the operator role and an idempotency_key.
+	ArchiveCampaign(context.Context, *ArchiveCampaignRequest) (*ArchiveCampaignResponse, error)
 	mustEmbedUnimplementedPoolServiceServer()
 }
 
@@ -738,6 +876,24 @@ func (UnimplementedPoolServiceServer) GetExit(context.Context, *GetExitRequest) 
 }
 func (UnimplementedPoolServiceServer) GetTransfer(context.Context, *GetTransferRequest) (*GetTransferResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetTransfer not implemented")
+}
+func (UnimplementedPoolServiceServer) CreateCampaign(context.Context, *CreateCampaignRequest) (*CreateCampaignResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateCampaign not implemented")
+}
+func (UnimplementedPoolServiceServer) ListCampaigns(context.Context, *ListCampaignsRequest) (*ListCampaignsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCampaigns not implemented")
+}
+func (UnimplementedPoolServiceServer) GetCampaign(context.Context, *GetCampaignRequest) (*GetCampaignResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCampaign not implemented")
+}
+func (UnimplementedPoolServiceServer) UpdateCampaign(context.Context, *UpdateCampaignRequest) (*UpdateCampaignResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateCampaign not implemented")
+}
+func (UnimplementedPoolServiceServer) ActivateCampaign(context.Context, *ActivateCampaignRequest) (*ActivateCampaignResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ActivateCampaign not implemented")
+}
+func (UnimplementedPoolServiceServer) ArchiveCampaign(context.Context, *ArchiveCampaignRequest) (*ArchiveCampaignResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ArchiveCampaign not implemented")
 }
 func (UnimplementedPoolServiceServer) mustEmbedUnimplementedPoolServiceServer() {}
 func (UnimplementedPoolServiceServer) testEmbeddedByValue()                     {}
@@ -1156,6 +1312,114 @@ func _PoolService_GetTransfer_Handler(srv interface{}, ctx context.Context, dec 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PoolService_CreateCampaign_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateCampaignRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).CreateCampaign(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_CreateCampaign_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).CreateCampaign(ctx, req.(*CreateCampaignRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_ListCampaigns_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCampaignsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ListCampaigns(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ListCampaigns_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ListCampaigns(ctx, req.(*ListCampaignsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_GetCampaign_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCampaignRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).GetCampaign(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_GetCampaign_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).GetCampaign(ctx, req.(*GetCampaignRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_UpdateCampaign_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateCampaignRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).UpdateCampaign(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_UpdateCampaign_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).UpdateCampaign(ctx, req.(*UpdateCampaignRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_ActivateCampaign_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ActivateCampaignRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ActivateCampaign(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ActivateCampaign_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ActivateCampaign(ctx, req.(*ActivateCampaignRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _PoolService_ArchiveCampaign_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ArchiveCampaignRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PoolServiceServer).ArchiveCampaign(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PoolService_ArchiveCampaign_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PoolServiceServer).ArchiveCampaign(ctx, req.(*ArchiveCampaignRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PoolService_ServiceDesc is the grpc.ServiceDesc for PoolService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1250,6 +1514,30 @@ var PoolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTransfer",
 			Handler:    _PoolService_GetTransfer_Handler,
+		},
+		{
+			MethodName: "CreateCampaign",
+			Handler:    _PoolService_CreateCampaign_Handler,
+		},
+		{
+			MethodName: "ListCampaigns",
+			Handler:    _PoolService_ListCampaigns_Handler,
+		},
+		{
+			MethodName: "GetCampaign",
+			Handler:    _PoolService_GetCampaign_Handler,
+		},
+		{
+			MethodName: "UpdateCampaign",
+			Handler:    _PoolService_UpdateCampaign_Handler,
+		},
+		{
+			MethodName: "ActivateCampaign",
+			Handler:    _PoolService_ActivateCampaign_Handler,
+		},
+		{
+			MethodName: "ArchiveCampaign",
+			Handler:    _PoolService_ArchiveCampaign_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

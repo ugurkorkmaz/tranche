@@ -85,6 +85,7 @@ class AppController extends ChangeNotifier {
   List<BridgeFacilityInfo> bridgeFacilities = <BridgeFacilityInfo>[];
   List<CollateralInfo> collaterals = <CollateralInfo>[];
   List<CollateralDefaultInfo> defaults = <CollateralDefaultInfo>[];
+  List<CampaignInfo> campaigns = <CampaignInfo>[];
   bool _listsBusy = false;
   bool _listsReloadQueued = false;
   Object? _listsError;
@@ -248,6 +249,7 @@ class AppController extends ChangeNotifier {
         client.listBridgeFacilities(),
         client.listCollaterals(),
         client.listDefaults(),
+        client.listCampaigns(),
       ]);
       pools = results[0] as List<PoolInfo>;
       quotas = results[1] as List<QuotaInfo>;
@@ -255,6 +257,7 @@ class AppController extends ChangeNotifier {
       bridgeFacilities = results[3] as List<BridgeFacilityInfo>;
       collaterals = results[4] as List<CollateralInfo>;
       defaults = results[5] as List<CollateralDefaultInfo>;
+      campaigns = results[6] as List<CampaignInfo>;
       for (final quota in quotas) {
         quotaParticipantIds[quota.id] = quota.participantId;
       }
@@ -484,6 +487,96 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Creates and activates the three starter campaigns when their codes are
+  /// missing. Returns the number of newly created campaigns.
+  Future<int> createSampleCampaigns() async {
+    final client = _api;
+    if (client == null) {
+      throw const ApiException(
+        statusCode: null,
+        code: 'NOT_CONNECTED',
+        message: 'Önce API bağlantısı kurun.',
+      );
+    }
+    final existingCodes = campaigns.map((item) => item.code).toSet();
+    final specs =
+        <
+          ({
+            String code,
+            String name,
+            String productType,
+            int termMonths,
+            int installmentMinor,
+            int targetPeriod,
+            String strategy,
+          })
+        >[
+          (
+            code: 'KONUT-24',
+            name: 'Konut Tasarrufu 24 Ay',
+            productType: 'KONUT',
+            termMonths: 24,
+            installmentMinor: 100000,
+            targetPeriod: 3,
+            strategy: 'DELIVERY_STRATEGY_LOTTERY',
+          ),
+          (
+            code: 'TASIT-60',
+            name: 'Taşıt Tasarrufu 60 Ay',
+            productType: 'TAŞIT',
+            termMonths: 60,
+            installmentMinor: 75000,
+            targetPeriod: 5,
+            strategy: 'DELIVERY_STRATEGY_SEQUENTIAL',
+          ),
+          (
+            code: 'GENEL-120',
+            name: 'Genel Tasarruf 120 Ay',
+            productType: 'GENEL',
+            termMonths: 120,
+            installmentMinor: 50000,
+            targetPeriod: 6,
+            strategy: 'DELIVERY_STRATEGY_SPLIT',
+          ),
+        ];
+    var created = 0;
+    for (final spec in specs) {
+      if (existingCodes.contains(spec.code)) continue;
+      final installment = Money(
+        currency: 'TRY',
+        amount: spec.installmentMinor,
+        scale: 2,
+      );
+      final target = Money(
+        currency: 'TRY',
+        amount: spec.installmentMinor * spec.termMonths,
+        scale: 2,
+      );
+      final campaign = await client.createCampaign(
+        code: spec.code,
+        name: spec.name,
+        description: 'Simülasyon stüdyosu için hazır örnek kampanya.',
+        productType: spec.productType,
+        installmentAmount: installment,
+        targetAmount: target,
+        reserveTarget: const Money(currency: 'TRY', amount: 500000, scale: 2),
+        bridgeCap: const Money(currency: 'TRY', amount: 5000000, scale: 2),
+        termMonths: spec.termMonths,
+        targetPeriod: spec.targetPeriod,
+        deliveryStrategy: spec.strategy,
+        splitCount: 2,
+        bridgeFeeBps: 150,
+        policyVersion: 'v1',
+      );
+      await client.activateCampaign(campaign.id);
+      created++;
+    }
+    if (created > 0) {
+      await refreshLists();
+    }
+    return created;
+  }
+
   void _clearWorkspace() {
     recentSimRuns.clear();
     pools = <PoolInfo>[];
@@ -492,6 +585,7 @@ class AppController extends ChangeNotifier {
     bridgeFacilities = <BridgeFacilityInfo>[];
     collaterals = <CollateralInfo>[];
     defaults = <CollateralDefaultInfo>[];
+    campaigns = <CampaignInfo>[];
     _listsError = null;
     participantNames.clear();
     quotaParticipantIds.clear();

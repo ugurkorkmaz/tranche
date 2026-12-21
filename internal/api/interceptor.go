@@ -37,6 +37,8 @@ var readOnlyMethods = map[string]bool{
 	"/tranche.pool.v1.PoolService/ListAllocations":                true,
 	"/tranche.pool.v1.PoolService/GetExit":                        true,
 	"/tranche.pool.v1.PoolService/GetTransfer":                    true,
+	"/tranche.pool.v1.PoolService/GetCampaign":                    true,
+	"/tranche.pool.v1.PoolService/ListCampaigns":                  true,
 	"/tranche.liquidity.v1.LiquidityService/GetLiquidityPosition": true,
 	"/tranche.liquidity.v1.LiquidityService/ListBridgeFacilities": true,
 	"/tranche.collateral.v1.CollateralService/GetCollateral":      true,

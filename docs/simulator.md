@@ -6,7 +6,20 @@ disabled outside demo mode.
 
 ## Safety gate and isolation
 
-The simulator is a CLI command, not an API endpoint:
+The simulator engine runs through two entry points:
+
+- `tranche simulate` CLI for single built-in or campaign-driven runs against
+  `TRANCHE_SIM_DATABASE_URL`.
+- Demo-only `RuntimeService.RunCampaignStudio` (`POST
+  /v1/simulation-studio/runs`), which loads catalog campaigns from the main
+  database and runs campaign × scenario comparisons against the isolated
+  simulation database configured on the API server (`TRANCHE_SIM_DATABASE_URL`
+  with `TRANCHE_DEMO_MODE=true`). The server migrates the isolated database on
+  startup, stores studio runs in that database's `runtime.sim_runs`, and never
+  writes simulator runs to the main database. Reusing an idempotency key
+  returns the stored comparison; changed inputs conflict.
+
+CLI usage:
 
 ```sh
 TRANCHE_DEMO_MODE=true \
@@ -24,11 +37,40 @@ JSON report. Before connecting it resolves configuration with
 - `TRANCHE_SIM_DATABASE_URL` must not point at the same host, port, and database
   as `TRANCHE_DATABASE_URL` or `TRANCHE_MIGRATION_DATABASE_URL`; otherwise it
   fails with `ErrSimulatorDatabaseNotIsolated`.
-- The API server never runs the simulator engine. Public simulation-run
-  RPCs (`CreateSimRun`, `StartSimRun`, `FinishSimRun`, `GetSimRun`) require demo
-  mode and return `PERMISSION_DENIED` / `DEMO_MODE_DISABLED` otherwise.
+- Public simulation-run RPCs (`CreateSimRun`, `StartSimRun`, `FinishSimRun`,
+  `GetSimRun`, `RunCampaignStudio`) require demo mode and return
+  `PERMISSION_DENIED` / `DEMO_MODE_DISABLED` otherwise. Studio returns
+  `FAILED_PRECONDITION` / `SIMULATION_UNAVAILABLE` when the isolated simulation
+  database is not configured.
 
 No real participant data is accepted or generated.
+
+## Campaign-driven runs
+
+`Options.Campaign` (or `RunCampaignStudio`) replaces the fixed demo profile
+parameters with a catalog campaign:
+
+- one synthetic quota per participant with the campaign term, installment,
+  target amount, target period, delivery strategy, and policy version
+- campaign reserve target, bridge cap/fee (zero bridge cap creates a
+  non-borrowable marker so another run's facility cannot leak into the result)
+- early-exit, transfer, and revision events are suppressed when the campaign
+  disallows them
+
+Delivery strategy handling in the scenario engine:
+
+- `LOTTERY`: seeded draw and lottery allocation plan
+- `SEQUENTIAL`: deterministic quota order with sequential condition
+- `SPLIT`: one slice per period until `split_count` funded slices complete the
+  quota
+- `ACCELERATED` / `REVISED`: deterministic sequential eligibility proxy with
+  accelerated/revised allocation reason and condition (signed policy rules are
+  not evaluated in the studio; use policies in pool commands for guarded
+  production decisions)
+
+The report includes `campaign_code`, `campaign_name`, `product_type`,
+`currency`, and `scale`; fingerprints remain deterministic for the same campaign
+and options.
 
 ## Deterministic profiles and scenarios
 

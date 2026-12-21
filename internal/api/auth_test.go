@@ -268,6 +268,7 @@ func TestAuthorizeMethod(t *testing.T) {
 		"/tranche.runtime.v1.RuntimeService/StartSimRun",
 		"/tranche.runtime.v1.RuntimeService/FinishSimRun",
 		"/tranche.runtime.v1.RuntimeService/GetSimRun",
+		"/tranche.runtime.v1.RuntimeService/RunCampaignStudio",
 	} {
 		if err := api.AuthorizeMethod(operator, method, false); !errors.Is(err, api.ErrDemoDisabled) {
 			t.Errorf("demo disabled %s error = %v, want ErrDemoDisabled", method, err)

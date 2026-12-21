@@ -8,6 +8,10 @@ const Map<String, String> _enumLabels = <String, String>{
   'POOL_STATUS_DRAFT': 'Taslak',
   'POOL_STATUS_ACTIVE': 'Aktif',
   'POOL_STATUS_CLOSED': 'Kapalı',
+  // Campaigns
+  'CAMPAIGN_STATUS_DRAFT': 'Taslak',
+  'CAMPAIGN_STATUS_ACTIVE': 'Aktif',
+  'CAMPAIGN_STATUS_ARCHIVED': 'Arşivlendi',
   // Delivery strategies
   'DELIVERY_STRATEGY_LOTTERY': 'Kura',
   'DELIVERY_STRATEGY_SEQUENTIAL': 'Sıralı',
@@ -216,6 +220,21 @@ String reasonLabel(String? raw) {
       ? value.substring('REASON_CODE_'.length)
       : value;
   return _reasonLabels[key] ?? enumLabel(value);
+}
+
+const Map<String, String> _scenarioLabels = <String, String>{
+  'baseline': 'Düzenli ödeme',
+  'delay_wave': 'Gecikme dalgası',
+  'early_exit': 'Erken çıkış',
+  'transfer_revision': 'Devir ve revizyon',
+  'stress': 'Stres senaryosu',
+};
+
+/// Turkish label for a built-in simulator scenario name.
+String scenarioLabel(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty) return '—';
+  return _scenarioLabels[value] ?? value;
 }
 
 /// Keeps reason codes verbatim so decisions match API responses.

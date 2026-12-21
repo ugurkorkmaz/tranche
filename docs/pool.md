@@ -329,6 +329,41 @@ Lifecycle and persistence:
   return `ledger.ErrIdempotencyConflict`.
 - `GetTransfer` reads one transfer by id.
 
+## Campaign catalog
+
+`pool.campaigns` stores reusable product/campaign templates. A campaign has a
+unique `code`, `name`, optional `description`, `product_type`, and a lifecycle:
+
+```text
+DRAFT -> ACTIVE -> ARCHIVED
+DRAFT -> ARCHIVED
+```
+
+`CreateCampaign` creates a DRAFT row, `UpdateCampaign` replaces fields only
+while DRAFT, `ActivateCampaign` moves DRAFT to ACTIVE, and `ArchiveCampaign`
+moves DRAFT/ACTIVE to ARCHIVED. Reads are `GetCampaign` and `ListCampaigns`
+(optional status filter). Each mutation has its own ledger idempotency scope
+(`pool.create_campaign`, `pool.update_campaign`, `pool.activate_campaign`,
+`pool.archive_campaign`).
+
+Validation rules:
+
+- `currency`/`scale` apply to every money field.
+- `term_months` is between 1 and 360; `target_period` is between 1 and
+  `term_months`.
+- `installment_amount * term_months == target_amount` with overflow detection.
+- `delivery_strategy` is one of `LOTTERY`, `SEQUENTIAL`, `ACCELERATED`,
+  `SPLIT`, `REVISED`.
+- `split_count` defaults to 2 and must be between 1 and 24 and not exceed
+  target amount units.
+- `reserve_target` and `bridge_cap` are non-negative; `bridge_fee_bps` is
+  between 0 and 100000.
+- `early_exit_allowed`, `transfer_allowed`, and `revision_allowed` control
+  which simulator events a campaign permits.
+
+The public API exposes campaign CRUD/listing through `PoolService`; the
+simulation studio uses the full campaign as its deterministic input.
+
 ## Scope boundary
 
 `internal/pool` does not write ledger cash entries or outbox events. Funding

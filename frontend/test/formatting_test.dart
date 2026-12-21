@@ -10,6 +10,9 @@ void main() {
     expect(enumLabel('DELIVERY_STRATEGY_LOTTERY'), 'Kura');
     expect(enumLabel('COLLATERAL_STATE_PLEDGED'), 'Teminat olarak bağlı');
     expect(enumLabel('SIM_RUN_STATUS_COMPLETED'), 'Tamamlandı');
+    expect(enumLabel('CAMPAIGN_STATUS_ACTIVE'), 'Aktif');
+    expect(scenarioLabel('delay_wave'), 'Gecikme dalgası');
+    expect(scenarioLabel('unknown'), 'unknown');
     expect(enumLabel('REASON_CODE_UNSPECIFIED'), '—');
     expect(enumLabel('UNKNOWN_VALUE'), 'UNKNOWN VALUE');
   });

@@ -325,6 +325,76 @@ service PoolService {
       get: "/v1/transfers/{transfer_id}"
     };
   }
+
+  // Creates a DRAFT campaign template for a savings product.
+  //
+  // code and name are required and code must be unique. currency/scale apply
+  // to every money field. installment_amount multiplied by term_months must
+  // equal target_amount. target_period must be between 1 and term_months.
+  // delivery_strategy must be a known strategy. reserve_target and bridge_cap
+  // must not be negative and bridge_fee_bps must be between 0 and 100000.
+  // Requires the operator role and an idempotency_key.
+  rpc CreateCampaign(CreateCampaignRequest) returns (CreateCampaignResponse) {
+    option (google.api.http) = {
+      post: "/v1/campaigns"
+      body: "*"
+    };
+  }
+
+  // Lists campaign templates ordered by creation time descending, then id.
+  //
+  // An optional status filter narrows the list. The current handler returns
+  // all matching rows and leaves page metadata unset. Requires at least the
+  // member role.
+  rpc ListCampaigns(ListCampaignsRequest) returns (ListCampaignsResponse) {
+    option (google.api.http) = {
+      get: "/v1/campaigns"
+    };
+  }
+
+  // Reads one campaign template by id.
+  //
+  // Returns NOT_FOUND when the campaign id does not exist. Requires at least
+  // the member role.
+  rpc GetCampaign(GetCampaignRequest) returns (GetCampaignResponse) {
+    option (google.api.http) = {
+      get: "/v1/campaigns/{campaign_id}"
+    };
+  }
+
+  // Replaces the fields of a DRAFT campaign template.
+  //
+  // Only DRAFT campaigns can be updated; ACTIVE and ARCHIVED campaigns return
+  // FAILED_PRECONDITION. The fields follow CreateCampaign validation rules.
+  // Requires the operator role and an idempotency_key.
+  rpc UpdateCampaign(UpdateCampaignRequest) returns (UpdateCampaignResponse) {
+    option (google.api.http) = {
+      post: "/v1/campaigns/{campaign_id}/update"
+      body: "*"
+    };
+  }
+
+  // Activates a DRAFT campaign template.
+  //
+  // Only DRAFT to ACTIVE is allowed. Requires the operator role and an
+  // idempotency_key.
+  rpc ActivateCampaign(ActivateCampaignRequest) returns (ActivateCampaignResponse) {
+    option (google.api.http) = {
+      post: "/v1/campaigns/{campaign_id}/activate"
+      body: "*"
+    };
+  }
+
+  // Archives a DRAFT or ACTIVE campaign template.
+  //
+  // Archived campaigns are kept for history and cannot be activated again.
+  // Requires the operator role and an idempotency_key.
+  rpc ArchiveCampaign(ArchiveCampaignRequest) returns (ArchiveCampaignResponse) {
+    option (google.api.http) = {
+      post: "/v1/campaigns/{campaign_id}/archive"
+      body: "*"
+    };
+  }
 }
 
 // Delivery strategy used by a pool or quota.
@@ -1320,4 +1390,223 @@ message ListAllocationsResponse {
   // Page metadata. The current handler leaves this unset because all matching
   // allocations fit in one response.
   tranche.common.v1.PageResponse page = 2;
+}
+
+// Lifecycle status of a campaign template.
+enum CampaignStatus {
+  // Default zero value. It is never returned for a stored campaign.
+  CAMPAIGN_STATUS_UNSPECIFIED = 0;
+  // The campaign is editable and not yet available for selection.
+  CAMPAIGN_STATUS_DRAFT = 1;
+  // The campaign is available for simulation and pool setup.
+  CAMPAIGN_STATUS_ACTIVE = 2;
+  // The campaign is kept for history and cannot be activated again.
+  CAMPAIGN_STATUS_ARCHIVED = 3;
+}
+
+// Reusable savings campaign/product definition.
+//
+// A campaign stores the term, installment, delivery strategy, permissions,
+// reserve target, and bridge assumptions used by the simulation studio and
+// future pool templates.
+message Campaign {
+  // Unique campaign identifier.
+  string id = 1;
+  // Unique short campaign code.
+  string code = 2;
+  // Human-readable campaign name.
+  string name = 3;
+  // Optional campaign description.
+  string description = 4;
+  // Product family label, such as HOUSING, VEHICLE, or SAVINGS_POOL.
+  string product_type = 5;
+  // Current lifecycle status.
+  CampaignStatus status = 6;
+  // Currency and scale shared by every money field.
+  tranche.common.v1.CurrencySpec currency = 7;
+  // Term length in months, between 1 and 360.
+  int32 term_months = 8;
+  // Monthly installment amount; term_months times this value must equal
+  // target_amount.
+  tranche.common.v1.Money installment_amount = 9;
+  // Delivery target amount.
+  tranche.common.v1.Money target_amount = 10;
+  // Target delivery period between 1 and term_months.
+  int32 target_period = 11;
+  // Delivery strategy used when this campaign is simulated or instantiated.
+  DeliveryStrategy delivery_strategy = 12;
+  // Number of slices used by SPLIT strategy simulations, between 1 and 24.
+  int32 split_count = 13;
+  // Whether the campaign permits early exits.
+  bool early_exit_allowed = 14;
+  // Whether the campaign permits quota transfers.
+  bool transfer_allowed = 15;
+  // Whether the campaign permits quota revisions.
+  bool revision_allowed = 16;
+  // Reserve buffer target used for liquidity simulations.
+  tranche.common.v1.Money reserve_target = 17;
+  // Bridge facility cap used for liquidity simulations.
+  tranche.common.v1.Money bridge_cap = 18;
+  // Bridge fee in basis points, between 0 and 100000.
+  int32 bridge_fee_bps = 19;
+  // Policy version label attached to the campaign.
+  string policy_version = 20;
+  // Time when the campaign was created.
+  google.protobuf.Timestamp created_at = 21;
+  // Time when the campaign last changed.
+  google.protobuf.Timestamp updated_at = 22;
+}
+
+// Request to create a DRAFT campaign.
+message CreateCampaignRequest {
+  // Client-supplied idempotency key. It must be non-empty.
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Unique campaign code.
+  string code = 2 [(google.api.field_behavior) = REQUIRED];
+  // Campaign name.
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Optional campaign description.
+  string description = 4;
+  // Product family label. Empty defaults to SAVINGS_POOL.
+  string product_type = 5;
+  // Currency and scale for all money fields.
+  tranche.common.v1.CurrencySpec currency = 6 [(google.api.field_behavior) = REQUIRED];
+  // Term length in months.
+  int32 term_months = 7 [(google.api.field_behavior) = REQUIRED];
+  // Monthly installment amount.
+  tranche.common.v1.Money installment_amount = 8 [(google.api.field_behavior) = REQUIRED];
+  // Target delivery amount.
+  tranche.common.v1.Money target_amount = 9 [(google.api.field_behavior) = REQUIRED];
+  // Target delivery period.
+  int32 target_period = 10 [(google.api.field_behavior) = REQUIRED];
+  // Delivery strategy.
+  DeliveryStrategy delivery_strategy = 11 [(google.api.field_behavior) = REQUIRED];
+  // Number of slices for SPLIT strategy; zero defaults to 2.
+  int32 split_count = 12;
+  // Whether early exits are allowed.
+  bool early_exit_allowed = 13;
+  // Whether transfers are allowed.
+  bool transfer_allowed = 14;
+  // Whether revisions are allowed.
+  bool revision_allowed = 15;
+  // Reserve buffer target.
+  tranche.common.v1.Money reserve_target = 16 [(google.api.field_behavior) = REQUIRED];
+  // Bridge facility cap.
+  tranche.common.v1.Money bridge_cap = 17 [(google.api.field_behavior) = REQUIRED];
+  // Bridge fee in basis points.
+  int32 bridge_fee_bps = 18;
+  // Policy version label.
+  string policy_version = 19 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response with the created DRAFT campaign.
+message CreateCampaignResponse {
+  // Newly created campaign in DRAFT status.
+  Campaign campaign = 1;
+}
+
+// Request to list campaigns.
+message ListCampaignsRequest {
+  // Optional status filter. UNSPECIFIED returns campaigns in every status.
+  CampaignStatus status = 1;
+  // Optional pagination input reserved for future pagination.
+  tranche.common.v1.PageRequest page = 2;
+}
+
+// Response containing campaigns.
+message ListCampaignsResponse {
+  // Matching campaigns ordered by creation time descending, then id.
+  repeated Campaign campaigns = 1;
+  // Page metadata. The current handler leaves this unset.
+  tranche.common.v1.PageResponse page = 2;
+}
+
+// Request to read one campaign.
+message GetCampaignRequest {
+  // Campaign identifier.
+  string campaign_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response with one campaign.
+message GetCampaignResponse {
+  // Requested campaign.
+  Campaign campaign = 1;
+}
+
+// Request to update a DRAFT campaign.
+message UpdateCampaignRequest {
+  // Campaign identifier.
+  string campaign_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key.
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Unique campaign code.
+  string code = 3 [(google.api.field_behavior) = REQUIRED];
+  // Campaign name.
+  string name = 4 [(google.api.field_behavior) = REQUIRED];
+  // Optional campaign description.
+  string description = 5;
+  // Product family label. Empty defaults to SAVINGS_POOL.
+  string product_type = 6;
+  // Currency and scale for all money fields.
+  tranche.common.v1.CurrencySpec currency = 7 [(google.api.field_behavior) = REQUIRED];
+  // Term length in months.
+  int32 term_months = 8 [(google.api.field_behavior) = REQUIRED];
+  // Monthly installment amount.
+  tranche.common.v1.Money installment_amount = 9 [(google.api.field_behavior) = REQUIRED];
+  // Target delivery amount.
+  tranche.common.v1.Money target_amount = 10 [(google.api.field_behavior) = REQUIRED];
+  // Target delivery period.
+  int32 target_period = 11 [(google.api.field_behavior) = REQUIRED];
+  // Delivery strategy.
+  DeliveryStrategy delivery_strategy = 12 [(google.api.field_behavior) = REQUIRED];
+  // Number of slices for SPLIT strategy; zero defaults to 2.
+  int32 split_count = 13;
+  // Whether early exits are allowed.
+  bool early_exit_allowed = 14;
+  // Whether transfers are allowed.
+  bool transfer_allowed = 15;
+  // Whether revisions are allowed.
+  bool revision_allowed = 16;
+  // Reserve buffer target.
+  tranche.common.v1.Money reserve_target = 17 [(google.api.field_behavior) = REQUIRED];
+  // Bridge facility cap.
+  tranche.common.v1.Money bridge_cap = 18 [(google.api.field_behavior) = REQUIRED];
+  // Bridge fee in basis points.
+  int32 bridge_fee_bps = 19;
+  // Policy version label.
+  string policy_version = 20 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response with the updated DRAFT campaign.
+message UpdateCampaignResponse {
+  // Campaign after the update.
+  Campaign campaign = 1;
+}
+
+// Request to activate a DRAFT campaign.
+message ActivateCampaignRequest {
+  // Campaign identifier.
+  string campaign_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key.
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response with the activated campaign.
+message ActivateCampaignResponse {
+  // Campaign in ACTIVE status.
+  Campaign campaign = 1;
+}
+
+// Request to archive a campaign.
+message ArchiveCampaignRequest {
+  // Campaign identifier.
+  string campaign_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key.
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response with the archived campaign.
+message ArchiveCampaignResponse {
+  // Campaign in ARCHIVED status.
+  Campaign campaign = 1;
 }

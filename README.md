@@ -36,10 +36,11 @@ selectors, installment payment capture, and role-gated Member, Operator, and
 Simulation views with quota revision, transfer, allocation, bridge facility,
 and collateral/default forms, plus read-only audit log and policy evaluation
 trace lists. The deterministic demo/simulation runner lives in
-`internal/simulator` and runs through `tranche simulate` against an isolated
-database while demo mode is enabled, checking conservation, ledger balance, and
-idempotency after every period. Native mobile platforms and remaining client
-flows remain open under #12.
+`internal/simulator` and runs through `tranche simulate` or the demo-gated
+campaign simulation studio against an isolated database while demo mode is
+enabled, checking conservation, ledger balance, and idempotency after every
+period. Operators can manage a versioned campaign catalog and compare selected
+campaigns under deterministic scenarios in the Flutter Simulation Studio.
 
 ## Development
 

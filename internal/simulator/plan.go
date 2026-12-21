@@ -122,6 +122,13 @@ func generateProfiles(options Options) []Profile {
 	profiles := make([]Profile, 0, options.Participants)
 	for i := 0; i < options.Participants; i++ {
 		term := terms[i%len(terms)]
+		installment := installmentAmount
+		target := int64(term) * installmentAmount
+		if options.Campaign != nil {
+			term = options.Campaign.TermMonths
+			installment = options.Campaign.InstallmentAmount
+			target = options.Campaign.TargetAmount
+		}
 		risk := 20 + rng.intn(61)
 		profiles = append(profiles, Profile{
 			Index:             i,
@@ -129,15 +136,15 @@ func generateProfiles(options Options) []Profile {
 			ParticipantID:     rng.uuid(),
 			QuotaNo:           fmt.Sprintf("SIM-Q-%03d", i+1),
 			TermMonths:        term,
-			InstallmentAmount: installmentAmount,
-			TargetAmount:      int64(term) * installmentAmount,
+			InstallmentAmount: installment,
+			TargetAmount:      target,
 			RiskScore:         risk,
 		})
 	}
 	return profiles
 }
 
-func buildScenarioPlan(scenario string, periods int32, profiles []Profile) scenarioPlan {
+func buildScenarioPlan(scenario string, periods int32, profiles []Profile, campaign *CampaignSpec) scenarioPlan {
 	plan := scenarioPlan{
 		delayPeriods:  make(map[int][]int32),
 		delayedIndex:  -1,
@@ -150,6 +157,12 @@ func buildScenarioPlan(scenario string, periods int32, profiles []Profile) scena
 	}
 	if scenario == ScenarioStress && periods >= 3 {
 		plan.deliveryPeriods = append(plan.deliveryPeriods, 3)
+	}
+	if campaign != nil && campaign.DeliveryStrategy == "SPLIT" {
+		plan.deliveryPeriods = make([]int32, 0)
+		for period := int32(2); period <= periods; period++ {
+			plan.deliveryPeriods = append(plan.deliveryPeriods, period)
+		}
 	}
 	if len(profiles) == 0 {
 		return plan
@@ -189,16 +202,19 @@ func buildScenarioPlan(scenario string, periods int32, profiles []Profile) scena
 		}
 	}
 
+	earlyExitAllowed := campaign == nil || campaign.EarlyExitAllowed
+	transferAllowed := campaign == nil || campaign.TransferAllowed
+	revisionAllowed := campaign == nil || campaign.RevisionAllowed
 	switch scenario {
 	case ScenarioDelayWave:
 		if periods >= 2 {
 			plan.delayPeriods[delayed] = []int32{2}
 		}
 	case ScenarioEarlyExit:
-		plan.earlyExit = true
+		plan.earlyExit = earlyExitAllowed
 	case ScenarioTransferRevision:
-		plan.transfer = true
-		plan.revision = true
+		plan.transfer = transferAllowed
+		plan.revision = revisionAllowed
 	case ScenarioStress:
 		if periods >= 2 {
 			plan.delayPeriods[delayed] = []int32{2}
@@ -206,9 +222,9 @@ func buildScenarioPlan(scenario string, periods int32, profiles []Profile) scena
 				plan.delayPeriods[delayed] = append(plan.delayPeriods[delayed], 3)
 			}
 		}
-		plan.earlyExit = true
-		plan.transfer = true
-		plan.revision = true
+		plan.earlyExit = earlyExitAllowed
+		plan.transfer = transferAllowed
+		plan.revision = revisionAllowed
 	}
 	return plan
 }

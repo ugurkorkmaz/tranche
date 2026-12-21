@@ -50,6 +50,9 @@ type Options struct {
 	Scale         int32
 	PolicyVersion string
 	StartsOn      string
+	// Campaign optionally drives profiles and liquidity assumptions from a
+	// catalog campaign instead of the built-in rotating demo profiles.
+	Campaign *CampaignSpec
 }
 
 // DatabaseURLFromEnv resolves the isolated simulation database URL. The

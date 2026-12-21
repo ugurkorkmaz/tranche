@@ -30,6 +30,9 @@ type mappedError struct {
 // ErrInvalidInput means an API request field is missing or malformed.
 var ErrInvalidInput = errors.New("api: invalid input")
 
+// ErrSimulationUnavailable means the isolated simulation database is not configured.
+var ErrSimulationUnavailable = errors.New("api: simulation database is not configured")
+
 var validationErrors = []error{
 	ErrInvalidInput,
 	pool.ErrInvalidInput,
@@ -40,6 +43,7 @@ var validationErrors = []error{
 	pool.ErrInvalidDraw,
 	pool.ErrInvalidDrawEntry,
 	pool.ErrInvalidQuotaSchedule,
+	pool.ErrInvalidCampaign,
 	liquidity.ErrInvalidInput,
 	liquidity.ErrInvalidSlip,
 	collateral.ErrInvalidInput,
@@ -64,6 +68,7 @@ var notFoundErrors = []error{
 	pool.ErrAllocationNotFound,
 	pool.ErrExitNotFound,
 	pool.ErrTransferNotFound,
+	pool.ErrCampaignNotFound,
 	liquidity.ErrReserveNotFound,
 	liquidity.ErrBridgeFacilityNotFound,
 	liquidity.ErrBridgeTrancheNotFound,
@@ -84,6 +89,7 @@ var alreadyExistsErrors = []error{
 	pool.ErrQuotaExists,
 	pool.ErrAllocationExists,
 	pool.ErrDrawExists,
+	pool.ErrCampaignExists,
 	liquidity.ErrBridgeFacilityExists,
 	collateral.ErrLienPriorityExists,
 	collateral.ErrDefaultInProgress,
@@ -140,6 +146,8 @@ func classifyError(err error) mappedError {
 		return mappedError{codes.Unauthenticated, "UNAUTHENTICATED", err.Error(), commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
 	case errors.Is(err, ErrDemoDisabled):
 		return mappedError{codes.PermissionDenied, "DEMO_MODE_DISABLED", "demo mode is disabled", commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
+	case errors.Is(err, ErrSimulationUnavailable):
+		return mappedError{codes.FailedPrecondition, "SIMULATION_UNAVAILABLE", err.Error(), commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
 	case errors.Is(err, ErrPermissionDenied):
 		return mappedError{codes.PermissionDenied, "PERMISSION_DENIED", err.Error(), commonv1.ReasonCode_REASON_CODE_UNSPECIFIED}
 	case errors.Is(err, ledger.ErrIdempotencyConflict):

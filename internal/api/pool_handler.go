@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
 	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
@@ -487,4 +488,248 @@ func (h *PoolHandler) ListAllocations(ctx context.Context, req *poolv1.ListAlloc
 		response.Allocations = append(response.Allocations, toProtoAllocation(item))
 	}
 	return response, nil
+}
+
+type campaignRequestFields struct {
+	code              string
+	name              string
+	description       string
+	productType       string
+	currency          string
+	scale             int32
+	termMonths        int32
+	installmentAmount int64
+	targetAmount      int64
+	targetPeriod      int32
+	deliveryStrategy  string
+	splitCount        int32
+	earlyExitAllowed  bool
+	transferAllowed   bool
+	revisionAllowed   bool
+	reserveTarget     int64
+	bridgeCap         int64
+	bridgeFeeBps      int32
+	policyVersion     string
+}
+
+func requireCampaignMoney(field string, money *commonv1.Money, currency string, scale int32) (int64, error) {
+	value, moneyCurrency, moneyScale, err := requireMoney(field, money)
+	if err != nil {
+		return 0, err
+	}
+	if strings.ToUpper(strings.TrimSpace(moneyCurrency)) != currency || moneyScale != scale {
+		return 0, fmt.Errorf(
+			"%w: %s currency/scale must match campaign currency %s/%d",
+			ErrInvalidInput, field, currency, scale,
+		)
+	}
+	return value, nil
+}
+
+func campaignFieldsFromProto(
+	code, name, description, productType string,
+	spec *commonv1.CurrencySpec,
+	termMonths int32,
+	installment, target *commonv1.Money,
+	targetPeriod int32,
+	strategy poolv1.DeliveryStrategy,
+	splitCount int32,
+	earlyExitAllowed, transferAllowed, revisionAllowed bool,
+	reserveTarget, bridgeCap *commonv1.Money,
+	bridgeFeeBps int32,
+	policyVersion string,
+) (campaignRequestFields, error) {
+	currency, scale, err := requireCurrency("currency", spec)
+	if err != nil {
+		return campaignRequestFields{}, err
+	}
+	currency = strings.ToUpper(strings.TrimSpace(currency))
+	installmentValue, err := requireCampaignMoney("installment_amount", installment, currency, scale)
+	if err != nil {
+		return campaignRequestFields{}, err
+	}
+	targetValue, err := requireCampaignMoney("target_amount", target, currency, scale)
+	if err != nil {
+		return campaignRequestFields{}, err
+	}
+	reserveValue, err := requireCampaignMoney("reserve_target", reserveTarget, currency, scale)
+	if err != nil {
+		return campaignRequestFields{}, err
+	}
+	bridgeValue, err := requireCampaignMoney("bridge_cap", bridgeCap, currency, scale)
+	if err != nil {
+		return campaignRequestFields{}, err
+	}
+	return campaignRequestFields{
+		code:              code,
+		name:              name,
+		description:       description,
+		productType:       productType,
+		currency:          currency,
+		scale:             scale,
+		termMonths:        termMonths,
+		installmentAmount: installmentValue,
+		targetAmount:      targetValue,
+		targetPeriod:      targetPeriod,
+		deliveryStrategy:  deliveryStrategyFromProto(strategy),
+		splitCount:        splitCount,
+		earlyExitAllowed:  earlyExitAllowed,
+		transferAllowed:   transferAllowed,
+		revisionAllowed:   revisionAllowed,
+		reserveTarget:     reserveValue,
+		bridgeCap:         bridgeValue,
+		bridgeFeeBps:      bridgeFeeBps,
+		policyVersion:     policyVersion,
+	}, nil
+}
+
+func (h *PoolHandler) CreateCampaign(ctx context.Context, req *poolv1.CreateCampaignRequest) (*poolv1.CreateCampaignResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := campaignFieldsFromProto(
+		req.Code, req.Name, req.Description, req.ProductType,
+		req.Currency, req.TermMonths, req.InstallmentAmount, req.TargetAmount,
+		req.TargetPeriod, req.DeliveryStrategy, req.SplitCount,
+		req.EarlyExitAllowed, req.TransferAllowed, req.RevisionAllowed,
+		req.ReserveTarget, req.BridgeCap, req.BridgeFeeBps, req.PolicyVersion,
+	)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.CreateCampaign(ctx, tx, pool.CreateCampaignInput{
+		IdempotencyKey:    req.IdempotencyKey,
+		Code:              fields.code,
+		Name:              fields.name,
+		Description:       fields.description,
+		ProductType:       fields.productType,
+		Currency:          fields.currency,
+		Scale:             fields.scale,
+		TermMonths:        fields.termMonths,
+		InstallmentAmount: fields.installmentAmount,
+		TargetAmount:      fields.targetAmount,
+		TargetPeriod:      fields.targetPeriod,
+		DeliveryStrategy:  fields.deliveryStrategy,
+		SplitCount:        fields.splitCount,
+		EarlyExitAllowed:  fields.earlyExitAllowed,
+		TransferAllowed:   fields.transferAllowed,
+		RevisionAllowed:   fields.revisionAllowed,
+		ReserveTarget:     fields.reserveTarget,
+		BridgeCap:         fields.bridgeCap,
+		BridgeFeeBps:      fields.bridgeFeeBps,
+		PolicyVersion:     fields.policyVersion,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.CreateCampaignResponse{Campaign: toProtoCampaign(item)}, nil
+}
+
+func (h *PoolHandler) UpdateCampaign(ctx context.Context, req *poolv1.UpdateCampaignRequest) (*poolv1.UpdateCampaignResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := campaignFieldsFromProto(
+		req.Code, req.Name, req.Description, req.ProductType,
+		req.Currency, req.TermMonths, req.InstallmentAmount, req.TargetAmount,
+		req.TargetPeriod, req.DeliveryStrategy, req.SplitCount,
+		req.EarlyExitAllowed, req.TransferAllowed, req.RevisionAllowed,
+		req.ReserveTarget, req.BridgeCap, req.BridgeFeeBps, req.PolicyVersion,
+	)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.UpdateCampaign(ctx, tx, pool.UpdateCampaignInput{
+		IdempotencyKey:    req.IdempotencyKey,
+		CampaignID:        req.CampaignId,
+		Code:              fields.code,
+		Name:              fields.name,
+		Description:       fields.description,
+		ProductType:       fields.productType,
+		Currency:          fields.currency,
+		Scale:             fields.scale,
+		TermMonths:        fields.termMonths,
+		InstallmentAmount: fields.installmentAmount,
+		TargetAmount:      fields.targetAmount,
+		TargetPeriod:      fields.targetPeriod,
+		DeliveryStrategy:  fields.deliveryStrategy,
+		SplitCount:        fields.splitCount,
+		EarlyExitAllowed:  fields.earlyExitAllowed,
+		TransferAllowed:   fields.transferAllowed,
+		RevisionAllowed:   fields.revisionAllowed,
+		ReserveTarget:     fields.reserveTarget,
+		BridgeCap:         fields.bridgeCap,
+		BridgeFeeBps:      fields.bridgeFeeBps,
+		PolicyVersion:     fields.policyVersion,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.UpdateCampaignResponse{Campaign: toProtoCampaign(item)}, nil
+}
+
+func (h *PoolHandler) GetCampaign(ctx context.Context, req *poolv1.GetCampaignRequest) (*poolv1.GetCampaignResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.GetCampaign(ctx, tx, req.CampaignId)
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.GetCampaignResponse{Campaign: toProtoCampaign(item)}, nil
+}
+
+func (h *PoolHandler) ListCampaigns(ctx context.Context, req *poolv1.ListCampaignsRequest) (*poolv1.ListCampaignsResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	status := campaignStatusFromProto(req.Status)
+	if req.Status != poolv1.CampaignStatus_CAMPAIGN_STATUS_UNSPECIFIED && status == "" {
+		return nil, fmt.Errorf("%w: unknown campaign status", ErrInvalidInput)
+	}
+	items, err := pool.ListCampaigns(ctx, tx, pool.ListCampaignsInput{Status: status})
+	if err != nil {
+		return nil, err
+	}
+	response := &poolv1.ListCampaignsResponse{
+		Campaigns: make([]*poolv1.Campaign, 0, len(items)),
+	}
+	for _, item := range items {
+		response.Campaigns = append(response.Campaigns, toProtoCampaign(item))
+	}
+	return response, nil
+}
+
+func (h *PoolHandler) ActivateCampaign(ctx context.Context, req *poolv1.ActivateCampaignRequest) (*poolv1.ActivateCampaignResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.ActivateCampaign(ctx, tx, pool.CampaignActionInput{
+		IdempotencyKey: req.IdempotencyKey,
+		CampaignID:     req.CampaignId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.ActivateCampaignResponse{Campaign: toProtoCampaign(item)}, nil
+}
+
+func (h *PoolHandler) ArchiveCampaign(ctx context.Context, req *poolv1.ArchiveCampaignRequest) (*poolv1.ArchiveCampaignResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.ArchiveCampaign(ctx, tx, pool.CampaignActionInput{
+		IdempotencyKey: req.IdempotencyKey,
+		CampaignID:     req.CampaignId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.ArchiveCampaignResponse{Campaign: toProtoCampaign(item)}, nil
 }

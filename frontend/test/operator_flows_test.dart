@@ -191,6 +191,11 @@ ApiClientFactory operatorApiFactory({
             'accounts': <Map<String, dynamic>>[],
           });
         }
+        if (path == '/v1/campaigns' && method == 'GET') {
+          return jsonResponse(<String, dynamic>{
+            'campaigns': <Map<String, dynamic>>[],
+          });
+        }
         if (path == '/v1/audit-logs' && method == 'GET') {
           final query = request.url.queryParameters;
           final filtered = auditLogs.where((log) {
