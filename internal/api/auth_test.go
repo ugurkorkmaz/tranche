@@ -263,6 +263,16 @@ func TestAuthorizeMethod(t *testing.T) {
 	if err := api.AuthorizeMethod(admin, advanceClock, false); !errors.Is(err, api.ErrDemoDisabled) {
 		t.Errorf("admin demo disabled error = %v, want ErrDemoDisabled", err)
 	}
+	for _, method := range []string{
+		"/tranche.runtime.v1.RuntimeService/CreateSimRun",
+		"/tranche.runtime.v1.RuntimeService/StartSimRun",
+		"/tranche.runtime.v1.RuntimeService/FinishSimRun",
+		"/tranche.runtime.v1.RuntimeService/GetSimRun",
+	} {
+		if err := api.AuthorizeMethod(operator, method, false); !errors.Is(err, api.ErrDemoDisabled) {
+			t.Errorf("demo disabled %s error = %v, want ErrDemoDisabled", method, err)
+		}
+	}
 	if err := api.AuthorizeMethod(operator, advanceClock, true); err != nil {
 		t.Errorf("demo enabled advance clock error = %v", err)
 	}

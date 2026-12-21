@@ -107,8 +107,10 @@ are denied. With
 `TRANCHE_DEMO_MODE=false`, the demo method
 `RuntimeService.AdvanceVirtualClock` returns `PermissionDenied` with code
 `DEMO_MODE_DISABLED` even for admins; setting demo mode to `true` allows
-operators and admins. `TRANCHE_AUTH_MODE=disabled` explicitly bypasses token and
-role checks for local development.
+operators and admins. The simulation run endpoints (`CreateSimRun`,
+`StartSimRun`, `FinishSimRun`, and `GetSimRun`) use the same demo-mode gate.
+`TRANCHE_AUTH_MODE=disabled` explicitly bypasses token and role checks for local
+development.
 
 ## Implemented services
 

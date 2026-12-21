@@ -145,9 +145,10 @@ cards at the top of the page link directly to the relevant operator tabs.
     replay.
 - **Simülasyon (Simulation)**: read and advance the virtual clock with quick
   `+1 saat`, `+1 gün`, and `+30 gün` buttons; create, start, finish, and load
-  simulation runs; and inspect invariant report JSON. Hidden when demo mode is
-  off. Scenario names are stored with each run; the scenario engine is tracked
-  in #13.
+  simulation runs; and inspect invariant report JSON. Hidden and API-gated when
+  demo mode is off. Scenario names are stored with each run; the deterministic
+  synthetic scenario engine runs through `tranche simulate` against an isolated
+  simulation database (see `docs/simulator.md`).
 
 ## Money and contracts
 

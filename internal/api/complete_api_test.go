@@ -21,7 +21,7 @@ import (
 
 func TestCompleteAPISurface(t *testing.T) {
 	db, _ := openAPITestPool(t)
-	_, conn := startCoreAPIServer(t, db, api.Config{})
+	_, conn := startCoreAPIServer(t, db, api.Config{DemoMode: true})
 	ctx := context.Background()
 
 	poolClient := poolv1.NewPoolServiceClient(conn)
