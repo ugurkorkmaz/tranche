@@ -67,6 +67,10 @@ and `opened_at`, `PARTIALLY_REPAID` has a positive outstanding below principal,
 and `REPAID` has zero outstanding with `repaid_at` set. Tranches also track
 `fee_amount` and `fee_paid` with `fee_paid <= fee_amount`.
 
+`collateral.liens` keeps one active lien per collateral priority with a partial
+unique index and requires `released_at` exactly when status is `RELEASED`.
+`collateral.valuations` is append-only.
+
 `policy.signing_keys` stores public keys only; private keys stay outside the
 database and repo. Key material is immutable, and a retired key cannot become
 active again. `policy.policy_snapshots` stores the canonical signed payload,
