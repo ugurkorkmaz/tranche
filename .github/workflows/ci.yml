@@ -3,8 +3,6 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -40,28 +38,14 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v7
 
-      - name: Check RFC rules
-        run: python3 scripts/check_rfc.py
-
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true
 
-      - name: Check Go code
-        run: |
-          unformatted="$(gofmt -l .)"
-          if [ -n "$unformatted" ]; then
-            printf 'These files need gofmt:\n%s\n' "$unformatted"
-            exit 1
-          fi
-          go mod verify
-          go vet ./...
-          go build ./...
-          go test -race ./...
+      - name: Run checks
+        run: make check
 
       - name: Run migrations
-        run: |
-          go run ./cmd/tranche migrate
-          go run ./cmd/tranche migrate
+        run: make migrate

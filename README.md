@@ -1,6 +1,6 @@
 # tranche
 
-`tranche` is a self-hosted savings finance and pool core. It runs as one Go binary with a module for each domain. Each module has its own PostgreSQL schema.
+`tranche` is an open source, self-hosted savings finance and pool core. It runs as one Go binary with a module for each domain. Each module has its own PostgreSQL schema.
 
 The design is fixed in [RFC-0001](./RFC.md) (v1.0.0). Read it before you write code or contracts.
 
@@ -9,18 +9,20 @@ The design is fixed in [RFC-0001](./RFC.md) (v1.0.0). Read it before you write c
 Database foundation is in place: isolated module schemas, capability roles, and
 forward-only migrations. Domain modules are next.
 
-## Database
+## Development
 
-PostgreSQL migrations live in `internal/database/migrations/`. Run them with a
-database owner or admin connection:
+Common commands:
 
 ```sh
-TRANCHE_MIGRATION_DATABASE_URL='postgres://postgres:postgres@localhost:5432/tranche?sslmode=disable' \
-  go run ./cmd/tranche migrate
+make setup   # set local Git hooks
+make db-up   # start local PostgreSQL 17
+make check   # RFC check, format check, vet, build, and tests
+make migrate # apply database migrations
+make db-down # stop local PostgreSQL
 ```
 
-See [docs/database.md](./docs/database.md) for roles, grants, tests, and the
-`SET LOCAL search_path` rule.
+Run `make help` for all targets. See [docs/database.md](./docs/database.md) for
+roles, grants, and the `SET LOCAL search_path` rule.
 
 ## How we work
 
@@ -33,3 +35,7 @@ See [docs/database.md](./docs/database.md) for roles, grants, tests, and the
 ## Project board
 
 Work is tracked on the [tranche project board](https://github.com/users/ugurkorkmaz/projects/10).
+
+## License
+
+Licensed under the [Apache License 2.0](./LICENSE).
