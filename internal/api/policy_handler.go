@@ -1,0 +1,169 @@
+package api
+
+import (
+	"context"
+	"fmt"
+
+	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
+)
+
+// PolicyHandler implements the generated PolicyService server.
+type PolicyHandler struct {
+	policyv1.UnimplementedPolicyServiceServer
+	engine *policy.Engine
+}
+
+var _ policyv1.PolicyServiceServer = (*PolicyHandler)(nil)
+
+// NewPolicyHandler builds a policy service adapter.
+func NewPolicyHandler(engine *policy.Engine) *PolicyHandler {
+	return &PolicyHandler{engine: engine}
+}
+
+func (h *PolicyHandler) RegisterSigningKey(ctx context.Context, req *policyv1.RegisterSigningKeyRequest) (*policyv1.RegisterSigningKeyResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	key, err := policy.RegisterSigningKey(ctx, tx, policy.RegisterSigningKeyInput{
+		IdempotencyKey: req.IdempotencyKey,
+		ID:             req.Id,
+		Algorithm:      req.Algorithm,
+		PublicKey:      req.PublicKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &policyv1.RegisterSigningKeyResponse{SigningKey: toProtoSigningKey(key)}, nil
+}
+
+func (h *PolicyHandler) ListSigningKeys(ctx context.Context, _ *policyv1.ListSigningKeysRequest) (*policyv1.ListSigningKeysResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := policy.ListSigningKeys(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	response := &policyv1.ListSigningKeysResponse{
+		SigningKeys: make([]*policyv1.SigningKey, 0, len(keys)),
+	}
+	for _, key := range keys {
+		response.SigningKeys = append(response.SigningKeys, toProtoSigningKey(key))
+	}
+	return response, nil
+}
+
+func (h *PolicyHandler) CreatePolicy(ctx context.Context, req *policyv1.CreatePolicyRequest) (*policyv1.CreatePolicyResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := policy.CreatePolicy(ctx, tx, policy.CreatePolicyInput{
+		IdempotencyKey: req.IdempotencyKey,
+		PolicyKey:      req.PolicyKey,
+		Name:           req.Name,
+		Description:    req.Description,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &policyv1.CreatePolicyResponse{Policy: toProtoPolicy(item)}, nil
+}
+
+func (h *PolicyHandler) GetPolicy(ctx context.Context, req *policyv1.GetPolicyRequest) (*policyv1.GetPolicyResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := policy.GetPolicy(ctx, tx, req.PolicyKey)
+	if err != nil {
+		return nil, err
+	}
+	response := &policyv1.GetPolicyResponse{
+		Policy:   toProtoPolicy(result.Policy),
+		Versions: make([]*policyv1.PolicyVersion, 0, len(result.Versions)),
+	}
+	for _, version := range result.Versions {
+		response.Versions = append(response.Versions, toProtoPolicyVersion(version))
+	}
+	return response, nil
+}
+
+func (h *PolicyHandler) CreatePolicyVersion(ctx context.Context, req *policyv1.CreatePolicyVersionRequest) (*policyv1.CreatePolicyVersionResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	version, err := policy.CreatePolicyVersion(ctx, tx, h.engine, policy.CreatePolicyVersionInput{
+		IdempotencyKey:     req.IdempotencyKey,
+		PolicyKey:          req.PolicyKey,
+		Version:            req.Version,
+		Expression:         req.Expression,
+		InputSchemaVersion: req.InputSchemaVersion,
+		CreatedBy:          req.CreatedBy,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &policyv1.CreatePolicyVersionResponse{PolicyVersion: toProtoPolicyVersion(version)}, nil
+}
+
+func (h *PolicyHandler) ActivatePolicyVersion(ctx context.Context, req *policyv1.ActivatePolicyVersionRequest) (*policyv1.ActivatePolicyVersionResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Snapshot == nil {
+		return nil, fmt.Errorf("%w: snapshot is required", ErrInvalidInput)
+	}
+	signedAt := timeFromProto(req.Snapshot.SignedAt)
+	if signedAt == nil {
+		return nil, fmt.Errorf("%w: snapshot.signed_at is required", ErrInvalidInput)
+	}
+	version, err := policy.ActivatePolicyVersion(ctx, tx, policy.ActivatePolicyVersionInput{
+		IdempotencyKey: req.IdempotencyKey,
+		PolicyKey:      req.PolicyKey,
+		Version:        req.Version,
+		Snapshot: policy.SignedSnapshot{
+			Payload:            req.Snapshot.Payload,
+			PayloadChecksum:    req.Snapshot.PayloadChecksum,
+			SignatureAlgorithm: req.Snapshot.SignatureAlgorithm,
+			SigningKeyID:       req.Snapshot.SigningKeyId,
+			Signature:          req.Snapshot.Signature,
+			SignedAt:           *signedAt,
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &policyv1.ActivatePolicyVersionResponse{PolicyVersion: toProtoPolicyVersion(version)}, nil
+}
+
+func (h *PolicyHandler) Eval(ctx context.Context, req *policyv1.EvalRequest) (*policyv1.EvalResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := policy.EvaluatePolicy(ctx, tx, h.engine, policy.EvalInput{
+		IdempotencyKey:     req.IdempotencyKey,
+		PolicyKey:          req.PolicyKey,
+		Version:            req.Version,
+		InputSchemaVersion: req.InputSchemaVersion,
+		Context:            req.Context,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &policyv1.EvalResponse{
+		PolicyKey:     result.PolicyKey,
+		Version:       result.Version,
+		Result:        result.Result,
+		ReasonCode:    reasonCodeToProto(result.ReasonCode),
+		InputDigest:   result.InputDigest,
+		TraceId:       result.TraceID,
+		PolicyVersion: result.PolicyVersion,
+	}, nil
+}

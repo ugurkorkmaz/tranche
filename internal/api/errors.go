@@ -27,7 +27,11 @@ type mappedError struct {
 	reason   commonv1.ReasonCode
 }
 
+// ErrInvalidInput means an API request field is missing or malformed.
+var ErrInvalidInput = errors.New("api: invalid input")
+
 var validationErrors = []error{
+	ErrInvalidInput,
 	pool.ErrInvalidInput,
 	pool.ErrInvalidPlan,
 	pool.ErrInvalidExit,

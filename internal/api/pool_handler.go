@@ -1,0 +1,294 @@
+package api
+
+import (
+	"context"
+	"fmt"
+
+	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
+	"github.com/ugurkorkmaz/tranche/internal/pool"
+)
+
+// PoolHandler implements the generated PoolService server.
+type PoolHandler struct {
+	poolv1.UnimplementedPoolServiceServer
+	engine *policy.Engine
+	gate   pool.CollateralGate
+}
+
+var _ poolv1.PoolServiceServer = (*PoolHandler)(nil)
+
+// NewPoolHandler builds a pool service adapter.
+func NewPoolHandler(engine *policy.Engine, gate pool.CollateralGate) *PoolHandler {
+	return &PoolHandler{engine: engine, gate: gate}
+}
+
+func (h *PoolHandler) CreatePool(ctx context.Context, req *poolv1.CreatePoolRequest) (*poolv1.CreatePoolResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	currency, scale, err := requireCurrency("currency", req.Currency)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.CreatePool(ctx, tx, pool.CreatePoolInput{
+		IdempotencyKey:   req.IdempotencyKey,
+		Code:             req.Code,
+		Name:             req.Name,
+		Currency:         currency,
+		Scale:            scale,
+		DeliveryStrategy: deliveryStrategyFromProto(req.DeliveryStrategy),
+		BranchID:         req.BranchId,
+		PolicyVersion:    req.PolicyVersion,
+		StartsOn:         req.StartsOn,
+		EndsOn:           req.EndsOn,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.CreatePoolResponse{Pool: toProtoPool(item)}, nil
+}
+
+func (h *PoolHandler) GetPool(ctx context.Context, req *poolv1.GetPoolRequest) (*poolv1.GetPoolResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.GetPool(ctx, tx, req.PoolId)
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.GetPoolResponse{Pool: toProtoPool(item)}, nil
+}
+
+func (h *PoolHandler) CreateQuota(ctx context.Context, req *poolv1.CreateQuotaRequest) (*poolv1.CreateQuotaResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	target, _, _, err := requireMoney("target_amount", req.TargetAmount)
+	if err != nil {
+		return nil, err
+	}
+	installment, _, _, err := requireMoney("installment_amount", req.InstallmentAmount)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.CreateQuota(ctx, tx, pool.CreateQuotaInput{
+		IdempotencyKey:    req.IdempotencyKey,
+		PoolID:            req.PoolId,
+		QuotaNo:           req.QuotaNo,
+		ParticipantID:     req.ParticipantId,
+		TargetAmount:      target,
+		InstallmentAmount: installment,
+		InstallmentCount:  req.InstallmentCount,
+		TargetPeriod:      req.TargetPeriod,
+		DeliveryStrategy:  deliveryStrategyFromProto(req.DeliveryStrategy),
+		BranchID:          req.BranchId,
+		PolicyVersion:     req.PolicyVersion,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.CreateQuotaResponse{Quota: toProtoQuota(item)}, nil
+}
+
+func (h *PoolHandler) GetQuota(ctx context.Context, req *poolv1.GetQuotaRequest) (*poolv1.GetQuotaResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.GetQuota(ctx, tx, req.QuotaId)
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.GetQuotaResponse{Quota: toProtoQuota(item)}, nil
+}
+
+func (h *PoolHandler) RunDraw(ctx context.Context, req *poolv1.RunDrawRequest) (*poolv1.RunDrawResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.RunDraw(ctx, tx, pool.DrawInput{
+		IdempotencyKey: req.IdempotencyKey,
+		PoolID:         req.PoolId,
+		Period:         req.Period,
+		DrawNo:         req.DrawNo,
+		Seed:           req.Seed,
+		Algorithm:      req.Algorithm,
+		PolicyVersion:  req.PolicyVersion,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.RunDrawResponse{Draw: toProtoDraw(item)}, nil
+}
+
+func (h *PoolHandler) CreateAllocation(ctx context.Context, req *poolv1.CreateAllocationRequest) (*poolv1.CreateAllocationResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Plan == nil {
+		return nil, fmt.Errorf("%w: plan is required", ErrInvalidInput)
+	}
+	amount, currency, scale, err := requireMoney("plan.amount", req.Plan.Amount)
+	if err != nil {
+		return nil, err
+	}
+	if req.Plan.FundingMix == nil {
+		return nil, fmt.Errorf("%w: plan.funding_mix is required", ErrInvalidInput)
+	}
+	conditions := make([]pool.AllocationCondition, 0, len(req.Plan.Conditions))
+	for _, condition := range req.Plan.Conditions {
+		if condition == nil {
+			continue
+		}
+		conditions = append(conditions, pool.AllocationCondition{
+			Code:      condition.Code,
+			Satisfied: condition.Satisfied,
+			Detail:    condition.Detail,
+		})
+	}
+	item, err := pool.CreateAllocation(ctx, tx, pool.CreateAllocationInput{
+		IdempotencyKey: req.IdempotencyKey,
+		Plan: pool.AllocationPlan{
+			QuotaID:  req.Plan.QuotaId,
+			Period:   req.Plan.Period,
+			Currency: currency,
+			Scale:    scale,
+			Amount:   amount,
+			FundingMix: pool.FundingMix{
+				Reserve: optionalMoneyAmount(req.Plan.FundingMix.Reserve),
+				Bridge:  optionalMoneyAmount(req.Plan.FundingMix.Bridge),
+				Slipped: optionalMoneyAmount(req.Plan.FundingMix.Slipped),
+				Hold:    optionalMoneyAmount(req.Plan.FundingMix.Hold),
+				Cash:    optionalMoneyAmount(req.Plan.FundingMix.Cash),
+			},
+			Conditions:    conditions,
+			PolicyVersion: req.Plan.PolicyVersion,
+			ReasonCode:    reasonCodeFromProto(req.Plan.ReasonCode),
+		},
+		DrawEntryID: req.DrawEntryId,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.CreateAllocationResponse{Allocation: toProtoAllocation(item)}, nil
+}
+
+func (h *PoolHandler) ReviseQuota(ctx context.Context, req *poolv1.ReviseQuotaRequest) (*poolv1.ReviseQuotaResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	newTarget, _, _, err := requireMoney("new_target_amount", req.NewTargetAmount)
+	if err != nil {
+		return nil, err
+	}
+	newInstallment, _, _, err := requireMoney("new_installment_amount", req.NewInstallmentAmount)
+	if err != nil {
+		return nil, err
+	}
+	result, err := pool.ReviseQuota(ctx, tx, h.engine, pool.ReviseQuotaInput{
+		IdempotencyKey:       req.IdempotencyKey,
+		QuotaID:              req.QuotaId,
+		EffectivePeriod:      req.EffectivePeriod,
+		NewTargetAmount:      newTarget,
+		NewInstallmentAmount: newInstallment,
+		NewTermMonths:        req.NewTermMonths,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.ReviseQuotaResponse{
+		Revision: toProtoRevision(result.Revision),
+		Quota:    toProtoQuota(result.Quota),
+	}, nil
+}
+
+func (h *PoolHandler) RequestExit(ctx context.Context, req *poolv1.RequestExitRequest) (*poolv1.RequestExitResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	principal, _, _, err := requireMoney("principal_base", req.PrincipalBase)
+	if err != nil {
+		return nil, err
+	}
+	withheld, _, _, err := requireMoney("withheld_amount", req.WithheldAmount)
+	if err != nil {
+		return nil, err
+	}
+	settlement, _, _, err := requireMoney("settlement_amount", req.SettlementAmount)
+	if err != nil {
+		return nil, err
+	}
+	result, err := pool.RequestExit(ctx, tx, h.gate, pool.RequestExitInput{
+		IdempotencyKey:     req.IdempotencyKey,
+		QuotaID:            req.QuotaId,
+		SettlementMode:     settlementModeFromProto(req.SettlementMode),
+		InstallmentTrigger: installmentTriggerFromProto(req.InstallmentTrigger),
+		MaxMonths:          req.MaxMonths,
+		PrincipalBase:      principal,
+		WithheldAmount:     withheld,
+		SettlementAmount:   settlement,
+		PolicyVersion:      req.PolicyVersion,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.RequestExitResponse{Exit: toProtoExit(result)}, nil
+}
+
+func (h *PoolHandler) SettleExitInstallment(ctx context.Context, req *poolv1.SettleExitInstallmentRequest) (*poolv1.SettleExitInstallmentResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := pool.SettleExitInstallment(ctx, tx, pool.SettleExitInstallmentInput{
+		IdempotencyKey: req.IdempotencyKey,
+		ExitID:         req.ExitId,
+		InstallmentNo:  req.InstallmentNo,
+		PaidAt:         timeFromProto(req.PaidAt),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.SettleExitInstallmentResponse{Exit: toProtoExit(result)}, nil
+}
+
+func (h *PoolHandler) TransferQuota(ctx context.Context, req *poolv1.TransferQuotaRequest) (*poolv1.TransferQuotaResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fee, _, _, err := requireMoney("transfer_fee", req.TransferFee)
+	if err != nil {
+		return nil, err
+	}
+	result, err := pool.TransferQuota(ctx, tx, h.engine, h.gate, pool.TransferQuotaInput{
+		IdempotencyKey:  req.IdempotencyKey,
+		QuotaID:         req.QuotaId,
+		ToParticipantID: req.ToParticipantId,
+		TransferFee:     fee,
+		FeePayer:        feePayerFromProto(req.FeePayer),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &poolv1.TransferQuotaResponse{
+		Transfer: toProtoTransfer(result.Transfer),
+		Quota:    toProtoQuota(result.Quota),
+	}, nil
+}
+
+func optionalMoneyAmount(money *commonv1.Money) int64 {
+	if money == nil {
+		return 0
+	}
+	return money.Amount
+}

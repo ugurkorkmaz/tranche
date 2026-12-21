@@ -224,6 +224,7 @@ message AllocationPlan {
   FundingMix funding_mix = 4 [(google.api.field_behavior) = REQUIRED];
   repeated AllocationCondition conditions = 5;
   string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.ReasonCode reason_code = 7;
 }
 
 message PoolAllocation {
