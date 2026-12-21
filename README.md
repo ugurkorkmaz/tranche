@@ -12,8 +12,9 @@ capability roles, forward-only migrations, idempotent postings, reversals,
 reconciliation, snapshots, versioned CEL policies, signed snapshots, evaluation
 traces, runtime limits, pool lifecycle, quotas, installment schedules,
 allocation plans, seeded lottery draws, sequential/split planning, accelerated
-policy delivery, immutable quota revisions, and early-exit plans. Transfers,
-liquidity waterfall, and the remaining modules are next.
+policy delivery, immutable quota revisions, early-exit plans, and quota
+transfers with a collateral gate port. Liquidity waterfall and the remaining
+modules are next.
 
 ## Development
 

@@ -37,7 +37,7 @@ func TestQuotaRevision(t *testing.T) {
 	}
 
 	const revisionPolicyKey = "pool.revision.eligible"
-	setupRevisionTestPolicy(t, ctx, db, engine, revisionPolicyKey, `quota.state == "ACTIVE" && clock.period <= 12`)
+	setupPoolTestPolicy(t, ctx, db, engine, revisionPolicyKey, `quota.state == "ACTIVE" && clock.period <= 12`)
 
 	clock := &policyv1.EvalClockContext{
 		Now:    timestamppb.New(time.Date(2030, 4, 1, 0, 0, 0, 0, time.UTC)),
@@ -691,16 +691,16 @@ func TestEarlyExit(t *testing.T) {
 	})
 }
 
-func setupRevisionTestPolicy(t *testing.T, ctx context.Context, db *pgxpool.Pool, engine *policy.Engine, policyKey, expression string) {
+func setupPoolTestPolicy(t *testing.T, ctx context.Context, db *pgxpool.Pool, engine *policy.Engine, policyKey, expression string) {
 	t.Helper()
-	const signingKeyID = "revision-signing-key"
+	signingKeyID := "signing-key-" + policyKey
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatalf("generate signing key: %v", err)
 	}
 	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 		if _, err := policy.RegisterSigningKey(ctx, tx, policy.RegisterSigningKeyInput{
-			IdempotencyKey: "register-revision-key",
+			IdempotencyKey: "register-key-" + policyKey,
 			ID:             signingKeyID,
 			Algorithm:      "ed25519",
 			PublicKey:      publicKey,
@@ -710,7 +710,7 @@ func setupRevisionTestPolicy(t *testing.T, ctx context.Context, db *pgxpool.Pool
 		if _, err := policy.CreatePolicy(ctx, tx, policy.CreatePolicyInput{
 			IdempotencyKey: "create-" + policyKey,
 			PolicyKey:      policyKey,
-			Name:           "Revision test policy",
+			Name:           "Pool test policy " + policyKey,
 		}); err != nil {
 			return err
 		}
@@ -747,6 +747,6 @@ func setupRevisionTestPolicy(t *testing.T, ctx context.Context, db *pgxpool.Pool
 		return err
 	})
 	if err != nil {
-		t.Fatalf("setup revision policy: %v", err)
+		t.Fatalf("setup pool test policy %s: %v", policyKey, err)
 	}
 }

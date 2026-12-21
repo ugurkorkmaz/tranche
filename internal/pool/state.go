@@ -39,6 +39,17 @@ const (
 	QuotaStateTransferred = "TRANSFERRED"
 	// QuotaStateCollateralDefault means collateral default handling is active.
 	QuotaStateCollateralDefault = "COLLATERAL_DEFAULT"
+
+	// TransferStateRequested means the transfer is recorded but not checked yet.
+	TransferStateRequested = "REQUESTED"
+	// TransferStateCollateralVerified means the collateral gate passed.
+	TransferStateCollateralVerified = "COLLATERAL_VERIFIED"
+	// TransferStateApproved means policy and collateral checks passed.
+	TransferStateApproved = "APPROVED"
+	// TransferStateCompleted means the quota moved to the new participant.
+	TransferStateCompleted = "COMPLETED"
+	// TransferStateCancelled means the transfer was cancelled before completion.
+	TransferStateCancelled = "CANCELLED"
 )
 
 var poolStatusTransitions = map[string]map[string]bool{
@@ -96,6 +107,21 @@ var allQuotaStates = map[string]bool{
 	QuotaStateCollateralDefault: true,
 }
 
+var transferStateTransitions = map[string]map[string]bool{
+	TransferStateRequested: {
+		TransferStateCollateralVerified: true,
+		TransferStateCancelled:          true,
+	},
+	TransferStateCollateralVerified: {
+		TransferStateApproved:  true,
+		TransferStateCancelled: true,
+	},
+	TransferStateApproved: {
+		TransferStateCompleted: true,
+		TransferStateCancelled: true,
+	},
+}
+
 // CanTransitionPoolStatus reports whether a pool status change is allowed.
 func CanTransitionPoolStatus(from, to string) bool {
 	return poolStatusTransitions[from][to]
@@ -104,6 +130,11 @@ func CanTransitionPoolStatus(from, to string) bool {
 // CanTransitionQuotaState reports whether a quota state change is allowed.
 func CanTransitionQuotaState(from, to string) bool {
 	return quotaStateTransitions[from][to]
+}
+
+// CanTransitionTransferState reports whether a transfer state change is allowed.
+func CanTransitionTransferState(from, to string) bool {
+	return transferStateTransitions[from][to]
 }
 
 func isValidQuotaState(state string) bool {

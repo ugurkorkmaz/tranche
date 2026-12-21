@@ -3,8 +3,9 @@
 `internal/pool` owns the `pool` schema. M2-1 covers pool headers, quota records,
 installment schedules, and state transition helpers. M2-2 adds allocation
 plans, seeded lottery draws, sequential/split planning, and accelerated policy
-delivery. M2-3 adds immutable quota revisions and early-exit plans. Transfers
-come in the next slice.
+delivery. M2-3 adds immutable quota revisions and early-exit plans. M2-4 adds
+quota transfers with a collateral gate port. The liquidity waterfall comes in
+the next slice (#7).
 
 ## Pool lifecycle
 
@@ -84,7 +85,7 @@ database errors roll back the claim.
 - `policy_version` and `reason_code`
 
 M2-2 strategies build hold-funded plans (`hold = amount`) with state `DRAFT`.
-The liquidity waterfall in M2-3 later replaces the funding mix and state.
+The liquidity waterfall in #7 later replaces the funding mix and state.
 `conditions` is stored as a JSON array in `pool.allocations`.
 
 `CreateAllocation` validates the plan, persists it with idempotency scope
@@ -203,8 +204,58 @@ Idempotency scope is `pool.settle_exit_installment`. `GetExit` reads an exit
 with its installments. Early exits do not write ledger cash entries in this
 slice.
 
+## Quota transfer
+
+`TransferQuota` moves a quota to a new participant in one command transaction:
+
+```go
+pool.TransferQuota(ctx, tx, engine, gate, input)
+```
+
+Validation rules:
+
+- `quota_id` and `to_participant_id` are UUIDs; the destination must differ
+  from the quota's current participant.
+- `transfer_fee` must not be negative. `fee_payer` is one of `NONE`,
+  `TRANSFEROR`, `TRANSFEREE`, or `SHARED`. A zero fee requires `NONE`; a
+  non-zero fee requires one of the other payers.
+- The quota must be in a state that may transfer: `ACTIVE` or `DELIVERED`
+  (`CanTransitionQuotaState(state, TRANSFERRED)`).
+- Only one open transfer (`REQUESTED`, `COLLATERAL_VERIFIED`, or `APPROVED`)
+  is allowed per quota. A partial unique index enforces this in the database.
+- If `PolicyKey` and a positive `PolicyVersion` are supplied, the transfer is
+  evaluated through `policy.EvaluatePolicyInCommand` in the same transaction
+  using the pool, quota, liquidity, and clock context. Approval stores the
+  `<policy_key>@<version>` label and trace id; rejection returns
+  `ErrPolicyRejected` and changes nothing. Without a policy evaluation, the
+  quota's `policy_version` is stored on the transfer.
+
+Lifecycle and persistence:
+
+- The transfer row records `REQUESTED -> COLLATERAL_VERIFIED -> APPROVED ->
+  COMPLETED` with `completed_at` set on completion. `CanTransitionTransferState`
+  exposes the allowed transfer transitions.
+- `CollateralGate` is a port called inside the transfer transaction after the
+  transfer row and optional policy trace exist. Returning an error fails the
+  command with `ErrCollateralNotVerified` and rolls back the transfer row,
+  quota update, policy trace, and idempotency claim.
+- `StubCollateralGate` accepts every transfer until the collateral module
+  lands in #9. It does not inspect, move, or release collateral.
+- On success, `quota_id` stays the same, `participant_id` moves to the receiver,
+  and the quota keeps its operational state (`ACTIVE` or `DELIVERED`) so the
+  same quota continues under the new participant. Terms, schedules, and
+  allocations are not rewritten.
+- The transfer row stores `TRANSFER` as its reason code. `TRANSFER_FEE` is
+  reserved for fee ledger entries; fee cash postings are not part of this
+  slice.
+- Idempotency uses scope `pool.transfer_quota`. Replaying the same key returns
+  the stored transfer and quota with `Replayed: true` without re-running the
+  policy, collateral gate, or quota update. Changed inputs with the same key
+  return `ledger.ErrIdempotencyConflict`.
+- `GetTransfer` reads one transfer by id.
+
 ## Scope boundary
 
-M2-3 does not write ledger cash entries or outbox events, and does not make
-reserve/bridge/slip/hold funding decisions. Transfers and the liquidity
-waterfall are handled by the next slices.
+M2-4 does not write ledger cash entries or outbox events, and does not make
+reserve/bridge/slip/hold funding decisions. The real collateral rules (#9) and
+the liquidity waterfall (#7) are handled by later slices.
