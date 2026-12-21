@@ -16,8 +16,9 @@ policy delivery, immutable quota revisions, early-exit plans, quota transfers
 with a collateral gate port, liquidity primitives, the period-close waterfall
 with repayment priority and conservation checks, collateral, valuation, and
 lien primitives, collateral default escalation with audited actions, and the
-real collateral gate wired into pool delivery, transfer, and exit checks.
-Runtime, API, and simulator are next.
+real collateral gate wired into pool delivery, transfer, and exit checks, plus
+runtime virtual clock, branches, audit logs, and the PostgreSQL state machine.
+Outbox and lease workers, API, and simulator are next.
 
 ## Development
 
@@ -40,8 +41,9 @@ roles, grants, and the `SET LOCAL search_path` rule,
 [docs/policy.md](./docs/policy.md) for the policy engine, limits, signed
 activation, and evaluation traces, [docs/pool.md](./docs/pool.md) for the pool
 and quota foundation, [docs/liquidity.md](./docs/liquidity.md) for the
-liquidity primitives and waterfall, and [docs/collateral.md](./docs/collateral.md)
-for collateral primitives.
+liquidity primitives and waterfall, [docs/collateral.md](./docs/collateral.md)
+for collateral primitives, and [docs/runtime.md](./docs/runtime.md) for runtime
+primitives.
 
 ## How we work
 

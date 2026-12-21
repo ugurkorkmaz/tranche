@@ -28,7 +28,7 @@ var expectedTables = map[database.Module][]string{
 	database.Liquidity:  {"bridge_facilities", "bridge_tranches", "reserves", "slip_events"},
 	database.Collateral: {"actions", "collaterals", "defaults", "liens", "valuations"},
 	database.Policy:     {"eval_traces", "policies", "policy_snapshots", "policy_versions", "signing_keys"},
-	database.Runtime:    {"audit_logs", "branches", "leases", "outbox_events", "sim_runs", "virtual_clock"},
+	database.Runtime:    {"audit_logs", "branches", "entity_states", "leases", "outbox_events", "sim_runs", "state_transitions", "virtual_clock"},
 }
 
 var appendOnlyTables = map[database.Module][]string{
@@ -37,7 +37,7 @@ var appendOnlyTables = map[database.Module][]string{
 	database.Liquidity:  {"slip_events"},
 	database.Collateral: {"valuations"},
 	database.Policy:     {"eval_traces", "policy_snapshots"},
-	database.Runtime:    {"audit_logs"},
+	database.Runtime:    {"audit_logs", "state_transitions"},
 }
 
 var expectedAccountCodes = []string{
@@ -106,8 +106,8 @@ func TestDatabaseFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}
-	if len(results) != 20 {
-		t.Fatalf("applied %d migrations, want 20", len(results))
+	if len(results) != 21 {
+		t.Fatalf("applied %d migrations, want 21", len(results))
 	}
 
 	results, err = database.Migrate(ctx, pool)
