@@ -1,0 +1,67 @@
+name: Task
+description: Track build, docs, or cleanup work.
+title: "task: "
+labels:
+  - type:task
+  - status:needs-triage
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be true when this task is done?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is in scope and what is out of scope?
+      placeholder: |
+        In scope:
+        - ...
+
+        Out of scope:
+        - ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Ledger
+        - Pool
+        - Liquidity
+        - Collateral
+        - Policy
+        - Runtime
+        - Simulator
+        - API
+        - Database
+        - RFC / Docs
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: rfc-section
+    attributes:
+      label: RFC section
+      description: The main RFC-0001 section for this task. Example "Section 7".
+    validations:
+      required: false
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Link issues or PRs that must finish first. Write "None" if there are none.
+    validations:
+      required: false

@@ -1,0 +1,75 @@
+name: Bug report
+description: Report broken behavior.
+title: "bug: "
+labels:
+  - type:bug
+  - status:needs-triage
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe the result you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: Describe what should have happened.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to ...
+        2. Run ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Ledger
+        - Pool
+        - Liquidity
+        - Collateral
+        - Policy
+        - Runtime
+        - Simulator
+        - API
+        - Database
+        - RFC / Docs
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: RFC version, release, or commit SHA.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Demo / simulation
+        - Production
+        - Local development
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Logs or other context
+      description: Add logs, traces, or screenshots. Do not include secrets.
+      render: text
+    validations:
+      required: false

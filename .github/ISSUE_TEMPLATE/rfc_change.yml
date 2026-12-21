@@ -1,0 +1,47 @@
+name: RFC change
+description: Propose a change to RFC-0001.
+title: "rfc: "
+labels:
+  - type:docs
+  - area:rfc
+  - status:in-discussion
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What should change in RFC-0001?
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: Why is the current text wrong or not enough?
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-text
+    attributes:
+      label: Proposed text
+      description: Paste the new or changed text. Use Turkish, like the rest of RFC-0001.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Which invariants, schemas, contracts, modules, or migrations change?
+    validations:
+      required: true
+  - type: dropdown
+    id: breaking
+    attributes:
+      label: Is this a breaking change?
+      options:
+        - "No"
+        - "Yes"
+        - Not sure
+    validations:
+      required: true
