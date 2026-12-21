@@ -9,12 +9,5 @@ updates:
       github-actions:
         patterns:
           - "*"
-  - package-ecosystem: "gomod"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    groups:
-      go-modules:
-        patterns:
-          - "*"
+
+# Add a gomod entry when go.mod exists.
