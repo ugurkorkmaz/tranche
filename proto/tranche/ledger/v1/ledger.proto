@@ -1,0 +1,114 @@
+syntax = "proto3";
+
+package tranche.ledger.v1;
+
+option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1;ledgerv1";
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+import "tranche/common/v1/common.proto";
+
+service LedgerService {
+  rpc PostTransaction(PostTransactionRequest) returns (PostTransactionResponse) {
+    option (google.api.http) = {
+      post: "/v1/ledger/transactions"
+      body: "*"
+    };
+  }
+
+  rpc GetTransaction(GetTransactionRequest) returns (GetTransactionResponse) {
+    option (google.api.http) = {
+      get: "/v1/ledger/transactions/{transaction_id}"
+    };
+  }
+
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse) {
+    option (google.api.http) = {
+      get: "/v1/ledger/accounts"
+    };
+  }
+}
+
+enum AccountType {
+  ACCOUNT_TYPE_UNSPECIFIED = 0;
+  ACCOUNT_TYPE_ASSET = 1;
+  ACCOUNT_TYPE_LIABILITY = 2;
+  ACCOUNT_TYPE_EQUITY = 3;
+  ACCOUNT_TYPE_REVENUE = 4;
+  ACCOUNT_TYPE_EXPENSE = 5;
+}
+
+enum NormalBalance {
+  NORMAL_BALANCE_UNSPECIFIED = 0;
+  NORMAL_BALANCE_DEBIT = 1;
+  NORMAL_BALANCE_CREDIT = 2;
+}
+
+message Account {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  AccountType account_type = 4;
+  NormalBalance normal_balance = 5;
+  bool is_system = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message PostingInput {
+  string account_code = 1 [(google.api.field_behavior) = REQUIRED];
+  int64 debit = 2;
+  int64 credit = 3;
+}
+
+message LedgerEntry {
+  string id = 1;
+  string account_id = 2;
+  string account_code = 3;
+  int32 entry_no = 4;
+  int64 debit = 5;
+  int64 credit = 6;
+}
+
+message LedgerTransaction {
+  string id = 1;
+  string reference = 2;
+  string description = 3;
+  tranche.common.v1.CurrencySpec currency = 4;
+  tranche.common.v1.ReasonCode reason_code = 5;
+  string policy_version = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+  google.protobuf.Timestamp created_at = 8;
+  repeated LedgerEntry entries = 9;
+}
+
+message PostTransactionRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string reference = 2;
+  string description = 3 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.CurrencySpec currency = 4 [(google.api.field_behavior) = REQUIRED];
+  repeated PostingInput postings = 5 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 6;
+  tranche.common.v1.ReasonCode reason_code = 7 [(google.api.field_behavior) = REQUIRED];
+}
+
+message PostTransactionResponse {
+  LedgerTransaction transaction = 1;
+}
+
+message GetTransactionRequest {
+  string transaction_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetTransactionResponse {
+  LedgerTransaction transaction = 1;
+}
+
+message ListAccountsRequest {
+  tranche.common.v1.PageRequest page = 1;
+}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1;
+  tranche.common.v1.PageResponse page = 2;
+}

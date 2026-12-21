@@ -1,0 +1,245 @@
+syntax = "proto3";
+
+package tranche.policy.v1;
+
+option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1;policyv1";
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+import "tranche/common/v1/common.proto";
+
+// PolicyService manages versioned policy rows and evaluates them.
+// CEL expression text is data stored in policy.policy_versions; no CEL
+// expression is embedded in this proto file.
+service PolicyService {
+  rpc RegisterSigningKey(RegisterSigningKeyRequest) returns (RegisterSigningKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/policy-signing-keys"
+      body: "*"
+    };
+  }
+
+  rpc ListSigningKeys(ListSigningKeysRequest) returns (ListSigningKeysResponse) {
+    option (google.api.http) = {
+      get: "/v1/policy-signing-keys"
+    };
+  }
+
+  rpc CreatePolicy(CreatePolicyRequest) returns (CreatePolicyResponse) {
+    option (google.api.http) = {
+      post: "/v1/policies"
+      body: "*"
+    };
+  }
+
+  rpc GetPolicy(GetPolicyRequest) returns (GetPolicyResponse) {
+    option (google.api.http) = {
+      get: "/v1/policies/{policy_key}"
+    };
+  }
+
+  rpc CreatePolicyVersion(CreatePolicyVersionRequest) returns (CreatePolicyVersionResponse) {
+    option (google.api.http) = {
+      post: "/v1/policies/{policy_key}/versions"
+      body: "*"
+    };
+  }
+
+  rpc ActivatePolicyVersion(ActivatePolicyVersionRequest) returns (ActivatePolicyVersionResponse) {
+    option (google.api.http) = {
+      post: "/v1/policies/{policy_key}/versions/{version}/activate"
+      body: "*"
+    };
+  }
+
+  rpc Eval(EvalRequest) returns (EvalResponse) {
+    option (google.api.http) = {
+      post: "/v1/policy-evaluations"
+      body: "*"
+    };
+  }
+}
+
+enum PolicyStatus {
+  POLICY_STATUS_UNSPECIFIED = 0;
+  POLICY_STATUS_DRAFT = 1;
+  POLICY_STATUS_ACTIVE = 2;
+  POLICY_STATUS_RETIRED = 3;
+}
+
+enum PolicyVersionStatus {
+  POLICY_VERSION_STATUS_UNSPECIFIED = 0;
+  POLICY_VERSION_STATUS_DRAFT = 1;
+  POLICY_VERSION_STATUS_ACTIVE = 2;
+  POLICY_VERSION_STATUS_SUPERSEDED = 3;
+  POLICY_VERSION_STATUS_RETIRED = 4;
+}
+
+enum SigningKeyStatus {
+  SIGNING_KEY_STATUS_UNSPECIFIED = 0;
+  SIGNING_KEY_STATUS_ACTIVE = 1;
+  SIGNING_KEY_STATUS_RETIRED = 2;
+}
+
+message SigningKey {
+  string id = 1;
+  string algorithm = 2;
+  bytes public_key = 3;
+  SigningKeyStatus status = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp retired_at = 6;
+}
+
+message SignedPolicySnapshot {
+  bytes payload = 1 [(google.api.field_behavior) = REQUIRED];
+  bytes payload_checksum = 2 [(google.api.field_behavior) = REQUIRED];
+  string signature_algorithm = 3 [(google.api.field_behavior) = REQUIRED];
+  string signing_key_id = 4 [(google.api.field_behavior) = REQUIRED];
+  bytes signature = 5 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.Timestamp signed_at = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message Policy {
+  string id = 1;
+  string policy_key = 2;
+  string name = 3;
+  string description = 4;
+  PolicyStatus status = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message PolicyVersion {
+  string id = 1;
+  string policy_id = 2;
+  int32 version = 3;
+  string expression = 4;
+  string input_schema_version = 5;
+  bytes checksum = 6;
+  PolicyVersionStatus status = 7;
+  string created_by = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp activated_at = 10;
+  SignedPolicySnapshot snapshot = 11;
+}
+
+message EvalPoolContext {
+  string pool_id = 1;
+  tranche.common.v1.CurrencySpec currency = 2;
+  string delivery_strategy = 3;
+  tranche.common.v1.Money available_pool_cash = 4;
+}
+
+message EvalQuotaContext {
+  string quota_id = 1;
+  string pool_id = 2;
+  string participant_id = 3;
+  string state = 4;
+  tranche.common.v1.Money target_amount = 5;
+  tranche.common.v1.Money paid_amount = 6;
+  tranche.common.v1.Money installment_amount = 7;
+  int32 installment_count = 8;
+  int32 target_period = 9;
+}
+
+message EvalLiquidityContext {
+  tranche.common.v1.Money reserve_available = 1;
+  tranche.common.v1.Money bridge_capacity = 2;
+  tranche.common.v1.Money bridge_outstanding = 3;
+}
+
+message EvalClockContext {
+  google.protobuf.Timestamp now = 1;
+  int32 period = 2;
+}
+
+message EvalContext {
+  EvalPoolContext pool = 1;
+  EvalQuotaContext quota = 2;
+  EvalLiquidityContext liquidity = 3;
+  EvalClockContext clock = 4;
+}
+
+message RegisterSigningKeyRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string id = 2 [(google.api.field_behavior) = REQUIRED];
+  string algorithm = 3 [(google.api.field_behavior) = REQUIRED];
+  bytes public_key = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RegisterSigningKeyResponse {
+  SigningKey signing_key = 1;
+}
+
+message ListSigningKeysRequest {
+  tranche.common.v1.PageRequest page = 1;
+}
+
+message ListSigningKeysResponse {
+  repeated SigningKey signing_keys = 1;
+  tranche.common.v1.PageResponse page = 2;
+}
+
+message CreatePolicyRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string policy_key = 2 [(google.api.field_behavior) = REQUIRED];
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  string description = 4;
+}
+
+message CreatePolicyResponse {
+  Policy policy = 1;
+}
+
+message GetPolicyRequest {
+  string policy_key = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetPolicyResponse {
+  Policy policy = 1;
+  repeated PolicyVersion versions = 2;
+}
+
+message CreatePolicyVersionRequest {
+  string policy_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  int32 version = 3 [(google.api.field_behavior) = REQUIRED];
+  string expression = 4 [(google.api.field_behavior) = REQUIRED];
+  string input_schema_version = 5 [(google.api.field_behavior) = REQUIRED];
+  bytes checksum = 6 [(google.api.field_behavior) = REQUIRED];
+  string created_by = 7;
+}
+
+message CreatePolicyVersionResponse {
+  PolicyVersion policy_version = 1;
+}
+
+message ActivatePolicyVersionRequest {
+  string policy_key = 1 [(google.api.field_behavior) = REQUIRED];
+  int32 version = 2 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 3 [(google.api.field_behavior) = REQUIRED];
+  SignedPolicySnapshot snapshot = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ActivatePolicyVersionResponse {
+  PolicyVersion policy_version = 1;
+}
+
+message EvalRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string policy_key = 2 [(google.api.field_behavior) = REQUIRED];
+  int32 version = 3 [(google.api.field_behavior) = REQUIRED];
+  string input_schema_version = 4 [(google.api.field_behavior) = REQUIRED];
+  EvalContext context = 5 [(google.api.field_behavior) = REQUIRED];
+}
+
+message EvalResponse {
+  string policy_key = 1;
+  int32 version = 2;
+  bool result = 3;
+  tranche.common.v1.ReasonCode reason_code = 4;
+  bytes input_digest = 5;
+  string trace_id = 6;
+  string policy_version = 7;
+}

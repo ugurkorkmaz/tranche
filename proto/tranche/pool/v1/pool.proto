@@ -1,0 +1,446 @@
+syntax = "proto3";
+
+package tranche.pool.v1;
+
+option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1;poolv1";
+
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+import "tranche/common/v1/common.proto";
+
+service PoolService {
+  rpc CreatePool(CreatePoolRequest) returns (CreatePoolResponse) {
+    option (google.api.http) = {
+      post: "/v1/pools"
+      body: "*"
+    };
+  }
+
+  rpc GetPool(GetPoolRequest) returns (GetPoolResponse) {
+    option (google.api.http) = {
+      get: "/v1/pools/{pool_id}"
+    };
+  }
+
+  rpc CreateQuota(CreateQuotaRequest) returns (CreateQuotaResponse) {
+    option (google.api.http) = {
+      post: "/v1/pools/{pool_id}/quotas"
+      body: "*"
+    };
+  }
+
+  rpc GetQuota(GetQuotaRequest) returns (GetQuotaResponse) {
+    option (google.api.http) = {
+      get: "/v1/quotas/{quota_id}"
+    };
+  }
+
+  rpc RunDraw(RunDrawRequest) returns (RunDrawResponse) {
+    option (google.api.http) = {
+      post: "/v1/pools/{pool_id}/draws"
+      body: "*"
+    };
+  }
+
+  rpc CreateAllocation(CreateAllocationRequest) returns (CreateAllocationResponse) {
+    option (google.api.http) = {
+      post: "/v1/allocations"
+      body: "*"
+    };
+  }
+
+  rpc ReviseQuota(ReviseQuotaRequest) returns (ReviseQuotaResponse) {
+    option (google.api.http) = {
+      post: "/v1/quotas/{quota_id}/revisions"
+      body: "*"
+    };
+  }
+
+  rpc RequestExit(RequestExitRequest) returns (RequestExitResponse) {
+    option (google.api.http) = {
+      post: "/v1/quotas/{quota_id}/exits"
+      body: "*"
+    };
+  }
+
+  rpc SettleExitInstallment(SettleExitInstallmentRequest) returns (SettleExitInstallmentResponse) {
+    option (google.api.http) = {
+      post: "/v1/exits/{exit_id}/installments/{installment_no}/settle"
+      body: "*"
+    };
+  }
+
+  rpc TransferQuota(TransferQuotaRequest) returns (TransferQuotaResponse) {
+    option (google.api.http) = {
+      post: "/v1/quotas/{quota_id}/transfers"
+      body: "*"
+    };
+  }
+}
+
+enum DeliveryStrategy {
+  DELIVERY_STRATEGY_UNSPECIFIED = 0;
+  DELIVERY_STRATEGY_LOTTERY = 1;
+  DELIVERY_STRATEGY_SEQUENTIAL = 2;
+  DELIVERY_STRATEGY_ACCELERATED = 3;
+  DELIVERY_STRATEGY_SPLIT = 4;
+  DELIVERY_STRATEGY_REVISED = 5;
+}
+
+enum PoolStatus {
+  POOL_STATUS_UNSPECIFIED = 0;
+  POOL_STATUS_DRAFT = 1;
+  POOL_STATUS_ACTIVE = 2;
+  POOL_STATUS_CLOSED = 3;
+}
+
+enum QuotaState {
+  QUOTA_STATE_UNSPECIFIED = 0;
+  QUOTA_STATE_PENDING = 1;
+  QUOTA_STATE_ACTIVE = 2;
+  QUOTA_STATE_DELINQUENT = 3;
+  QUOTA_STATE_ELIGIBLE = 4;
+  QUOTA_STATE_SCHEDULED = 5;
+  QUOTA_STATE_DELIVERED = 6;
+  QUOTA_STATE_RESCHEDULED = 7;
+  QUOTA_STATE_EARLY_EXIT_SETTLED = 8;
+  QUOTA_STATE_TRANSFERRED = 9;
+  QUOTA_STATE_COLLATERAL_DEFAULT = 10;
+}
+
+enum AllocationState {
+  ALLOCATION_STATE_UNSPECIFIED = 0;
+  ALLOCATION_STATE_DRAFT = 1;
+  ALLOCATION_STATE_FUNDABILITY_CHECKED = 2;
+  ALLOCATION_STATE_FUNDED_BY_RESERVE = 3;
+  ALLOCATION_STATE_FUNDED_BY_HYBRID_BRIDGE = 4;
+  ALLOCATION_STATE_SLIPPED_RESCHEDULED = 5;
+  ALLOCATION_STATE_ON_HOLD = 6;
+  ALLOCATION_STATE_SETTLEMENT_PENDING = 7;
+  ALLOCATION_STATE_SETTLED = 8;
+  ALLOCATION_STATE_COMPENSATED = 9;
+}
+
+enum SettlementMode {
+  SETTLEMENT_MODE_UNSPECIFIED = 0;
+  SETTLEMENT_MODE_LUMP_SUM = 1;
+  SETTLEMENT_MODE_INSTALLMENTS = 2;
+}
+
+enum InstallmentTrigger {
+  INSTALLMENT_TRIGGER_UNSPECIFIED = 0;
+  INSTALLMENT_TRIGGER_FIXED_DATE = 1;
+  INSTALLMENT_TRIGGER_LIQUIDITY_TRIGGERED = 2;
+  INSTALLMENT_TRIGGER_HYBRID = 3;
+}
+
+enum ExitState {
+  EXIT_STATE_UNSPECIFIED = 0;
+  EXIT_STATE_REQUESTED = 1;
+  EXIT_STATE_APPROVED = 2;
+  EXIT_STATE_SETTLING = 3;
+  EXIT_STATE_SETTLED = 4;
+  EXIT_STATE_CANCELLED = 5;
+}
+
+enum InstallmentStatus {
+  INSTALLMENT_STATUS_UNSPECIFIED = 0;
+  INSTALLMENT_STATUS_PLANNED = 1;
+  INSTALLMENT_STATUS_DUE = 2;
+  INSTALLMENT_STATUS_PAID = 3;
+  INSTALLMENT_STATUS_CANCELLED = 4;
+}
+
+enum TransferFeePayer {
+  TRANSFER_FEE_PAYER_UNSPECIFIED = 0;
+  TRANSFER_FEE_PAYER_NONE = 1;
+  TRANSFER_FEE_PAYER_TRANSFEROR = 2;
+  TRANSFER_FEE_PAYER_TRANSFEREE = 3;
+  TRANSFER_FEE_PAYER_SHARED = 4;
+}
+
+enum TransferState {
+  TRANSFER_STATE_UNSPECIFIED = 0;
+  TRANSFER_STATE_REQUESTED = 1;
+  TRANSFER_STATE_COLLATERAL_VERIFIED = 2;
+  TRANSFER_STATE_APPROVED = 3;
+  TRANSFER_STATE_COMPLETED = 4;
+  TRANSFER_STATE_CANCELLED = 5;
+}
+
+message Pool {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  tranche.common.v1.CurrencySpec currency = 4;
+  DeliveryStrategy delivery_strategy = 5;
+  PoolStatus status = 6;
+  string branch_id = 7;
+  string policy_version = 8;
+  string starts_on = 9;
+  string ends_on = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+message Quota {
+  string id = 1;
+  string pool_id = 2;
+  string quota_no = 3;
+  string participant_id = 4;
+  QuotaState state = 5;
+  tranche.common.v1.Money target_amount = 6;
+  tranche.common.v1.Money paid_amount = 7;
+  tranche.common.v1.Money installment_amount = 8;
+  int32 installment_count = 9;
+  int32 target_period = 10;
+  DeliveryStrategy delivery_strategy = 11;
+  string branch_id = 12;
+  string policy_version = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp updated_at = 15;
+}
+
+// AllocationPlan is the single output shape for all delivery strategies.
+message FundingMix {
+  tranche.common.v1.Money reserve = 1;
+  tranche.common.v1.Money bridge = 2;
+  tranche.common.v1.Money slipped = 3;
+  tranche.common.v1.Money hold = 4;
+}
+
+message AllocationCondition {
+  string code = 1;
+  bool satisfied = 2;
+  string detail = 3;
+}
+
+message AllocationPlan {
+  string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int32 period = 2 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money amount = 3 [(google.api.field_behavior) = REQUIRED];
+  FundingMix funding_mix = 4 [(google.api.field_behavior) = REQUIRED];
+  repeated AllocationCondition conditions = 5;
+  string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message PoolAllocation {
+  string id = 1;
+  string quota_id = 2;
+  string pool_id = 3;
+  AllocationPlan plan = 4;
+  AllocationState state = 5;
+  tranche.common.v1.ReasonCode reason_code = 6;
+  string draw_entry_id = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message LotteryDrawEntry {
+  string id = 1;
+  string quota_id = 2;
+  int32 position = 3;
+  bool selected = 4;
+  int32 selected_rank = 5;
+}
+
+message LotteryDraw {
+  string id = 1;
+  string pool_id = 2;
+  int32 period = 3;
+  int32 draw_no = 4;
+  bytes seed = 5;
+  string algorithm = 6;
+  string policy_version = 7;
+  tranche.common.v1.ReasonCode reason_code = 8;
+  google.protobuf.Timestamp drawn_at = 9;
+  repeated LotteryDrawEntry entries = 10;
+}
+
+message QuotaRevision {
+  string id = 1;
+  string quota_id = 2;
+  int32 effective_period = 3;
+  tranche.common.v1.Money old_target_amount = 4;
+  tranche.common.v1.Money new_target_amount = 5;
+  tranche.common.v1.Money old_installment_amount = 6;
+  tranche.common.v1.Money new_installment_amount = 7;
+  int32 old_term_months = 8;
+  int32 new_term_months = 9;
+  string policy_version = 10;
+  tranche.common.v1.ReasonCode reason_code = 11;
+  google.protobuf.Timestamp created_at = 12;
+}
+
+message ExitInstallment {
+  string id = 1;
+  string exit_id = 2;
+  int32 installment_no = 3;
+  tranche.common.v1.Money amount = 4;
+  string due_on = 5;
+  InstallmentStatus status = 6;
+  google.protobuf.Timestamp paid_at = 7;
+}
+
+message QuotaExit {
+  string id = 1;
+  string quota_id = 2;
+  SettlementMode settlement_mode = 3;
+  InstallmentTrigger installment_trigger = 4;
+  int32 max_months = 5;
+  tranche.common.v1.Money principal_base = 6;
+  tranche.common.v1.Money withheld_amount = 7;
+  tranche.common.v1.Money settlement_amount = 8;
+  tranche.common.v1.Money paid_amount = 9;
+  ExitState state = 10;
+  string policy_version = 11;
+  tranche.common.v1.ReasonCode reason_code = 12;
+  repeated ExitInstallment installments = 13;
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp updated_at = 15;
+}
+
+message QuotaTransfer {
+  string id = 1;
+  string quota_id = 2;
+  string from_participant_id = 3;
+  string to_participant_id = 4;
+  tranche.common.v1.Money transfer_fee = 5;
+  TransferFeePayer fee_payer = 6;
+  TransferState state = 7;
+  string policy_version = 8;
+  tranche.common.v1.ReasonCode reason_code = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp completed_at = 11;
+}
+
+message CreatePoolRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  string code = 2 [(google.api.field_behavior) = REQUIRED];
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.CurrencySpec currency = 4 [(google.api.field_behavior) = REQUIRED];
+  DeliveryStrategy delivery_strategy = 5 [(google.api.field_behavior) = REQUIRED];
+  string branch_id = 6;
+  string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
+  string starts_on = 8;
+  string ends_on = 9;
+}
+
+message CreatePoolResponse {
+  Pool pool = 1;
+}
+
+message GetPoolRequest {
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetPoolResponse {
+  Pool pool = 1;
+}
+
+message CreateQuotaRequest {
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  string quota_no = 3 [(google.api.field_behavior) = REQUIRED];
+  string participant_id = 4 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money target_amount = 5 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money installment_amount = 6 [(google.api.field_behavior) = REQUIRED];
+  int32 installment_count = 7 [(google.api.field_behavior) = REQUIRED];
+  int32 target_period = 8 [(google.api.field_behavior) = REQUIRED];
+  DeliveryStrategy delivery_strategy = 9 [(google.api.field_behavior) = REQUIRED];
+  string branch_id = 10;
+  string policy_version = 11 [(google.api.field_behavior) = REQUIRED];
+}
+
+message CreateQuotaResponse {
+  Quota quota = 1;
+}
+
+message GetQuotaRequest {
+  string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetQuotaResponse {
+  Quota quota = 1;
+}
+
+message RunDrawRequest {
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  int32 period = 3 [(google.api.field_behavior) = REQUIRED];
+  int32 draw_no = 4 [(google.api.field_behavior) = REQUIRED];
+  bytes seed = 5 [(google.api.field_behavior) = REQUIRED];
+  string algorithm = 6 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RunDrawResponse {
+  LotteryDraw draw = 1;
+}
+
+message CreateAllocationRequest {
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  AllocationPlan plan = 2 [(google.api.field_behavior) = REQUIRED];
+  string draw_entry_id = 3;
+}
+
+message CreateAllocationResponse {
+  PoolAllocation allocation = 1;
+}
+
+message ReviseQuotaRequest {
+  string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  int32 effective_period = 3 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money new_target_amount = 4 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money new_installment_amount = 5 [(google.api.field_behavior) = REQUIRED];
+  int32 new_term_months = 6 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
+}
+
+message ReviseQuotaResponse {
+  QuotaRevision revision = 1;
+  Quota quota = 2;
+}
+
+message RequestExitRequest {
+  string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  SettlementMode settlement_mode = 3 [(google.api.field_behavior) = REQUIRED];
+  InstallmentTrigger installment_trigger = 4;
+  int32 max_months = 5;
+  tranche.common.v1.Money principal_base = 6 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money withheld_amount = 7 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money settlement_amount = 8 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 9 [(google.api.field_behavior) = REQUIRED];
+}
+
+message RequestExitResponse {
+  QuotaExit exit = 1;
+}
+
+message SettleExitInstallmentRequest {
+  string exit_id = 1 [(google.api.field_behavior) = REQUIRED];
+  int32 installment_no = 2 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 3 [(google.api.field_behavior) = REQUIRED];
+  google.protobuf.Timestamp paid_at = 4;
+}
+
+message SettleExitInstallmentResponse {
+  QuotaExit exit = 1;
+}
+
+message TransferQuotaRequest {
+  string quota_id = 1 [(google.api.field_behavior) = REQUIRED];
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  string to_participant_id = 3 [(google.api.field_behavior) = REQUIRED];
+  tranche.common.v1.Money transfer_fee = 4 [(google.api.field_behavior) = REQUIRED];
+  TransferFeePayer fee_payer = 5 [(google.api.field_behavior) = REQUIRED];
+  string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+}
+
+message TransferQuotaResponse {
+  QuotaTransfer transfer = 1;
+  Quota quota = 2;
+}
