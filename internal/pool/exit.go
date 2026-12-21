@@ -116,11 +116,15 @@ type SettleExitInstallmentInput struct {
 	PaidAt         *time.Time
 }
 
-// RequestExit validates paid-in principal and stores an early-exit plan.
-func RequestExit(ctx context.Context, tx *database.Tx, input RequestExitInput) (Exit, error) {
+// RequestExit validates paid-in principal, checks the collateral gate, and
+// stores an early-exit plan.
+func RequestExit(ctx context.Context, tx *database.Tx, gate CollateralGate, input RequestExitInput) (Exit, error) {
 	ledgerTx, poolTx, err := poolScopes(tx)
 	if err != nil {
 		return Exit{}, err
+	}
+	if gate == nil {
+		return Exit{}, fmt.Errorf("%w: collateral gate is required", ErrInvalidInput)
 	}
 	key, err := validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
@@ -235,6 +239,15 @@ func RequestExit(ctx context.Context, tx *database.Tx, input RequestExitInput) (
 	}
 	if policyVersion == "" {
 		return Exit{}, fmt.Errorf("%w: policy_version is required", ErrInvalidExit)
+	}
+	if err := gate.VerifyExitCollateral(ctx, tx, ExitCollateralCheckInput{
+		Quota:            quota,
+		PrincipalBase:    input.PrincipalBase,
+		SettlementAmount: input.SettlementAmount,
+		WithheldAmount:   input.WithheldAmount,
+		SettlementMode:   mode,
+	}); err != nil {
+		return Exit{}, fmt.Errorf("%w: %w", ErrCollateralNotVerified, err)
 	}
 
 	var inProgress bool

@@ -144,12 +144,16 @@ Both builders keep `policy_version` from the quota and require positive periods.
 
 ### Accelerated policy delivery
 
-`PlanAccelerated` evaluates a signed policy version through
-`policy.EvaluatePolicyInCommand` inside the same command transaction. The
-policy context is built from the pool and quota plus caller-provided liquidity
-and clock contexts and available pool cash.
+`PlanAccelerated(ctx, tx, engine, gate, input)` evaluates a signed policy
+version through `policy.EvaluatePolicyInCommand` inside the same command
+transaction. The policy context is built from the pool and quota plus
+caller-provided liquidity and clock contexts and available pool cash.
 
-- Policy approval creates a hold-funded allocation with reason
+- Policy approval runs `gate.VerifyDeliveryCollateral` for the quota target
+  amount before creating the allocation. A gate failure returns
+  `ErrCollateralNotVerified` and rolls back the policy trace, idempotency
+  claim, and allocation.
+- Approved delivery creates a hold-funded allocation with reason
   `ACCELERATED_DELIVERY`, `policy_version` label `<policy_key>@<version>`, and
   condition `POLICY_APPROVED` whose detail is the evaluation trace id.
 - Policy rejection writes the evaluation trace, returns `approved: false` with
@@ -190,8 +194,13 @@ its trace is written with scope `pool.revise_quota`; rejection returns
 
 ## Early exit
 
-`RequestExit` creates an early-exit plan from paid-in principal only:
+`RequestExit(ctx, tx, gate, input)` creates an early-exit plan from paid-in
+principal only:
 
+- The collateral gate must approve the exit. The real gate rejects exits while
+  an unresolved default, active lien, or unclosed collateral exists; a gate
+  failure returns `ErrCollateralNotVerified` and rolls back the idempotency
+  claim and any exit rows.
 - `PrincipalBase` must equal the quota's `paid_amount`; future commitments are
   not included.
 - `WithheldAmount + SettlementAmount == PrincipalBase` with non-negative
@@ -245,12 +254,17 @@ Lifecycle and persistence:
 - The transfer row records `REQUESTED -> COLLATERAL_VERIFIED -> APPROVED ->
   COMPLETED` with `completed_at` set on completion. `CanTransitionTransferState`
   exposes the allowed transfer transitions.
-- `CollateralGate` is a port called inside the transfer transaction after the
-  transfer row and optional policy trace exist. Returning an error fails the
-  command with `ErrCollateralNotVerified` and rolls back the transfer row,
-  quota update, policy trace, and idempotency claim.
-- `StubCollateralGate` accepts every transfer until the collateral module
-  lands in #9. It does not inspect, move, or release collateral.
+- `CollateralGate` is a port with `VerifyTransferCollateral`,
+  `VerifyDeliveryCollateral`, and `VerifyExitCollateral` methods, all called
+  inside the caller's transaction. Returning an error fails the command with
+  `ErrCollateralNotVerified` and rolls back the mutation, policy trace, and
+  idempotency claim.
+- `collateral.NewGate()` is the real gate implementation. For a `DELIVERED`
+  quota transfer it requires pledged active lien coverage of at least the quota
+  target amount and moves pledged collateral ownership to the receiver; active
+  quota transfers do not require coverage. Unresolved defaults block transfers.
+- `StubCollateralGate` accepts every operation for isolated pool tests that do
+  not exercise collateral rules.
 - On success, `quota_id` stays the same, `participant_id` moves to the receiver,
   and the quota keeps its operational state (`ACTIVE` or `DELIVERED`) so the
   same quota continues under the new participant. Terms, schedules, and
@@ -268,4 +282,4 @@ Lifecycle and persistence:
 
 `internal/pool` does not write ledger cash entries or outbox events. Funding
 decisions (reserve/bridge/slip/hold) live in `internal/liquidity` (#7), and the
-real collateral rules (#9) are handled by a later slice.
+real collateral gate lives in `internal/collateral` (#9).

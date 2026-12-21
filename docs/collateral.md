@@ -123,8 +123,29 @@ an explicit reason code. Idempotency uses scope
 `ListDefaultsByQuota` returns defaults for a quota ordered by opening time and
 id.
 
+## Collateral gate
+
+`collateral.NewGate()` implements `pool.CollateralGate` and runs inside pool
+command transactions without cross-schema SQL. Lien coverage is the sum of
+active lien amounts for the quota's `PLEDGED` collateral in the matching
+currency/scale and pool.
+
+- `VerifyDeliveryCollateral`: requires coverage of at least the requested
+  accelerated delivery amount and blocks unresolved defaults.
+- `VerifyTransferCollateral`: blocks unresolved defaults; for `DELIVERED`
+  quotas requires coverage of at least the quota target amount; moves pledged
+  collateral `participant_id` to the receiver. Active quota transfers do not
+  require coverage.
+- `VerifyExitCollateral`: blocks unresolved defaults, active liens on the
+  quota's collaterals, and any collateral not in `RELEASED` or `LIQUIDATED`
+  state.
+
+Gate failures wrap `ErrCollateralRequired`, `ErrCollateralBlocked`, or
+`ErrDefaultInProgress`; pool commands wrap them with
+`pool.ErrCollateralNotVerified` and roll back the whole command.
+
 ## Scope boundary
 
-M3-2 does not wire the real `CollateralGate` into pool early exit/transfer,
-post ledger entries, or implement a legal case workflow. Those flows land in
-later slices of #9.
+The collateral gate is wired into pool accelerated delivery, transfer, and
+early exit. This slice does not post ledger entries or implement a legal case
+workflow.
