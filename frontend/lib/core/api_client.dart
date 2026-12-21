@@ -760,7 +760,7 @@ class ApiClient {
   }
 
   // ---------------------------------------------------------------------------
-  // Campaign catalog and simulation studio
+  // Campaign catalog
 
   Future<List<CampaignInfo>> listCampaigns({String status = ''}) async {
     final json = await _get(
@@ -929,26 +929,6 @@ class ApiClient {
     return CampaignInfo.fromJson(mapFrom(json['campaign']));
   }
 
-  Future<List<CampaignStudioResultInfo>> runCampaignStudio({
-    required List<String> campaignIds,
-    required List<String> scenarios,
-    required int seed,
-    required int periods,
-    required int participants,
-  }) async {
-    final json = await _post('/v1/simulation-studio/runs', <String, dynamic>{
-      'idempotency_key': idempotencyKey('campaign-studio'),
-      'campaign_ids': campaignIds,
-      'scenarios': scenarios,
-      'seed': seed.toString(),
-      'periods': periods,
-      'participants': participants,
-    });
-    return mapListFrom(json['results'])
-        .map(CampaignStudioResultInfo.fromJson)
-        .toList(growable: false);
-  }
-
   // ---------------------------------------------------------------------------
   // Ledger and outbox
 
@@ -1006,52 +986,6 @@ class ApiClient {
       <String, dynamic>{'idempotency_key': idempotencyKey('replay-outbox')},
     );
     return OutboxEventInfo.fromJson(mapFrom(json['event']));
-  }
-
-  // ---------------------------------------------------------------------------
-  // Simulation runs
-
-  Future<SimRunInfo> createSimRun({
-    required String name,
-    required int seed,
-    required String scenario,
-  }) async {
-    final json = await _post('/v1/sim-runs', <String, dynamic>{
-      'idempotency_key': idempotencyKey('create-sim-run'),
-      'name': name,
-      'seed': seed.toString(),
-      'scenario': scenario,
-    });
-    return SimRunInfo.fromJson(mapFrom(json['sim_run']));
-  }
-
-  Future<SimRunInfo> startSimRun(String simRunId) async {
-    final json = await _post(
-      '/v1/sim-runs/${Uri.encodeComponent(simRunId)}/start',
-      <String, dynamic>{'idempotency_key': idempotencyKey('start-sim-run')},
-    );
-    return SimRunInfo.fromJson(mapFrom(json['sim_run']));
-  }
-
-  Future<SimRunInfo> finishSimRun({
-    required String simRunId,
-    required String status,
-    required String invariantReport,
-  }) async {
-    final json = await _post(
-      '/v1/sim-runs/${Uri.encodeComponent(simRunId)}/finish',
-      <String, dynamic>{
-        'idempotency_key': idempotencyKey('finish-sim-run'),
-        'status': status,
-        'invariant_report': invariantReport,
-      },
-    );
-    return SimRunInfo.fromJson(mapFrom(json['sim_run']));
-  }
-
-  Future<SimRunInfo> getSimRun(String simRunId) async {
-    final json = await _get('/v1/sim-runs/${Uri.encodeComponent(simRunId)}');
-    return SimRunInfo.fromJson(mapFrom(json['sim_run']));
   }
 }
 

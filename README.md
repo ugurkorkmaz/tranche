@@ -30,17 +30,16 @@ bridge facilities, collateral, and defaults, and operator audit log and policy
 evaluation trace listings. The protobuf contracts carry full simple English documentation
 for every service, RPC, message, field, and enum, and the server serves a
 generated OpenAPI 2.0 spec at `GET /openapi.json` with a Swagger UI page at
-`GET /docs`. A web-only Flutter client lives under `frontend/` with a Turkish overview that
-explains the product, a one-click guided demo story, live list-backed
-selectors, installment payment capture, and role-gated Member, Operator, and
-Simulation views with quota revision, transfer, allocation, bridge facility,
-and collateral/default forms, plus read-only audit log and policy evaluation
-trace lists. The deterministic demo/simulation runner lives in
-`internal/simulator` and runs through `tranche simulate` or the demo-gated
-campaign simulation studio against an isolated database while demo mode is
-enabled, checking conservation, ledger balance, and idempotency after every
-period. Operators can manage a versioned campaign catalog and compare selected
-campaigns under deterministic scenarios in the Flutter Simulation Studio.
+`GET /docs`. A web-only Flutter client lives under `frontend/` with Turkish
+and English product copy, a layperson overview, a one-click guided demo story,
+live list-backed selectors, installment payment capture, GitHub OAuth login
+with persistent browser sessions, and role-gated Member and Operator views
+with quota revision, transfer, allocation, bridge facility, and
+collateral/default forms, plus read-only audit log and policy evaluation trace
+lists. Operators manage a versioned campaign catalog. The deterministic
+simulation runner lives in `internal/simulator` and runs through
+`tranche simulate` or the demo-gated campaign simulation studio against an
+isolated database; it is internal tooling and not exposed in the product UI.
 
 ## Development
 

@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/formatting.dart';
-import '../core/ids.dart';
 import '../core/jwt.dart';
+import '../core/l10n.dart';
 import '../core/models.dart';
 import '../core/money.dart';
 import '../state/app_controller.dart';
@@ -59,12 +59,24 @@ class _OverviewViewState extends State<OverviewView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        const PageHeader(
-          eyebrow: 'Genel bakış',
-          title: 'Tasarruf havuzunuzu anlayın ve yönetin',
-          description:
-              'Tranche; tasarruf finansmanı (sıralı veya kuralı havuz) modelinin arkasındaki havuzu, taksitleri, teslimatı, teminatı ve muhasebeyi yöneten çekirdektir. '
-              'Aşağıdaki demo ile tüm akışı tek tıkla görebilirsiniz.',
+        PageHeader(
+          eyebrow: context.s('Tranche', 'Tranche'),
+          title: context.s(
+            'Taksitle birikim, sırayla teslimat',
+            'Save together, receive in turn',
+          ),
+          description: context.s(
+            'Katılımcılar her ay taksit öder; teslimat sırası kura veya sıra ile belirlenir. Tranche taksitleri, teslimatları, katılım payı gelirini ve tüm kayıtları tek yerde tutar.',
+            'Members pay a monthly installment and delivery order is set by lottery or sequence. Tranche keeps installments, deliveries, participation fee revenue, and every record in one place.',
+          ),
+        ),
+        const SizedBox(height: 14),
+        InlineBanner(
+          icon: Icons.info_outline_rounded,
+          message: context.s(
+            'Ödeme kanalı bağlı değil — tahsilatlar bu demoda manuel olarak kaydedilir.',
+            'No payment channel is connected — collections are recorded manually in this demo.',
+          ),
         ),
         const SizedBox(height: 18),
         if (_error != null) ...<Widget>[
@@ -85,7 +97,7 @@ class _OverviewViewState extends State<OverviewView> {
     for (final pool in controller.pools) {
       if (pool.id == id) return '${pool.code} · ${pool.name}';
     }
-    return shortId(id);
+    return '—';
   }
 
   String _quotaLabel(AppController controller, String id) {
@@ -94,7 +106,22 @@ class _OverviewViewState extends State<OverviewView> {
         return '${quota.quotaNo} · ${controller.participantLabel(quota.participantId)}';
       }
     }
-    return shortId(id);
+    return '—';
+  }
+
+  String _bpsPercent(BuildContext context, int bps) {
+    final whole = bps ~/ 100;
+    final fraction = bps % 100;
+    final separator = context.l10n.isTurkish ? ',' : '.';
+    String value;
+    if (fraction == 0) {
+      value = '$whole';
+    } else if (fraction % 10 == 0) {
+      value = '$whole$separator${fraction ~/ 10}';
+    } else {
+      value = '$whole$separator${fraction.toString().padLeft(2, '0')}';
+    }
+    return context.l10n.isTurkish ? '%$value' : '$value%';
   }
 
   Widget _countChip(IconData icon, String label, int count) {
@@ -130,7 +157,12 @@ class _OverviewViewState extends State<OverviewView> {
         controller.bridgeFacilities.isNotEmpty ||
         controller.collaterals.isNotEmpty ||
         controller.defaults.isNotEmpty;
-    final poolHeaders = <String>['Kod', 'Havuz', 'Durum', 'Yöntem'];
+    final poolHeaders = <String>[
+      context.s('Kod', 'Code'),
+      context.s('Havuz', 'Pool'),
+      context.s('Durum', 'Status'),
+      context.s('Teslimat yöntemi', 'Delivery method'),
+    ];
     final pools = <List<String>>[
       for (final pool in controller.pools)
         <String>[
@@ -141,11 +173,11 @@ class _OverviewViewState extends State<OverviewView> {
         ],
     ];
     final quotaHeaders = <String>[
-      'Kota',
-      'Katılımcı',
-      'Havuz',
-      'Durum',
-      'Ödenen / Hedef',
+      context.s('Plan', 'Plan'),
+      context.s('Katılımcı', 'Member'),
+      context.s('Havuz', 'Pool'),
+      context.s('Durum', 'Status'),
+      context.s('Ödenen / Hedef', 'Paid / Target'),
     ];
     final quotas = <List<String>>[
       for (final quota in controller.quotas)
@@ -158,40 +190,41 @@ class _OverviewViewState extends State<OverviewView> {
         ],
     ];
     final allocationHeaders = <String>[
-      'Kota',
-      'Dönem',
-      'Tutar',
-      'Durum',
-      'Karar',
+      context.s('Katılımcı', 'Member'),
+      context.s('Dönem', 'Period'),
+      context.s('Tutar', 'Amount'),
+      context.s('Durum', 'Status'),
     ];
     final allocations = <List<String>>[
       for (final item in controller.allocations)
         <String>[
           _quotaLabel(controller, item.quotaId),
-          '${item.period}. dönem',
+          '${item.period}. ${context.s('dönem', 'period')}',
           formatMoney(item.amount),
           enumLabel(item.state),
-          reasonLabel(item.reasonCode),
         ],
     ];
     final facilityHeaders = <String>[
-      'Kod',
-      'Sağlayıcı',
-      'Limit',
-      'Ücret',
-      'Durum',
+      context.s('Sağlayıcı', 'Provider'),
+      context.s('Limit', 'Limit'),
+      context.s('Faiz', 'Rate'),
+      context.s('Durum', 'Status'),
     ];
     final facilities = <List<String>>[
       for (final item in controller.bridgeFacilities)
         <String>[
-          item.code,
           item.providerName,
           formatMoney(item.capAmount),
-          '${item.feeBps} bps',
+          _bpsPercent(context, item.feeBps),
           enumLabel(item.status),
         ],
     ];
-    final collateralHeaders = <String>['Tür', 'Katılımcı', 'Değer', 'Durum'];
+    final collateralHeaders = <String>[
+      context.s('Tür', 'Type'),
+      context.s('Katılımcı', 'Member'),
+      context.s('Değer', 'Value'),
+      context.s('Durum', 'Status'),
+    ];
     final collaterals = <List<String>>[
       for (final item in controller.collaterals)
         <String>[
@@ -201,7 +234,12 @@ class _OverviewViewState extends State<OverviewView> {
           enumLabel(item.state),
         ],
     ];
-    final defaultHeaders = <String>['Kota', 'Durum', 'Geciken tutar', 'Açılış'];
+    final defaultHeaders = <String>[
+      context.s('Plan', 'Plan'),
+      context.s('Durum', 'Status'),
+      context.s('Geciken tutar', 'Overdue amount'),
+      context.s('Açılış', 'Opened'),
+    ];
     final defaults = <List<String>>[
       for (final item in controller.defaults)
         <String>[
@@ -212,14 +250,17 @@ class _OverviewViewState extends State<OverviewView> {
         ],
     ];
     return SectionCard(
-      title: 'Kayıtlı çalışma alanı',
-      subtitle: 'Sunucudaki havuz, kota, teslimat planı, köprü tesisi, teminat ve temerrüt kayıtları canlı listelerden gelir.',
+      title: context.s('Kayıtlı kayıtlar', 'Saved records'),
+      subtitle: context.s(
+        'Sunucudaki havuz, katılımcı planı, teslimat, köprü finansmanı, teminat ve temerrüt kayıtları.',
+        'Pools, member plans, deliveries, bridge funding, collateral, and default records on the server.',
+      ),
       trailing: OutlinedButton.icon(
         onPressed: controller.listsBusy ? null : controller.refreshLists,
         icon: controller.listsBusy
             ? const InlineSpinner(size: 14)
             : const Icon(Icons.refresh_rounded, size: 16),
-        label: const Text('Listeyi yenile'),
+        label: Text(context.s('Listeyi yenile', 'Refresh list')),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,83 +271,89 @@ class _OverviewViewState extends State<OverviewView> {
             children: <Widget>[
               _countChip(
                 Icons.account_balance_wallet_outlined,
-                'Havuz',
+                context.s('Havuz', 'Pool'),
                 controller.pools.length,
               ),
               _countChip(
                 Icons.person_outline_rounded,
-                'Kota',
+                context.s('Katılımcı planı', 'Member plan'),
                 controller.quotas.length,
               ),
               _countChip(
                 Icons.fact_check_outlined,
-                'Teslimat planı',
+                context.s('Teslimat', 'Delivery'),
                 controller.allocations.length,
               ),
               _countChip(
                 Icons.account_balance_outlined,
-                'Köprü tesisi',
+                context.s('Köprü finansmanı', 'Bridge funding'),
                 controller.bridgeFacilities.length,
               ),
               _countChip(
                 Icons.home_work_outlined,
-                'Teminat',
+                context.s('Teminat', 'Collateral'),
                 controller.collaterals.length,
               ),
               _countChip(
                 Icons.report_outlined,
-                'Temerrüt',
+                context.s('Temerrüt', 'Default'),
                 controller.defaults.length,
               ),
             ],
           ),
           if (controller.listsError != null) ...<Widget>[
             const SizedBox(height: 12),
-            const InlineBanner(
+            InlineBanner(
               tone: BannerTone.warning,
-              message: 'Kayıtlı listeler yenilenemedi. Bağlantıyı kontrol edip “Listeyi yenile” düğmesini kullanın.',
+              message: context.s(
+                'Kayıtlı listeler yenilenemedi. Bağlantıyı kontrol edip “Listeyi yenile” düğmesini kullanın.',
+                'Saved lists could not be refreshed. Check the connection and use “Refresh list”.',
+              ),
             ),
           ],
           const SizedBox(height: 14),
           if (!hasAny)
             Text(
-              'Henüz kayıtlı kayıt yok. Operatör görünümünden havuz ve kota oluşturun veya yukarıdan demo havuzunu başlatın.',
+              context.s(
+                'Henüz kayıtlı kayıt yok. Operatör panelinden havuz ve plan oluşturun veya yukarıdan demo havuzunu başlatın.',
+                'No saved records yet. Create a pool and plan from the operator panel or start the demo pool above.',
+              ),
               style: Theme.of(context).textTheme.bodySmall,
             )
           else ...<Widget>[
             if (pools.isNotEmpty)
               _WorkspaceTable(
-                title: 'Havuzlar',
+                title: context.s('Havuzlar', 'Pools'),
                 headers: poolHeaders,
                 rows: pools,
               ),
             if (quotas.isNotEmpty)
               _WorkspaceTable(
-                title: 'Kotalar',
+                title: context.s('Katılımcı planları', 'Member plans'),
                 headers: quotaHeaders,
                 rows: quotas,
               ),
             if (allocations.isNotEmpty)
               _WorkspaceTable(
-                title: 'Teslimat planları',
+                title: context.s('Teslimatlar', 'Deliveries'),
                 headers: allocationHeaders,
                 rows: allocations,
               ),
             if (facilities.isNotEmpty)
               _WorkspaceTable(
-                title: 'Köprü tesisleri',
+                title: context.s('Köprü finansmanı', 'Bridge funding'),
                 headers: facilityHeaders,
                 rows: facilities,
               ),
             if (collaterals.isNotEmpty)
               _WorkspaceTable(
-                title: 'Teminatlar',
+                title: context.s('Teminatlar', 'Collateral'),
                 headers: collateralHeaders,
                 rows: collaterals,
               ),
             if (defaults.isNotEmpty)
               _WorkspaceTable(
-                title: 'Temerrütler',
+                title: context.s('Temerrütler', 'Defaults'),
                 headers: defaultHeaders,
                 rows: defaults,
               ),
@@ -342,9 +389,9 @@ class _OverviewViewState extends State<OverviewView> {
                   color: Colors.white.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Text(
-                  '1 DAKİKADA DENE',
-                  style: TextStyle(
+                child: Text(
+                  context.s('1 DAKİKADA DENE', 'TRY IT IN 1 MINUTE'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
@@ -354,7 +401,10 @@ class _OverviewViewState extends State<OverviewView> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Ürünü tek tıkla görün',
+                context.s(
+                  'Ürünü tek tıkla görün',
+                  'See the product in one click',
+                ),
                 style: Theme.of(context).textTheme.headlineMedium
                     ?.copyWith(color: Colors.white, height: 1.12),
               ),
@@ -362,8 +412,10 @@ class _OverviewViewState extends State<OverviewView> {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
                 child: Text(
-                  'Demo havuzu oluşturduğunuzda 4 katılımcılı örnek bir havuz kurulur; kura çekilir, kazananın teslimatı havuz nakdi + rezerv + köprü ile finanse edilir ve dönem kapanışı dengede tamamlanır. '
-                  'Hiçbir teknik ID girmeniz gerekmez.',
+                  context.s(
+                    'Demo havuzu oluşturduğunuzda 4 katılımcılı örnek bir havuz kurulur; kura çekilir, kazananın teslimatı havuz nakdi + rezerv + köprü ile finanse edilir ve dönem kapanışı dengede tamamlanır. Hiçbir teknik bilgi girmeniz gerekmez.',
+                    'Starting the demo pool creates a sample pool with 4 members, runs a lottery draw, funds the winner’s delivery from pool cash + reserve + bridge, and closes the period in balance. No technical input is needed.',
+                  ),
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Colors.white.withValues(alpha: 0.86),
                     height: 1.5,
@@ -392,7 +444,15 @@ class _OverviewViewState extends State<OverviewView> {
                         ? const InlineSpinner(size: 16)
                         : const Icon(Icons.auto_awesome_rounded, size: 18),
                     label: Text(
-                      busy ? 'Demo hazırlanıyor…' : 'Demo havuzunu oluştur',
+                      busy
+                          ? context.s(
+                              'Demo hazırlanıyor…',
+                              'Preparing the demo…',
+                            )
+                          : context.s(
+                              'Demo havuzunu oluştur',
+                              'Create the demo pool',
+                            ),
                     ),
                   ),
                   if (!canOperate && controller.authDisabled)
@@ -405,11 +465,19 @@ class _OverviewViewState extends State<OverviewView> {
                         ),
                       ),
                       icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                      label: const Text('Operatör önizlemesine geç ve başlat'),
+                      label: Text(
+                        context.s(
+                          'Operatör önizlemesine geç ve başlat',
+                          'Switch to operator preview and start',
+                        ),
+                      ),
                     ),
                   if (!canOperate && controller.authJwt)
                     Text(
-                      'Demo oluşturmak için operatör rolü gerekir.',
+                      context.s(
+                        'Demo oluşturmak için operatör rolü gerekir.',
+                        'The operator role is required to create the demo.',
+                      ),
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.82),
                       ),
@@ -427,45 +495,81 @@ class _OverviewViewState extends State<OverviewView> {
             _ConceptCard(
               icon: Icons.groups_2_outlined,
               step: '1',
-              title: 'Havuz',
-              body: 'Aynı hedef için bir araya gelen katılımcılar her ay taksit öder. Örneğin 4 kişi ayda 1.000,00 TRY öder; havuzda 4.000,00 TRY birikir.',
+              title: context.s(
+                'Her ay düzenli taksit',
+                'A steady monthly installment',
+              ),
+              body: context.s(
+                'Aynı hedef için bir araya gelen katılımcılar her ay taksit öder. Örneğin 4 kişi ayda 1.000,00 TRY öder; havuzda 4.000,00 TRY birikir.',
+                'Members saving for the same goal pay a monthly installment. For example, 4 people pay 1.000,00 TRY a month and the pool collects 4.000,00 TRY.',
+              ),
             ),
             _ConceptCard(
               icon: Icons.casino_outlined,
               step: '2',
-              title: 'Kura veya sıra',
-              body: 'Teslimat sırası kura ile belirlenir. Kazanan kişi hedef tutarını alır ve taksitlerini ödemeye devam eder.',
+              title: context.s(
+                'Sıra veya kura ile teslimat',
+                'Delivery by order or lottery',
+              ),
+              body: context.s(
+                'Teslimat sırası kura veya sıra ile belirlenir. Teslimatı alan kişi hedef tutarına ulaşır ve taksitlerini ödemeye devam eder.',
+                'Delivery order is set by lottery or sequence. The member who receives delivery reaches the target amount and keeps paying installments.',
+              ),
             ),
             _ConceptCard(
-              icon: Icons.account_balance_outlined,
+              icon: Icons.receipt_long_outlined,
               step: '3',
-              title: 'Teslimat ve koruma',
-              body: 'Havuzdaki nakit yetmezse sırayla rezerv, köprü finansmanı, erteleme ve bekleme devreye girer. Her dönem sonunda para girişi çıkışa tam eşit olmalıdır.',
+              title: context.s(
+                'Katılım payı ve şeffaf kayıt',
+                'Participation fee and clear records',
+              ),
+              body: context.s(
+                'Şirketin geliri katılım payıdır. Her tahsilat taksit ve katılım payı olarak ayrı işlenir; havuzdaki para her dönem sonunda birebir dengelenir.',
+                'The company earns a participation fee. Every collection is split into installment and participation fee, and the pool balances to the kuruş every period.',
+              ),
             ),
           ],
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Demo havuzunda neler olacak?',
-          subtitle: 'Örnek senaryo: 12.000,00 TRY hedef, 12 ay, ayda 1.000,00 TRY taksit.',
+          title: context.s(
+            'Demo havuzunda neler olacak?',
+            'What happens in the demo pool?',
+          ),
+          subtitle: context.s(
+            'Örnek senaryo: 12.000,00 TRY hedef, 12 ay, ayda 1.000,00 TRY taksit.',
+            'Sample scenario: 12.000,00 TRY target, 12 months, 1.000,00 TRY monthly installment.',
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              const _BulletLine(
+              _BulletLine(
                 icon: Icons.people_alt_outlined,
-                text: 'Ayşe Yılmaz, Mehmet Demir, Zeynep Kaya ve Ali Çelik adına birer kota açılır.',
+                text: context.s(
+                  'Ayşe Yılmaz, Mehmet Demir, Zeynep Kaya ve Ali Çelik adına birer plan açılır.',
+                  'A plan is opened for Ayşe Yılmaz, Mehmet Demir, Zeynep Kaya, and Ali Çelik.',
+                ),
               ),
-              const _BulletLine(
+              _BulletLine(
                 icon: Icons.emoji_events_outlined,
-                text: '1. dönemde 5.000,00 TRY rezerv tamponu oluşturulur; 2. dönemde kura çekilir ve kazanan belirlenir.',
+                text: context.s(
+                  '1. dönemde 5.000,00 TRY rezerv tamponu oluşturulur; 2. dönemde kura çekilir ve kazanan belirlenir.',
+                  'A 5.000,00 TRY reserve buffer is set aside in period 1; the lottery is drawn in period 2 to pick the winner.',
+                ),
               ),
-              const _BulletLine(
+              _BulletLine(
                 icon: Icons.savings_outlined,
-                text: '4 katılımcı 1.000,00 TRY taksit öder; %1,50 ücretli bir köprü limiti hazır bekler.',
+                text: context.s(
+                  '4 katılımcı 1.000,00 TRY taksit öder; %1,50 faizli bir köprü limiti hazır bekler.',
+                  '4 members pay a 1.000,00 TRY installment; a bridge facility at 1,50% interest stands ready.',
+                ),
               ),
-              const _BulletLine(
+              _BulletLine(
                 icon: Icons.balance_outlined,
-                text: '2. dönem kapanınca 12.000,00 TRY teslimatın havuz nakdi, rezerv ve köprüden nasıl karşılandığı gösterilir.',
+                text: context.s(
+                  '2. dönem kapanınca 12.000,00 TRY teslimatın havuz nakdi, rezerv ve köprüden nasıl karşılandığı gösterilir.',
+                  'When period 2 closes, you see how the 12.000,00 TRY delivery was funded from pool cash, reserve, and bridge.',
+                ),
               ),
             ],
           ),
@@ -486,14 +590,17 @@ class _OverviewViewState extends State<OverviewView> {
         summary.participantNames[winner.participantId] ??
         controller.participantLabel(winner.participantId);
     final total = result.payouts;
+    final balanced = result.conservation?.balanced == true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         InlineBanner(
           tone: BannerTone.success,
           icon: Icons.check_circle_outline_rounded,
-          message:
-              'Demo hazır: ${summary.pool.name} (${summary.pool.code}) · ${result.period}. dönem kapandı · Koruma: ${result.conservation?.balanced == true ? 'Dengede' : 'Kontrol gerekli'}',
+          message: context.s(
+            'Demo hazır: ${summary.pool.name} · ${result.period}. dönem tamamlandı · Para dengesi: ${balanced ? 'Dengede' : 'Kontrol gerekli'}',
+            'Demo ready: ${summary.pool.name} · period ${result.period} closed · Balance: ${balanced ? 'Balanced' : 'Needs review'}',
+          ),
         ),
         const SizedBox(height: 14),
         Wrap(
@@ -501,85 +608,107 @@ class _OverviewViewState extends State<OverviewView> {
           runSpacing: 12,
           children: <Widget>[
             _MetricCard(
-              label: 'Toplanan taksit',
+              label: context.s('Toplanan taksit', 'Collected installments'),
               value: formatMinorUnits(
                 summary.cashIn,
                 summary.currency.currency,
                 summary.currency.scale,
               ),
-              caption: '${summary.quotas.length} katılımcı × 1.000,00 TRY',
+              caption: context.s(
+                '${summary.quotas.length} katılımcı × 1.000,00 TRY',
+                '${summary.quotas.length} members × 1.000,00 TRY',
+              ),
               icon: Icons.savings_outlined,
             ),
             _MetricCard(
-              label: 'Teslimat tutarı',
+              label: context.s('Teslimat tutarı', 'Delivery amount'),
               value: formatMoney(summary.allocation.amount),
-              caption: 'Kura kazananına planlandı',
+              caption: context.s(
+                'Kura kazananına ödendi',
+                'Paid to the lottery winner',
+              ),
               icon: Icons.handshake_outlined,
             ),
             _MetricCard(
-              label: 'Kura kazananı',
+              label: context.s('Teslimatı alan', 'Delivery recipient'),
               value: winnerLabel,
               caption: '${winner.quotaNo} · ${enumLabel(winner.state)}',
               icon: Icons.emoji_events_outlined,
             ),
             _MetricCard(
-              label: 'Rezerv hedefi',
+              label: context.s('Rezerv hedefi', 'Reserve target'),
               value: formatMoney(summary.reserve.targetAmount),
               caption: result.reserveUsed > 0
-                  ? 'Bu dönem ${formatMinorUnits(result.reserveUsed, result.currency, result.scale)} kullanıldı'
-                  : 'Bu dönem kullanılmadı',
+                  ? context.s(
+                      'Bu dönem ${formatMinorUnits(result.reserveUsed, result.currency, result.scale)} kullanıldı',
+                      '${formatMinorUnits(result.reserveUsed, result.currency, result.scale)} used this period',
+                    )
+                  : context.s('Bu dönem kullanılmadı', 'Not used this period'),
               icon: Icons.shield_outlined,
             ),
           ],
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Bu dönemde ne oldu?',
-          subtitle: 'Adım adım ürün hikâyesi',
+          title: context.s('Bu dönemde ne oldu?', 'What happened this period?'),
+          subtitle: context.s(
+            'Adım adım ürün hikâyesi',
+            'The story step by step',
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               _StoryStep(
                 number: '1',
-                title: 'Rezerv tamponu oluşturuldu',
-                body:
-                    '${summary.reserveSetupResult.period}. dönemde havuz nakdinden ${formatMinorUnits(summary.reserveSetupResult.reserveRefilled, summary.reserveSetupResult.currency, summary.reserveSetupResult.scale)} ayrılarak rezerv hedefi dolduruldu.',
+                title: context.s(
+                  'Rezerv tamponu oluşturuldu',
+                  'Reserve buffer was set aside',
+                ),
+                body: context.s(
+                  '${summary.reserveSetupResult.period}. dönemde havuz nakdinden ${formatMinorUnits(summary.reserveSetupResult.reserveRefilled, summary.reserveSetupResult.currency, summary.reserveSetupResult.scale)} ayrılarak rezerv hedefi dolduruldu.',
+                  'In period ${summary.reserveSetupResult.period}, ${formatMinorUnits(summary.reserveSetupResult.reserveRefilled, summary.reserveSetupResult.currency, summary.reserveSetupResult.scale)} of pool cash was moved into the reserve buffer.',
+                ),
               ),
               _StoryStep(
                 number: '2',
-                title: '${summary.quotas.length} katılımcı taksitlerini ödedi',
-                body:
-                    'Bu dönem havuza ${formatMinorUnits(summary.cashIn, summary.currency.currency, summary.currency.scale)} nakit girdi.',
+                title: context.s(
+                  '${summary.quotas.length} katılımcı taksitlerini ödedi',
+                  '${summary.quotas.length} members paid their installments',
+                ),
+                body: context.s(
+                  'Bu dönem havuza ${formatMinorUnits(summary.cashIn, summary.currency.currency, summary.currency.scale)} nakit girdi.',
+                  '${formatMinorUnits(summary.cashIn, summary.currency.currency, summary.currency.scale)} flowed into the pool this period.',
+                ),
               ),
               _StoryStep(
                 number: '3',
-                title: 'Kura çekildi',
-                body:
-                    'Kazanan $winnerLabel (${winner.quotaNo}) oldu. Karar kaydı API tarafından ${reasonLabel(summary.draw.reasonCode)} olarak tutuldu.',
-                technical: <Widget>[
-                  CodeBadge(
-                    label: 'Karar',
-                    value: formatReason(summary.draw.reasonCode),
-                    copyable: true,
-                    copyLabel: 'Karar kodu',
-                  ),
-                  CodeBadge(
-                    label: 'Politika',
-                    value: summary.draw.policyVersion,
-                    mono: false,
-                  ),
-                ],
+                title: context.s('Kura çekildi', 'Lottery was drawn'),
+                body: context.s(
+                  'Kazanan $winnerLabel (${winner.quotaNo}) oldu.',
+                  '$winnerLabel (${winner.quotaNo}) won the draw.',
+                ),
               ),
               _StoryStep(
                 number: '4',
-                title: 'Teslimat planı oluşturuldu',
-                body:
-                    '${winner.quotaNo} numaralı kota için ${formatMoney(summary.allocation.amount)} tutarında ${result.period}. dönem teslimatı planlandı.',
+                title: context.s(
+                  'Teslimat planı oluşturuldu',
+                  'Delivery plan was created',
+                ),
+                body: context.s(
+                  '${winner.quotaNo} numaralı plan için ${formatMoney(summary.allocation.amount)} tutarında ${result.period}. dönem teslimatı planlandı.',
+                  'A period ${result.period} delivery of ${formatMoney(summary.allocation.amount)} was planned for plan ${winner.quotaNo}.',
+                ),
               ),
               _StoryStep(
                 number: '5',
-                title: 'Dönem kapanışı tamamlandı',
-                body: 'Teslimat havuz nakdi, rezerv ve köprü ile karşılandı. Rezerv hedefi korundu ve para korunumu sıfır farkla doğrulandı.',
+                title: context.s(
+                  'Dönem kapanışı tamamlandı',
+                  'Period close completed',
+                ),
+                body: context.s(
+                  'Teslimat havuz nakdi, rezerv ve köprü ile karşılandı. Rezerv hedefi korundu ve para dengesi sıfır farkla doğrulandı.',
+                  'The delivery was funded from pool cash, reserve, and bridge. The reserve target was preserved and the balance was verified with zero difference.',
+                ),
                 isLast: true,
               ),
             ],
@@ -587,15 +716,23 @@ class _OverviewViewState extends State<OverviewView> {
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Teslimat nasıl finanse edildi?',
-          subtitle:
-              '${formatMoney(summary.allocation.amount)} tutarının kaynakları',
+          title: context.s(
+            'Teslimat nasıl finanse edildi?',
+            'How was the delivery funded?',
+          ),
+          subtitle: context.s(
+            '${formatMoney(summary.allocation.amount)} tutarının kaynakları',
+            'Sources of the ${formatMoney(summary.allocation.amount)} delivery',
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               _FundingRow(
                 color: AppColors.green,
-                label: 'Havuz nakdi (bu dönem toplanan taksitler)',
+                label: context.s(
+                  'Havuz nakdi (bu dönem toplanan taksitler)',
+                  'Pool cash (installments collected this period)',
+                ),
                 amount: cashUsed,
                 total: total,
                 currency: summary.currency.currency,
@@ -603,7 +740,7 @@ class _OverviewViewState extends State<OverviewView> {
               ),
               _FundingRow(
                 color: AppColors.blue,
-                label: 'Rezerv',
+                label: context.s('Rezerv', 'Reserve'),
                 amount: result.reserveUsed,
                 total: total,
                 currency: summary.currency.currency,
@@ -611,44 +748,52 @@ class _OverviewViewState extends State<OverviewView> {
               ),
               _FundingRow(
                 color: AppColors.amber,
-                label: 'Köprü finansmanı',
+                label: context.s('Köprü finansmanı', 'Bridge funding'),
                 amount: result.bridgeDrawn,
                 total: total,
                 currency: summary.currency.currency,
                 scale: summary.currency.scale,
               ),
               const SizedBox(height: 8),
-              const InlineBanner(
+              InlineBanner(
                 icon: Icons.info_outline_rounded,
-                message: 'Köprüden kullanılan tutar bir sonraki dönem kapanışında önce havuz nakdinden geri ödenir. Bu yüzden sonraki dönemlerde önce borç kapanır, sonra yeni teslimatlar finanse edilir.',
+                message: context.s(
+                  'Köprüden kullanılan tutar bir sonraki dönem kapanışında önce havuz nakdinden geri ödenir. Bu yüzden sonraki dönemlerde önce borç kapanır, sonra yeni teslimatlar finanse edilir.',
+                  'Bridge funding is repaid from pool cash first at the next period close. So in later periods the debt is settled before new deliveries are funded.',
+                ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Koruma raporu',
-          subtitle:
-              'Her dönem sonunda para girişi ve çıkışı birebir eşit olmalıdır.',
+          title: context.s('Para dengesi', 'Balance check'),
+          subtitle: context.s(
+            'Her dönem sonunda para girişi ve çıkışı birebir eşit olmalıdır.',
+            'Money in and money out must match exactly at every period close.',
+          ),
           trailing: StatusChip(
-            label: result.conservation?.balanced == true
-                ? 'POOL_STATUS_ACTIVE'
-                : 'DEFAULT_STATE_OPEN',
-            display: result.conservation?.balanced == true
-                ? 'Dengede'
-                : 'Fark var',
+            label: balanced ? 'POOL_STATUS_ACTIVE' : 'DEFAULT_STATE_OPEN',
+            display: balanced
+                ? context.s('Dengede', 'Balanced')
+                : context.s('Fark var', 'Difference'),
           ),
           child: result.conservation == null
-              ? const Text('Koruma raporu bulunamadı.')
+              ? Text(
+                  context.s(
+                    'Denge raporu bulunamadı.',
+                    'Balance report was not found.',
+                  ),
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     _EquationLine(
-                      label: 'Girişler',
-                      equation:
-                          '${formatMinorUnits(summary.cashIn, result.currency, result.scale)} taksit '
-                          '+ ${formatMinorUnits(result.reserveUsed, result.currency, result.scale)} rezerv '
-                          '+ ${formatMinorUnits(result.bridgeDrawn, result.currency, result.scale)} köprü',
+                      label: context.s('Girişler', 'Inflows'),
+                      equation: context.s(
+                        '${formatMinorUnits(summary.cashIn, result.currency, result.scale)} taksit + ${formatMinorUnits(result.reserveUsed, result.currency, result.scale)} rezerv + ${formatMinorUnits(result.bridgeDrawn, result.currency, result.scale)} köprü',
+                        '${formatMinorUnits(summary.cashIn, result.currency, result.scale)} installments + ${formatMinorUnits(result.reserveUsed, result.currency, result.scale)} reserve + ${formatMinorUnits(result.bridgeDrawn, result.currency, result.scale)} bridge',
+                      ),
                       total: formatMinorUnits(
                         summary.cashIn +
                             result.reserveUsed +
@@ -656,14 +801,15 @@ class _OverviewViewState extends State<OverviewView> {
                         result.currency,
                         result.scale,
                       ),
+                      totalLabel: context.s('Toplam', 'Total'),
                     ),
                     const SizedBox(height: 8),
                     _EquationLine(
-                      label: 'Çıkışlar',
-                      equation:
-                          '${formatMinorUnits(result.payouts, result.currency, result.scale)} teslimat '
-                          '+ ${formatMinorUnits(result.bridgeRepaid, result.currency, result.scale)} köprü geri ödemesi '
-                          '+ ${formatMinorUnits(result.reserveRefilled, result.currency, result.scale)} rezerve aktarım',
+                      label: context.s('Çıkışlar', 'Outflows'),
+                      equation: context.s(
+                        '${formatMinorUnits(result.payouts, result.currency, result.scale)} teslimat + ${formatMinorUnits(result.bridgeRepaid, result.currency, result.scale)} köprü geri ödemesi + ${formatMinorUnits(result.reserveRefilled, result.currency, result.scale)} rezerve aktarım',
+                        '${formatMinorUnits(result.payouts, result.currency, result.scale)} delivery + ${formatMinorUnits(result.bridgeRepaid, result.currency, result.scale)} bridge repayment + ${formatMinorUnits(result.reserveRefilled, result.currency, result.scale)} to reserve',
+                      ),
                       total: formatMinorUnits(
                         result.payouts +
                             result.bridgeRepaid +
@@ -671,10 +817,14 @@ class _OverviewViewState extends State<OverviewView> {
                         result.currency,
                         result.scale,
                       ),
+                      totalLabel: context.s('Toplam', 'Total'),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Fark: ${formatMinorUnits(result.conservation!.difference, result.currency, result.scale)}',
+                      context.s(
+                        'Fark: ${formatMinorUnits(result.conservation!.difference, result.currency, result.scale)}',
+                        'Difference: ${formatMinorUnits(result.conservation!.difference, result.currency, result.scale)}',
+                      ),
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: result.conservation!.balanced
@@ -687,8 +837,11 @@ class _OverviewViewState extends State<OverviewView> {
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Katılımcılar',
-          subtitle: 'Bir katılımcının kotasını açıp taksit planını ve erken çıkış seçeneklerini görebilirsiniz.',
+          title: context.s('Katılımcılar', 'Members'),
+          subtitle: context.s(
+            'Bir katılımcının planını açıp taksitlerini, ödemelerini ve erken çıkış seçeneklerini görebilirsiniz.',
+            'Open a member’s plan to see installments, payments, and early exit options.',
+          ),
           child: Column(
             children: <Widget>[
               for (final quota in summary.quotas) ...<Widget>[
@@ -708,8 +861,14 @@ class _OverviewViewState extends State<OverviewView> {
         ),
         const SizedBox(height: 16),
         SectionCard(
-          title: 'Nelere bakmak istersiniz?',
-          subtitle: 'Demo kayıtları bu oturum boyunca seçilebilir kalır.',
+          title: context.s(
+            'Nelere bakmak istersiniz?',
+            'What would you like to see next?',
+          ),
+          subtitle: context.s(
+            'Demo kayıtları bu oturum boyunca seçilebilir kalır.',
+            'Demo records stay available for selection during this session.',
+          ),
           child: Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -718,7 +877,12 @@ class _OverviewViewState extends State<OverviewView> {
                 onPressed: () =>
                     widget.onNavigate(AppSection.operator, operatorTab: 1),
                 icon: const Icon(Icons.waterfall_chart_rounded, size: 18),
-                label: const Text('Likidite ve kapanış raporunu aç'),
+                label: Text(
+                  context.s(
+                    'Likidite ve kapanış raporunu aç',
+                    'Open liquidity and close report',
+                  ),
+                ),
               ),
               OutlinedButton.icon(
                 onPressed: () =>
@@ -727,19 +891,20 @@ class _OverviewViewState extends State<OverviewView> {
                   Icons.account_balance_wallet_outlined,
                   size: 18,
                 ),
-                label: const Text('Havuz ve kotaları yönet'),
+                label: Text(
+                  context.s(
+                    'Havuz ve planları yönet',
+                    'Manage pools and plans',
+                  ),
+                ),
               ),
               OutlinedButton.icon(
                 onPressed: () => _openQuota(winner.id),
                 icon: const Icon(Icons.person_outline_rounded, size: 18),
-                label: const Text('Kazananın kotasını aç'),
-              ),
-              if (controller.demoMode)
-                OutlinedButton.icon(
-                  onPressed: () => widget.onNavigate(AppSection.simulation),
-                  icon: const Icon(Icons.science_outlined, size: 18),
-                  label: const Text('Simülasyonu aç'),
+                label: Text(
+                  context.s('Kazananın planını aç', 'Open the winner’s plan'),
                 ),
+              ),
               TextButton.icon(
                 onPressed: controller.demoBusy ? null : _runDemo,
                 icon: controller.demoBusy
@@ -747,15 +912,16 @@ class _OverviewViewState extends State<OverviewView> {
                     : const Icon(Icons.refresh_rounded, size: 17),
                 label: Text(
                   controller.demoBusy
-                      ? 'Hazırlanıyor…'
-                      : 'Yeni demo havuzu oluştur',
+                      ? context.s('Hazırlanıyor…', 'Preparing…')
+                      : context.s(
+                          'Yeni demo havuzu oluştur',
+                          'Create a new demo pool',
+                        ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        _TechnicalDetails(summary: summary),
       ],
     );
   }
@@ -909,14 +1075,12 @@ class _StoryStep extends StatelessWidget {
     required this.number,
     required this.title,
     required this.body,
-    this.technical = const <Widget>[],
     this.isLast = false,
   });
 
   final String number;
   final String title;
   final String body;
-  final List<Widget> technical;
   final bool isLast;
 
   @override
@@ -955,10 +1119,6 @@ class _StoryStep extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(fontSize: 13, height: 1.4),
                 ),
-                if (technical.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 6, children: technical),
-                ],
               ],
             ),
           ),
@@ -993,6 +1153,7 @@ class _FundingRow extends StatelessWidget {
       0,
       100,
     );
+    final percentText = context.l10n.isTurkish ? '%$percent' : '$percent%';
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -1016,7 +1177,7 @@ class _FundingRow extends StatelessWidget {
                 ),
               ),
               Text(
-                '${formatMinorUnits(amount, currency, scale)} · %$percent',
+                '${formatMinorUnits(amount, currency, scale)} · $percentText',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
@@ -1056,11 +1217,13 @@ class _EquationLine extends StatelessWidget {
     required this.label,
     required this.equation,
     required this.total,
+    required this.totalLabel,
   });
 
   final String label;
   final String equation;
   final String total;
+  final String totalLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1080,7 +1243,7 @@ class _EquationLine extends StatelessWidget {
         Text(equation, style: const TextStyle(fontSize: 13)),
         const SizedBox(height: 3),
         Text(
-          'Toplam: $total',
+          '$totalLabel: $total',
           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
         ),
       ],
@@ -1138,9 +1301,9 @@ class _ParticipantRow extends StatelessWidget {
                         color: AppColors.amberSoft,
                         borderRadius: BorderRadius.circular(999),
                       ),
-                      child: const Text(
-                        'Kura kazananı',
-                        style: TextStyle(
+                      child: Text(
+                        context.s('Kura kazananı', 'Lottery winner'),
+                        style: const TextStyle(
                           color: AppColors.amber,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
@@ -1151,7 +1314,10 @@ class _ParticipantRow extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                '${quota.quotaNo} · Hedef ${formatMoney(quota.targetAmount)} · Aylık taksit ${formatMoney(quota.installmentAmount)}',
+                context.s(
+                  '${quota.quotaNo} · Hedef ${formatMoney(quota.targetAmount)} · Aylık taksit ${formatMoney(quota.installmentAmount)}',
+                  '${quota.quotaNo} · Target ${formatMoney(quota.targetAmount)} · Monthly installment ${formatMoney(quota.installmentAmount)}',
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -1161,92 +1327,9 @@ class _ParticipantRow extends StatelessWidget {
         OutlinedButton.icon(
           onPressed: onOpen,
           icon: const Icon(Icons.arrow_forward_rounded, size: 16),
-          label: const Text('Kotayı aç'),
+          label: Text(context.s('Planı aç', 'Open plan')),
         ),
       ],
-    );
-  }
-}
-
-class _TechnicalDetails extends StatelessWidget {
-  const _TechnicalDetails({required this.summary});
-
-  final DemoSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: ExpansionTile(
-        shape: const Border(),
-        collapsedShape: const Border(),
-        tilePadding: const EdgeInsets.symmetric(horizontal: 18),
-        childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-        leading: const Icon(
-          Icons.code_rounded,
-          size: 20,
-          color: AppColors.muted,
-        ),
-        title: const Text(
-          'Teknik kayıtlar (API kimlikleri)',
-          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-        ),
-        children: <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                CodeBadge(
-                  label: 'Havuz',
-                  value: summary.pool.id,
-                  copyable: true,
-                  copyLabel: 'Havuz kimliği',
-                ),
-                CodeBadge(
-                  label: 'Kura',
-                  value: summary.draw.id,
-                  copyable: true,
-                  copyLabel: 'Kura kimliği',
-                ),
-                CodeBadge(
-                  label: 'Tahsisat',
-                  value: summary.allocation.id,
-                  copyable: true,
-                  copyLabel: 'Tahsisat kimliği',
-                ),
-                CodeBadge(
-                  label: 'Köprü tesisi',
-                  value: summary.facility.id,
-                  copyable: true,
-                  copyLabel: 'Köprü tesisi kimliği',
-                ),
-                CodeBadge(
-                  label: 'Kazanan kota',
-                  value: shortId(summary.winnerQuota.id, length: 8),
-                  mono: true,
-                ),
-                CodeBadge(
-                  label: 'Karar',
-                  value: formatReason(summary.allocation.reasonCode),
-                  copyable: true,
-                  copyLabel: 'Karar kodu',
-                ),
-                CodeBadge(
-                  label: 'Politika',
-                  value: summary.allocation.policyVersion,
-                  mono: false,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

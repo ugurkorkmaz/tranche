@@ -344,7 +344,7 @@ class _OperatorCampaignsTabState extends State<OperatorCampaignsTab> {
       children: <Widget>[
         const InlineBanner(
           icon: Icons.campaign_outlined,
-          message: 'Kampanyalar ürün kataloğunuzdur: vade, taksit, teslimat yöntemi, erken çıkış/devir/revizyon izinleri, rezerv ve köprü varsayımlarını burada tanımlayın. Aktif kampanyalar Simülasyon Stüdyosu’nda yan yana karşılaştırılabilir.',
+          message: 'Kampanyalar ürün kataloğunuzdur: vade, taksit, teslimat yöntemi, erken çıkış/devir/revizyon izinleri, rezerv ve köprü varsayımlarını burada tanımlayın. Aktif kampanyalar katılımcılara sunulan ürünlerdir.',
         ),
         const SizedBox(height: 16),
         _buildListCard(controller),

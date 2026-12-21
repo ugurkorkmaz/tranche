@@ -10,7 +10,6 @@ import 'app_section.dart';
 import 'member_view.dart';
 import 'operator_view.dart';
 import 'overview_view.dart';
-import 'simulation_view.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.controller});
@@ -60,7 +59,6 @@ class _AppShellState extends State<AppShell> {
       AppSection.overview,
       AppSection.member,
       AppSection.operator,
-      if (controller.demoMode) AppSection.simulation,
     ];
   }
 
@@ -76,7 +74,6 @@ class _AppShellState extends State<AppShell> {
         controller: controller,
         initialTab: _operatorTab,
       ),
-      AppSection.simulation => SimulationView(controller: controller),
     };
   }
 
@@ -85,7 +82,6 @@ class _AppShellState extends State<AppShell> {
       AppSection.overview => 'Genel Bakış',
       AppSection.member => 'Katılımcı',
       AppSection.operator => 'Operatör',
-      AppSection.simulation => 'Simülasyon',
     };
   }
 
@@ -94,7 +90,6 @@ class _AppShellState extends State<AppShell> {
       AppSection.overview => 'Ürünü gör ve dene',
       AppSection.member => 'Kota ve erken çıkış',
       AppSection.operator => 'Havuz, likidite, teminat',
-      AppSection.simulation => 'Saat ve simülasyon',
     };
   }
 
@@ -103,7 +98,6 @@ class _AppShellState extends State<AppShell> {
       AppSection.overview => Icons.space_dashboard_outlined,
       AppSection.member => Icons.person_outline_rounded,
       AppSection.operator => Icons.tune_rounded,
-      AppSection.simulation => Icons.science_outlined,
     };
   }
 
@@ -458,14 +452,6 @@ class _SideNav extends StatelessWidget {
             const SizedBox(height: 4),
           ],
           const Spacer(),
-          if (!controller.demoMode)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 10),
-              child: InlineBanner(
-                icon: Icons.science_outlined,
-                message: 'Demo kapalı olduğu için Simülasyon gizli.',
-              ),
-            ),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(

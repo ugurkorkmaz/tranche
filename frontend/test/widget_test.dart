@@ -518,23 +518,7 @@ void main() {
     expect(find.textContaining('Şu anki rolünüz: katılımcı'), findsOneWidget);
   });
 
-  testWidgets('Simulation navigation is hidden when demo mode is off', (
-    tester,
-  ) async {
-    final controller = AppController(
-      initialBaseUrl: 'http://localhost:8080',
-      clientFactory: shellApiFactory(demoMode: false),
-    );
-    await controller.connect(previewRole: Role.operator);
-    await tester.pumpWidget(TrancheApp(controller: controller));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Tasarruf havuzunuzu anlayın ve yönetin'), findsOneWidget);
-    expect(find.text('Simülasyon'), findsNothing);
-    expect(find.text('Sanal saat'), findsNothing);
-  });
-
-  testWidgets('Simulation view is available when demo mode is on', (
+  testWidgets('Simulation is absent from the product even in demo mode', (
     tester,
   ) async {
     final controller = AppController(
@@ -545,12 +529,10 @@ void main() {
     await tester.pumpWidget(TrancheApp(controller: controller));
     await tester.pumpAndSettle();
 
-    expect(find.text('Simülasyon'), findsOneWidget);
-    await tester.tap(find.text('Simülasyon'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sanal saat'), findsOneWidget);
-    expect(find.text('Simülasyon çalıştırmaları'), findsOneWidget);
-    expect(find.text('+1 saat'), findsOneWidget);
+    expect(find.text('Taksitle birikim, sırayla teslimat'), findsOneWidget);
+    expect(find.textContaining('Ödeme kanalı bağlı değil'), findsOneWidget);
+    expect(find.text('Simülasyon'), findsNothing);
+    expect(find.text('Sanal saat'), findsNothing);
   });
 
   testWidgets('Member preview role is gated out of the operator workspace', (
@@ -587,7 +569,7 @@ void main() {
     await tester.tap(find.text('Demo’yu başlat'));
     await tester.pumpAndSettle();
     expect(controller.connected, isTrue);
-    expect(find.text('Tasarruf havuzunuzu anlayın ve yönetin'), findsOneWidget);
+    expect(find.text('Taksitle birikim, sırayla teslimat'), findsOneWidget);
     expect(find.text('Demo havuzunu oluştur'), findsOneWidget);
   });
 
@@ -648,19 +630,19 @@ void main() {
 
       expect(find.textContaining('Demo hazır'), findsOneWidget);
       expect(find.text('Teslimat nasıl finanse edildi?'), findsOneWidget);
-      expect(find.text('Kayıtlı çalışma alanı'), findsOneWidget);
+      expect(find.text('Kayıtlı kayıtlar'), findsOneWidget);
       expect(find.text('Havuz: 1'), findsOneWidget);
-      expect(find.text('Kota: 4'), findsOneWidget);
-      expect(find.text('Teslimat planı: 1'), findsOneWidget);
-      expect(find.text('Teslimat planları (1)'), findsOneWidget);
-      expect(find.text('Koruma raporu'), findsOneWidget);
+      expect(find.text('Katılımcı planı: 4'), findsOneWidget);
+      expect(find.text('Teslimat: 1'), findsOneWidget);
+      expect(find.text('Teslimatlar (1)'), findsOneWidget);
+      expect(find.text('Para dengesi'), findsOneWidget);
       expect(find.textContaining('Dengede'), findsWidgets);
       expect(find.text('12.000,00 TRY'), findsWidgets);
       expect(find.text('Ayşe Yılmaz'), findsWidgets);
 
-      await tester.ensureVisible(find.text('Kotayı aç').first);
+      await tester.ensureVisible(find.text('Planı aç').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Kotayı aç').first);
+      await tester.tap(find.text('Planı aç').first);
       await tester.pumpAndSettle();
       expect(find.text('Katılımcı görünümü'), findsOneWidget);
       expect(find.textContaining('Ayşe Yılmaz'), findsWidgets);
@@ -680,9 +662,9 @@ void main() {
       await tester.pumpWidget(TrancheApp(controller: controller));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Kotayı aç').first);
+      await tester.ensureVisible(find.text('Planı aç').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Kotayı aç').first);
+      await tester.tap(find.text('Planı aç').first);
       await tester.pumpAndSettle();
       expect(find.text('Katılımcı görünümü'), findsOneWidget);
       expect(find.text('Tahsilat kaydet'), findsWidgets);
