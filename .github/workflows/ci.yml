@@ -40,17 +40,39 @@ jobs:
   frontend:
     name: frontend
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      FLUTTER_VERSION: 3.50.1
+      FLUTTER_SHA256: 4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
     steps:
       - name: Check out code
         uses: actions/checkout@v7
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      # The repository only allows GitHub-owned actions, so the pinned Flutter
+      # SDK is downloaded from the official release storage instead of using a
+      # third-party setup action.
+      - name: Cache Flutter SDK
+        uses: actions/cache@v4
         with:
-          flutter-version: 3.50.1
-          channel: stable
-          cache: true
+          path: ~/flutter
+          key: flutter-${{ runner.os }}-${{ env.FLUTTER_VERSION }}
+
+      - name: Install Flutter
+        run: |
+          if [ ! -x "$HOME/flutter/bin/flutter" ]; then
+            curl -fsSL -o "$RUNNER_TEMP/flutter.tar.xz" \
+              "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+            echo "${FLUTTER_SHA256}  $RUNNER_TEMP/flutter.tar.xz" | sha256sum -c -
+            tar -xJf "$RUNNER_TEMP/flutter.tar.xz" -C "$HOME"
+            rm -f "$RUNNER_TEMP/flutter.tar.xz"
+          fi
+          {
+            echo "$HOME/flutter/bin"
+            echo "$HOME/flutter/bin/cache/dart-sdk/bin"
+          } >> "$GITHUB_PATH"
+          git config --global --add safe.directory "$HOME/flutter"
+          "$HOME/flutter/bin/flutter" --version
+          "$HOME/flutter/bin/flutter" config --no-analytics
 
       - name: Install dependencies
         working-directory: frontend
