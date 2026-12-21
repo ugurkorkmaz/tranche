@@ -113,16 +113,15 @@ Before you push, run:
 
 ```sh
 python3 scripts/check_rfc.py
-```
-
-After a Go module exists, also run:
-
-```sh
 go vet ./...
 go test -race ./...
 ```
 
-CI runs the same checks and adds Go checks when `go.mod` exists.
+Database integration tests need `TRANCHE_TEST_DATABASE_URL`. See
+[docs/database.md](./docs/database.md) for the local PostgreSQL setup.
+
+CI runs the same checks, applies the database migrations, and runs the
+PostgreSQL integration tests.
 
 ## RFC-0001 rules to remember
 

@@ -19,6 +19,23 @@ jobs:
     name: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tranche
+          POSTGRES_PASSWORD: tranche
+          POSTGRES_DB: tranche_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tranche -d tranche_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TRANCHE_MIGRATION_DATABASE_URL: postgres://tranche:tranche@localhost:5432/tranche_test?sslmode=disable
+      TRANCHE_TEST_DATABASE_URL: postgres://tranche:tranche@localhost:5432/tranche_test?sslmode=disable
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -27,14 +44,12 @@ jobs:
         run: python3 scripts/check_rfc.py
 
       - name: Set up Go
-        if: ${{ hashFiles('go.mod') != '' }}
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
 
       - name: Check Go code
-        if: ${{ hashFiles('go.mod') != '' }}
         run: |
           unformatted="$(gofmt -l .)"
           if [ -n "$unformatted" ]; then
@@ -45,3 +60,8 @@ jobs:
           go vet ./...
           go build ./...
           go test -race ./...
+
+      - name: Run migrations
+        run: |
+          go run ./cmd/tranche migrate
+          go run ./cmd/tranche migrate
