@@ -10,6 +10,8 @@ BUF_VERSION ?= 1.76.0
 PROTOC_GEN_GO_VERSION ?= 1.36.12
 PROTOC_GEN_GO_GRPC_VERSION ?= 1.6.2
 PROTOC_GEN_GRPC_GATEWAY_VERSION ?= 2.35.0
+BUF_DOWNLOAD_URL ?= https://github.com/bufbuild/buf/releases/download/v$(BUF_VERSION)/buf-$(shell uname -s)-$(shell uname -m)
+PROTO_TOOLS_STAMP := $(BIN_DIR)/.proto-tools-$(BUF_VERSION)-$(PROTOC_GEN_GO_VERSION)-$(PROTOC_GEN_GO_GRPC_VERSION)-$(PROTOC_GEN_GRPC_GATEWAY_VERSION)
 
 .DEFAULT_GOAL := help
 
@@ -28,12 +30,16 @@ lint: ## Check RFC rules and Go formatting
 	python3 scripts/check_rfc.py
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then printf 'These files need gofmt:\n%s\n' "$$unformatted"; exit 1; fi
 
-proto-tools: ## Install pinned Buf and protoc plugins into bin/
+proto-tools: $(PROTO_TOOLS_STAMP) ## Install pinned Buf and protoc plugins into bin/
+
+$(PROTO_TOOLS_STAMP):
 	@mkdir -p $(BIN_DIR)
-	GOBIN=$(CURDIR)/$(BIN_DIR) go install github.com/bufbuild/buf/cmd/buf@v$(BUF_VERSION)
+	curl -fsSL "$(BUF_DOWNLOAD_URL)" -o $(BIN_DIR)/buf
+	chmod +x $(BIN_DIR)/buf
 	GOBIN=$(CURDIR)/$(BIN_DIR) go install google.golang.org/protobuf/cmd/protoc-gen-go@v$(PROTOC_GEN_GO_VERSION)
 	GOBIN=$(CURDIR)/$(BIN_DIR) go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v$(PROTOC_GEN_GO_GRPC_VERSION)
 	GOBIN=$(CURDIR)/$(BIN_DIR) go install github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-grpc-gateway@v$(PROTOC_GEN_GRPC_GATEWAY_VERSION)
+	@touch $@
 
 proto-lint: ## Lint protobuf contracts
 	PATH="$(CURDIR)/$(BIN_DIR):$$(go env GOPATH)/bin:$$PATH" buf lint

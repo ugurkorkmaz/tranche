@@ -25,10 +25,15 @@ BEGIN
   ]
   LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = role_name) THEN
-      EXECUTE format(
-        'CREATE ROLE %I NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
-        role_name
-      );
+      BEGIN
+        EXECUTE format(
+          'CREATE ROLE %I NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS',
+          role_name
+        );
+      EXCEPTION
+        WHEN unique_violation OR duplicate_object THEN
+          NULL;
+      END;
     END IF;
   END LOOP;
 END
