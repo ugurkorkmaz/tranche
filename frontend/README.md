@@ -1,6 +1,6 @@
 # Tranche web client
 
-Flutter web client for member, operator, and simulation views. The code lives
+Flutter web client for member, operator, and admin views. The code lives
 under `frontend/` and targets the web platform only. Native mobile and desktop
 platforms will be added later.
 
@@ -8,10 +8,9 @@ The client calls the Tranche gRPC-Gateway REST API using the generated
 OpenAPI contract (snake_case field names, scaled integer money, protobuf JSON
 timestamps and durations).
 
-The visible UI copy is Turkish so the product story is easy to follow. API
-reason codes, policy versions, and IDs stay visible as supporting technical
-detail. A full ARB localization layer is a later step; the code stays in
-English.
+The product UI ships Turkish and English copy. Primary screens lead with
+money, installments, participation fee, payment status, and delivery status;
+raw IDs, reason codes, and policy versions are kept out of the main flows.
 
 ## Requirements
 
@@ -20,8 +19,7 @@ English.
 
 ## Run locally
 
-Start PostgreSQL, apply migrations, and start the API with demo mode enabled so
-the simulation view is visible:
+Start PostgreSQL, apply migrations, and start the API:
 
 ```sh
 # repository root
@@ -82,9 +80,8 @@ this public metadata to decide how to connect and which views to show.
   expiry on every request.
 - **Developer connection**: API URL and manual bearer token fields live under
   a collapsed advanced section on the login screen.
-- **Demo mode off**: Simulation controls are hidden; demo APIs are still gated
-  server-side. (Simulation UI is being removed from the product; see the demo
-  polish issue.)
+- **Demo mode**: simulation tooling is not part of the product UI. Demo-only
+  APIs stay gated server-side by `TRANCHE_DEMO_MODE`.
 - **Language**: Turkish and English are available from the login screen and the
   top bar. The choice is persisted in `localStorage`; browsers with a Turkish
   locale default to Turkish, others to English.
@@ -95,8 +92,10 @@ this public metadata to decide how to connect and which views to show.
 ## Overview and guided demo
 
 `Genel Bakış` is the default landing view. It explains the savings-pool model in
-plain Turkish: participants pay installments into a pool, a lottery or order
-selects who receives a delivery, and liquidity layers protect the pool.
+plain Turkish or English: participants pay installments into a pool, a lottery
+or order selects who receives a delivery, participation fee is the company's
+income, and liquidity layers protect the pool. A banner makes clear that no
+payment channel is connected and collections are recorded manually in the demo.
 
 The **Demo havuzunu oluştur** button (operator role) runs a complete story
 through the public API with one click:
@@ -110,18 +109,18 @@ through the public API with one click:
 6. Closes period 2, showing how the 12.000,00 TRY delivery is funded from pool
    cash, reserve, and bridge, plus the zero-tolerance conservation report.
 
-The overview then shows the winner, funding bars, story steps, conservation
-equation, and participant cards. **Kotayı aç** opens that participant's quota
-in the Member view. Below the guided story, **Kayıtlı çalışma alanı** shows the
-live lists loaded from the API: pools, quotas, delivery allocations, bridge
-facilities, collateral, and defaults with current states and amounts. The tour
-cards at the top of the page link directly to the relevant operator tabs.
+The overview then shows the winner, funding bars, story steps, balance check,
+and participant cards. **Planı aç** opens that participant's plan in the Member
+view. Below the guided story, **Kayıtlı kayıtlar** shows the live lists loaded
+from the API: pools, member plans, deliveries, bridge funding, collateral, and
+defaults with current states and amounts. The action cards link directly to the
+relevant operator tabs.
 
 ## Views
 
 - **Genel Bakış (Overview)**: product explanation, one-click demo story,
-  funding breakdown, conservation report, participant shortcuts, and the live
-  registered workspace lists.
+  funding breakdown, balance check, member shortcuts, and the live saved
+  records.
 - **Katılımcı (Member)**: choose a quota from the live API list (or use the
   advanced UUID lookup), review the pool, schedule, and payment status, and
   request an early exit from real paid-in principal. Operators see a
@@ -155,13 +154,6 @@ cards at the top of the page link directly to the relevant operator tabs.
     policy evaluation trace listing with policy/version/decision filters,
     chart of accounts, ledger transaction lookup, and outbox event lookup/
     replay.
-- **Simülasyon (Simulation)**: **Kampanya Simülasyon Stüdyosu** runs selected
-  active campaigns under a deterministic scenario/seed/period/participant
-  configuration against the isolated simulation database and compares cash,
-  reserve, bridge, payouts, events, period tables, invariants, and report
-  fingerprints; plus virtual clock controls (`+1 saat`, `+1 gün`, `+30 gün`),
-  simulation-run lifecycle records, and invariant report JSON. Hidden and
-  API-gated when demo mode is off (see `docs/simulator.md`).
 
 ## Money and contracts
 
@@ -172,9 +164,7 @@ arithmetic is used for money. API int64 values are accepted as protojson
 strings. Mutations include a fresh `idempotency_key` per attempt.
 
 Shared formatters in `lib/core/formatting.dart` translate API states,
-strategies, actions, and reason codes into Turkish labels while keeping the raw
-API values available in technical badges and the overview's expandable
-"Teknik kayıtlar" section.
+strategies, actions, and reason codes into Turkish or English labels.
 
 The REST client lives in `lib/core/api_client.dart` and its models live in
 `lib/core/models.dart`. It is hand-written against the generated OpenAPI
@@ -202,5 +192,6 @@ make web-check
 
 - Cursor pagination is not in the public list APIs yet, so list selectors show
   every matching record returned by the server.
-- No token persistence, refresh flow, or login screen yet.
+- OAuth access tokens are not refreshed yet; when a session expires, the user
+  signs in again with GitHub.
 - Native platforms are intentionally out of scope for now.

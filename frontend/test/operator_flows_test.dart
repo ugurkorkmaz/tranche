@@ -424,7 +424,7 @@ void main() {
       await tester.pumpWidget(TrancheApp(controller: controller));
       await tester.pumpAndSettle();
 
-      expect(find.text('Kayıtlı çalışma alanı'), findsOneWidget);
+      expect(find.text('Kayıtlı kayıtlar'), findsOneWidget);
       expect(find.text('Havuz: 1'), findsOneWidget);
       expect(find.text('Teminat: 1'), findsOneWidget);
       expect(find.text('Temerrüt: 1'), findsOneWidget);

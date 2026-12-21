@@ -12,14 +12,6 @@ import '../core/session_store.dart';
 
 typedef ApiClientFactory = ApiClient Function(String baseUrl, String? token);
 
-class RecentRef {
-  const RecentRef({required this.id, required this.label});
-
-  final String id;
-  final String label;
-}
-
-/// Snapshot of the one-click demo story shown on the overview screen.
 class DemoSummary {
   const DemoSummary({
     required this.pool,
@@ -84,7 +76,6 @@ class AppController extends ChangeNotifier {
   DemoSummary? _demoSummary;
   String _languageCode = 'tr';
 
-  final List<RecentRef> recentSimRuns = <RecentRef>[];
   final Map<String, String> participantNames = <String, String>{};
   final Map<String, String> quotaParticipantIds = <String, String>{};
 
@@ -379,14 +370,6 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  void rememberSimRun(SimRunInfo run) {
-    _remember(
-      recentSimRuns,
-      RecentRef(id: run.id, label: '${run.name} · ${enumLabel(run.status)}'),
-    );
-    notifyListeners();
-  }
-
   /// Creates a complete demo story with the public API:
   /// pool -> 4 participants/quotas -> lottery draw -> reserve -> bridge
   /// facility -> winner allocation -> period close.
@@ -577,14 +560,6 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  void _remember(List<RecentRef> list, RecentRef ref) {
-    list.removeWhere((item) => item.id == ref.id);
-    list.insert(0, ref);
-    if (list.length > 8) {
-      list.removeRange(8, list.length);
-    }
-  }
-
   /// Creates and activates the three starter campaigns when their codes are
   /// missing. Returns the number of newly created campaigns.
   Future<int> createSampleCampaigns() async {
@@ -653,7 +628,7 @@ class AppController extends ChangeNotifier {
       final campaign = await client.createCampaign(
         code: spec.code,
         name: spec.name,
-        description: 'Simülasyon stüdyosu için hazır örnek kampanya.',
+        description: 'Hazır örnek kampanya.',
         productType: spec.productType,
         installmentAmount: installment,
         targetAmount: target,
@@ -676,7 +651,6 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearWorkspace() {
-    recentSimRuns.clear();
     pools = <PoolInfo>[];
     quotas = <QuotaInfo>[];
     allocations = <PoolAllocationInfo>[];

@@ -1,1 +1,1 @@
-enum AppSection { overview, member, operator, simulation }
+enum AppSection { overview, member, operator }
