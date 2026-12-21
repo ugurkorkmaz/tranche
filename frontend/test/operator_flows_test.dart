@@ -114,6 +114,56 @@ ApiClientFactory operatorApiFactory({
       'actions': <Map<String, dynamic>>[],
     },
   ];
+  final auditLogs = <Map<String, dynamic>>[
+    <String, dynamic>{
+      'id': '1',
+      'actor_ref': 'ops-1',
+      'action': 'POOL_ACTIVATED',
+      'entity_type': 'pool',
+      'entity_id': 'p-1',
+      'policy_version': 'v1',
+      'reason_code': 'TEST_REASON',
+      'metadata': '{"step":1}',
+      'created_at': '2030-02-01T09:00:00Z',
+    },
+    <String, dynamic>{
+      'id': '2',
+      'actor_ref': 'ops-2',
+      'action': 'QUOTA_PAID',
+      'entity_type': 'quota',
+      'entity_id': 'q-1',
+      'policy_version': 'v1',
+      'reason_code': 'QUOTA_PAYMENT',
+      'metadata': '{}',
+      'created_at': '2030-02-02T09:00:00Z',
+    },
+  ];
+  final evalTraces = <Map<String, dynamic>>[
+    <String, dynamic>{
+      'id': 'trace-approved',
+      'policy_key': 'delivery.savings',
+      'policy_version': 1,
+      'reason_code': 'REASON_CODE_POLICY_APPROVED',
+      'input_digest': 'AAEC',
+      'input_summary': '{"quota_state":"ACTIVE"}',
+      'result': '{"result":true}',
+      'duration_us': '120',
+      'snapshot_id': 'snap-1',
+      'created_at': '2030-02-01T09:00:00Z',
+    },
+    <String, dynamic>{
+      'id': 'trace-rejected',
+      'policy_key': 'delivery.savings',
+      'policy_version': 1,
+      'reason_code': 'REASON_CODE_POLICY_REJECTED',
+      'input_digest': 'AAEC',
+      'input_summary': '{"quota_state":"DELIVERED"}',
+      'result': '{"result":false}',
+      'duration_us': '90',
+      'snapshot_id': 'snap-1',
+      'created_at': '2030-02-02T09:00:00Z',
+    },
+  ];
   var tranche = trancheJson();
   var hasTranche = false;
 
@@ -134,6 +184,56 @@ ApiClientFactory operatorApiFactory({
             'api_version': 'v1',
             'auth_mode': 'disabled',
             'demo_mode': false,
+          });
+        }
+        if (path == '/v1/ledger/accounts' && method == 'GET') {
+          return jsonResponse(<String, dynamic>{
+            'accounts': <Map<String, dynamic>>[],
+          });
+        }
+        if (path == '/v1/audit-logs' && method == 'GET') {
+          final query = request.url.queryParameters;
+          final filtered = auditLogs.where((log) {
+            if (query['actor_ref'] != null &&
+                log['actor_ref'] != query['actor_ref']) {
+              return false;
+            }
+            if (query['action'] != null && log['action'] != query['action']) {
+              return false;
+            }
+            if (query['entity_type'] != null &&
+                log['entity_type'] != query['entity_type']) {
+              return false;
+            }
+            if (query['entity_id'] != null &&
+                log['entity_id'] != query['entity_id']) {
+              return false;
+            }
+            return true;
+          }).toList();
+          return jsonResponse(<String, dynamic>{
+            'audit_logs': filtered.reversed.toList(),
+          });
+        }
+        if (path == '/v1/policy-eval-traces' && method == 'GET') {
+          final query = request.url.queryParameters;
+          final filtered = evalTraces.where((trace) {
+            if (query['policy_key'] != null &&
+                trace['policy_key'] != query['policy_key']) {
+              return false;
+            }
+            if (query['policy_version'] != null &&
+                '${trace['policy_version']}' != query['policy_version']) {
+              return false;
+            }
+            if (query['reason_code'] != null &&
+                trace['reason_code'] != query['reason_code']) {
+              return false;
+            }
+            return true;
+          }).toList();
+          return jsonResponse(<String, dynamic>{
+            'traces': filtered.reversed.toList(),
           });
         }
         if (path == '/v1/pools' && method == 'GET') {
@@ -472,6 +572,44 @@ void main() {
       );
       expect(find.text('Temerrüt kaydı'), findsOneWidget);
       expect(find.text('İşlem geçmişi (0)'), findsOneWidget);
+
+      // Audit tab: audit log and policy eval trace lists with filters.
+      await tester.ensureVisible(find.text('Kayıt & Denetim'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kayıt & Denetim'));
+      await tester.pumpAndSettle();
+      expect(find.text('Denetim günlüğü'), findsOneWidget);
+      expect(find.text('Politika değerlendirme izleri'), findsOneWidget);
+      expect(find.text('Kayıtlar (2)'), findsOneWidget);
+      expect(find.text('İzler (2)'), findsOneWidget);
+      expect(find.text('POOL_ACTIVATED'), findsOneWidget);
+      expect(find.text('delivery.savings@1'), findsNWidgets(2));
+
+      final actionField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.labelText == 'Eylem',
+      );
+      await tester.enterText(actionField, 'QUOTA_PAID');
+      await tester.tap(find.widgetWithText(FilledButton, 'Filtrele').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Kayıtlar (1)'), findsOneWidget);
+      expect(find.text('QUOTA_PAID'), findsWidgets);
+      expect(find.text('POOL_ACTIVATED'), findsNothing);
+
+      final traceReasonSelector = find.byWidgetPredicate(
+        (widget) => widget is SelectField<String> && widget.label == 'Karar',
+      );
+      await tester.ensureVisible(traceReasonSelector);
+      await tester.pumpAndSettle();
+      await selectDropdownOption(
+        tester,
+        traceReasonSelector,
+        'Reddedildi (POLICY_REJECTED)',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Filtrele').last);
+      await tester.pumpAndSettle();
+      expect(find.text('İzler (1)'), findsOneWidget);
+      expect(find.textContaining('"result": false'), findsOneWidget);
     },
   );
 }

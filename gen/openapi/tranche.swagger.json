@@ -24,7 +24,7 @@
     },
     {
       "name": "PolicyService",
-      "description": "PolicyService manages signing keys, policy headers, versioned CEL rules,\nsigned activation, and evaluation.\n\nSigning key, policy, version, and activation methods require the admin role.\nListing keys, reading a policy, and evaluating a version require the\noperator role. Every mutation requires an idempotency_key."
+      "description": "PolicyService manages signing keys, policy headers, versioned CEL rules,\nsigned activation, and evaluation.\n\nSigning key, policy, version, and activation methods require the admin role.\nListing keys, reading a policy, evaluating a version, and listing evaluation\ntraces require the operator role. Every mutation requires an\nidempotency_key."
     },
     {
       "name": "PoolService",
@@ -32,7 +32,7 @@
     },
     {
       "name": "RuntimeService",
-      "description": "RuntimeService manages the virtual clock, branches, simulation run records,\nand outbox replay.\n\nRead methods require at least the member role. Outbox reads and replay\nrequire the operator role. All mutations require an idempotency_key.\nAdvanceVirtualClock is a demo-only method and also requires demo mode to be\nenabled on the server."
+      "description": "RuntimeService manages the virtual clock, branches, simulation run records,\nand outbox replay.\n\nClock, branch, and simulation read methods require at least the member role.\nAudit log reads, outbox reads, and replay require the operator role. All\nmutations require an idempotency_key.\nAdvanceVirtualClock is a demo-only method and also requires demo mode to be\nenabled on the server."
     }
   ],
   "consumes": [
@@ -201,6 +201,75 @@
         ],
         "tags": [
           "LiquidityService"
+        ]
+      }
+    },
+    "/v1/audit-logs": {
+      "get": {
+        "summary": "Lists immutable audit log rows ordered by creation time descending, then\nid descending.",
+        "description": "Optional actor_ref, action, and entity_type filters match exact trimmed\nvalues. entity_id must be a UUID when supplied. The metadata field is\nreturned as JSON object text. The current handler returns all matching\nrows and leaves the page metadata unset. Requires the operator role.",
+        "operationId": "RuntimeService_ListAuditLogs",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListAuditLogsResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "actor_ref",
+            "description": "Optional exact actor_ref filter. Empty matches every actor.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "action",
+            "description": "Optional exact action filter. Empty matches every action.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "entity_type",
+            "description": "Optional exact entity_type filter. Empty matches every entity type.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "entity_id",
+            "description": "Optional entity_id filter. When non-empty it must be a UUID; when empty\nevery entity id matches.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "RuntimeService"
         ]
       }
     },
@@ -1423,6 +1492,101 @@
             "schema": {
               "$ref": "#/definitions/PolicyServiceActivatePolicyVersionBody"
             }
+          }
+        ],
+        "tags": [
+          "PolicyService"
+        ]
+      }
+    },
+    "/v1/policy-eval-traces": {
+      "get": {
+        "summary": "Lists immutable policy evaluation traces ordered by creation time\ndescending, then id descending.",
+        "description": "Optional policy_key, policy_version, and reason_code filters narrow the\nresult. policy_version must be positive when supplied. reason_code may be\nPOLICY_APPROVED or POLICY_REJECTED. input_summary and result are returned\nas JSON text. The current handler returns all matching rows and leaves the\npage metadata unset. Requires the operator role.",
+        "operationId": "PolicyService_ListEvalTraces",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListEvalTracesResponse"
+            }
+          },
+          "default": {
+            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
+            "schema": {
+              "$ref": "#/definitions/v1Error"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "policy_key",
+            "description": "Optional exact policy_key filter. Empty matches every policy key.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "policy_version",
+            "description": "Optional policy version filter. Zero matches every version; non-zero\nvalues must be positive.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "reason_code",
+            "description": "Optional decision reason code filter. UNSPECIFIED matches every decision.\n\n - REASON_CODE_UNSPECIFIED: Default zero value. It means no reason code was supplied or the stored\ncode is not part of this enum. Commands that require a reason code reject\nthis value.\n - REASON_CODE_REQUEST_VALIDATION_FAILED: Request validation or a command guard failed. The API returns this code\nwith INVALID_ARGUMENT errors.\n - REASON_CODE_IDEMPOTENCY_REPLAY: A mutation reused an idempotency key with the same request and returned\nthe stored result instead of doing new work.\n - REASON_CODE_IDEMPOTENCY_CONFLICT: A mutation reused an idempotency key with a different request body.\n - REASON_CODE_POLICY_APPROVED: A policy expression returned true, so the guarded decision was approved.\n - REASON_CODE_POLICY_REJECTED: A policy expression returned false, or a command was rejected by policy.\n - REASON_CODE_FUNDED_BY_RESERVE: An allocation was funded from internal pool cash or the reserve buffer.\n - REASON_CODE_FUNDED_BY_HYBRID_BRIDGE: An allocation or bridge draw used bridge liquidity together with internal\nliquidity.\n - REASON_CODE_SLIPPED_RESCHEDULED: A delivery allocation was deferred to a later period by a controlled slip.\n - REASON_CODE_ON_HOLD: A delivery allocation was kept on hold because liquidity was not enough.\n - REASON_CODE_LOTTERY_DRAW: A lottery draw selected this quota or allocation.\n - REASON_CODE_EARLY_EXIT: The record belongs to an early-exit request or settlement.\n - REASON_CODE_TRANSFER: The record belongs to a quota transfer to a new participant.\n - REASON_CODE_TRANSFER_FEE: A ledger entry records a quota transfer fee.\n - REASON_CODE_REVISION: The record belongs to an immutable quota revision.\n - REASON_CODE_DEFAULT_ESCALATION: A collateral default action moved the case toward escalation.\n - REASON_CODE_COLLATERAL_DEFAULT: A collateral default was opened for a quota.\n - REASON_CODE_ENFORCEMENT: A collateral default entered the enforcement stage.\n - REASON_CODE_LIQUIDATED: Collateral was liquidated after enforcement.\n - REASON_CODE_SETTLEMENT_PENDING: Settlement is pending and has not completed yet.\n - REASON_CODE_SETTLED: A settlement or default case reached its closed, settled state.\n - REASON_CODE_BRIDGE_REPAYMENT: A bridge repayment or bridge fee payment was recorded.\n - REASON_CODE_ROUNDING_DRIFT: A rounding difference was recorded. Ledger conservation itself uses zero\ntolerance and does not accept this as a waiver.\n - REASON_CODE_RECONCILIATION_DRIFT: A reconciliation check found a debit or credit difference.\n - REASON_CODE_OUTBOX_EVENT: The record belongs to a transactional outbox event.\n - REASON_CODE_SEQUENTIAL_DELIVERY: An allocation plan follows the sequential delivery order.\n - REASON_CODE_SPLIT_DELIVERY: An allocation plan is one slice of a split delivery.\n - REASON_CODE_ACCELERATED_DELIVERY: An allocation plan was approved under accelerated delivery rules.\n - REASON_CODE_QUOTA_PAYMENT: A quota installment payment was recorded and posted to the ledger.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "REASON_CODE_UNSPECIFIED",
+              "REASON_CODE_REQUEST_VALIDATION_FAILED",
+              "REASON_CODE_IDEMPOTENCY_REPLAY",
+              "REASON_CODE_IDEMPOTENCY_CONFLICT",
+              "REASON_CODE_POLICY_APPROVED",
+              "REASON_CODE_POLICY_REJECTED",
+              "REASON_CODE_FUNDED_BY_RESERVE",
+              "REASON_CODE_FUNDED_BY_HYBRID_BRIDGE",
+              "REASON_CODE_SLIPPED_RESCHEDULED",
+              "REASON_CODE_ON_HOLD",
+              "REASON_CODE_LOTTERY_DRAW",
+              "REASON_CODE_EARLY_EXIT",
+              "REASON_CODE_TRANSFER",
+              "REASON_CODE_TRANSFER_FEE",
+              "REASON_CODE_REVISION",
+              "REASON_CODE_DEFAULT_ESCALATION",
+              "REASON_CODE_COLLATERAL_DEFAULT",
+              "REASON_CODE_ENFORCEMENT",
+              "REASON_CODE_LIQUIDATED",
+              "REASON_CODE_SETTLEMENT_PENDING",
+              "REASON_CODE_SETTLED",
+              "REASON_CODE_BRIDGE_REPAYMENT",
+              "REASON_CODE_ROUNDING_DRIFT",
+              "REASON_CODE_RECONCILIATION_DRIFT",
+              "REASON_CODE_OUTBOX_EVENT",
+              "REASON_CODE_SEQUENTIAL_DELIVERY",
+              "REASON_CODE_SPLIT_DELIVERY",
+              "REASON_CODE_ACCELERATED_DELIVERY",
+              "REASON_CODE_QUOTA_PAYMENT"
+            ],
+            "default": "REASON_CODE_UNSPECIFIED"
+          },
+          {
+            "name": "page.page_size",
+            "description": "Maximum number of items to return in one page. Values must not be\nnegative. The server may cap large values.",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "page.page_token",
+            "description": "Opaque token from the previous response page. Leave empty for the first\npage.",
+            "in": "query",
+            "required": false,
+            "type": "string"
           }
         ],
         "tags": [
@@ -3473,6 +3637,50 @@
       "default": "ALLOCATION_STATE_UNSPECIFIED",
       "description": "Delivery state of one allocation plan.\n\nAn allocation starts DRAFT. Period close moves it to a funded, slipped, or\non-hold state. Funded allocations can move to settlement and then to a final\nsettled or compensated state.\n\n - ALLOCATION_STATE_UNSPECIFIED: Default zero value. It is never returned for a stored allocation.\n - ALLOCATION_STATE_DRAFT: The plan is stored and waiting for a period close. Its funding mix is\nusually hold-funded at this point.\n - ALLOCATION_STATE_FUNDABILITY_CHECKED: The plan passed fundability checks and is ready for funding.\n - ALLOCATION_STATE_FUNDED_BY_RESERVE: The allocation was funded from pool cash or the reserve buffer without\nbridge cash.\n - ALLOCATION_STATE_FUNDED_BY_HYBRID_BRIDGE: The allocation was funded with bridge cash, usually with a mix of cash,\nreserve, and bridge parts.\n - ALLOCATION_STATE_SLIPPED_RESCHEDULED: The allocation was deferred to a later period and an immutable slip event\nwas recorded.\n - ALLOCATION_STATE_ON_HOLD: The allocation is held for a later close because liquidity was not enough\nand the slip limit was reached.\n - ALLOCATION_STATE_SETTLEMENT_PENDING: Funding completed and settlement is pending.\n - ALLOCATION_STATE_SETTLED: The allocation reached its final settled state.\n - ALLOCATION_STATE_COMPENSATED: The allocation was compensated after funding."
     },
+    "v1AuditLog": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "int64",
+          "description": "Internal database sequence number for the audit row."
+        },
+        "actor_ref": {
+          "type": "string",
+          "description": "Reference to the actor that performed the action, such as a user id or\nworker name."
+        },
+        "action": {
+          "type": "string",
+          "description": "Action name recorded by the command, such as POOL_ACTIVATED."
+        },
+        "entity_type": {
+          "type": "string",
+          "description": "Entity type affected by the action, such as pool or quota."
+        },
+        "entity_id": {
+          "type": "string",
+          "description": "Optional UUID of the affected entity. It is empty when not linked."
+        },
+        "policy_version": {
+          "type": "string",
+          "description": "Optional policy version label attached to the action."
+        },
+        "reason_code": {
+          "type": "string",
+          "description": "Optional reason code attached to the action."
+        },
+        "metadata": {
+          "type": "string",
+          "description": "JSON object text with supporting metadata. It is an empty object when no\nmetadata was supplied."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time when the audit row was written."
+        }
+      },
+      "description": "One immutable audit log entry written inside a command transaction."
+    },
     "v1Branch": {
       "type": "object",
       "properties": {
@@ -4663,6 +4871,56 @@
       },
       "description": "Result of one policy evaluation."
     },
+    "v1EvalTrace": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique trace identifier."
+        },
+        "policy_key": {
+          "type": "string",
+          "description": "Stable policy key that was evaluated."
+        },
+        "policy_version": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Version number that was evaluated."
+        },
+        "reason_code": {
+          "$ref": "#/definitions/v1ReasonCode",
+          "description": "Decision reason code, POLICY_APPROVED or POLICY_REJECTED."
+        },
+        "input_digest": {
+          "type": "string",
+          "format": "byte",
+          "description": "SHA-256 digest of the deterministic protobuf bytes of the normalized\nevaluation context."
+        },
+        "input_summary": {
+          "type": "string",
+          "description": "JSON object text with the normalized input summary."
+        },
+        "result": {
+          "type": "string",
+          "description": "JSON object text with the boolean evaluation result."
+        },
+        "duration_us": {
+          "type": "string",
+          "format": "int64",
+          "description": "Evaluation duration in microseconds."
+        },
+        "snapshot_id": {
+          "type": "string",
+          "description": "Identifier of the signed policy snapshot used for the evaluation. It is\nempty only for legacy rows created before snapshots were enforced."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Time when the trace row was written."
+        }
+      },
+      "description": "One immutable policy evaluation trace.\n\nEvery non-replayed evaluation writes one trace row with the decision result,\nreason code, input digest, normalized input summary, duration, and optional\nsigned snapshot reference."
+    },
     "v1ExitInstallment": {
       "type": "object",
       "properties": {
@@ -5122,6 +5380,24 @@
       },
       "description": "Response containing allocation plans."
     },
+    "v1ListAuditLogsResponse": {
+      "type": "object",
+      "properties": {
+        "audit_logs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1AuditLog"
+          },
+          "description": "Matching audit rows ordered by creation time descending, then id\ndescending."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset because all matching\nrows fit in one response."
+        }
+      },
+      "description": "Response containing audit log rows."
+    },
     "v1ListBranchesResponse": {
       "type": "object",
       "properties": {
@@ -5193,6 +5469,24 @@
         }
       },
       "description": "Response containing collateral defaults."
+    },
+    "v1ListEvalTracesResponse": {
+      "type": "object",
+      "properties": {
+        "traces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1EvalTrace"
+          },
+          "description": "Matching traces ordered by creation time descending, then id descending."
+        },
+        "page": {
+          "$ref": "#/definitions/v1PageResponse",
+          "description": "Page metadata. The current handler leaves this unset because all matching\ntraces fit in one response."
+        }
+      },
+      "description": "Response containing policy evaluation traces."
     },
     "v1ListLiensResponse": {
       "type": "object",

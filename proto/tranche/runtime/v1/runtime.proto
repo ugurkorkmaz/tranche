@@ -21,8 +21,9 @@ import "tranche/common/v1/common.proto";
 // RuntimeService manages the virtual clock, branches, simulation run records,
 // and outbox replay.
 //
-// Read methods require at least the member role. Outbox reads and replay
-// require the operator role. All mutations require an idempotency_key.
+// Clock, branch, and simulation read methods require at least the member role.
+// Audit log reads, outbox reads, and replay require the operator role. All
+// mutations require an idempotency_key.
 // AdvanceVirtualClock is a demo-only method and also requires demo mode to be
 // enabled on the server.
 service RuntimeService {
@@ -127,6 +128,19 @@ service RuntimeService {
   rpc GetOutboxEvent(GetOutboxEventRequest) returns (GetOutboxEventResponse) {
     option (google.api.http) = {
       get: "/v1/outbox-events/{event_id}"
+    };
+  }
+
+  // Lists immutable audit log rows ordered by creation time descending, then
+  // id descending.
+  //
+  // Optional actor_ref, action, and entity_type filters match exact trimmed
+  // values. entity_id must be a UUID when supplied. The metadata field is
+  // returned as JSON object text. The current handler returns all matching
+  // rows and leaves the page metadata unset. Requires the operator role.
+  rpc ListAuditLogs(ListAuditLogsRequest) returns (ListAuditLogsResponse) {
+    option (google.api.http) = {
+      get: "/v1/audit-logs"
     };
   }
 
@@ -425,4 +439,54 @@ message ReplayOutboxEventResponse {
   // Outbox event in PENDING status with claim, published time, and last error
   // cleared.
   OutboxEvent event = 1;
+}
+
+// One immutable audit log entry written inside a command transaction.
+message AuditLog {
+  // Internal database sequence number for the audit row.
+  int64 id = 1;
+  // Reference to the actor that performed the action, such as a user id or
+  // worker name.
+  string actor_ref = 2;
+  // Action name recorded by the command, such as POOL_ACTIVATED.
+  string action = 3;
+  // Entity type affected by the action, such as pool or quota.
+  string entity_type = 4;
+  // Optional UUID of the affected entity. It is empty when not linked.
+  string entity_id = 5;
+  // Optional policy version label attached to the action.
+  string policy_version = 6;
+  // Optional reason code attached to the action.
+  string reason_code = 7;
+  // JSON object text with supporting metadata. It is an empty object when no
+  // metadata was supplied.
+  string metadata = 8;
+  // Time when the audit row was written.
+  google.protobuf.Timestamp created_at = 9;
+}
+
+// Request to list immutable audit log rows.
+message ListAuditLogsRequest {
+  // Optional exact actor_ref filter. Empty matches every actor.
+  string actor_ref = 1;
+  // Optional exact action filter. Empty matches every action.
+  string action = 2;
+  // Optional exact entity_type filter. Empty matches every entity type.
+  string entity_type = 3;
+  // Optional entity_id filter. When non-empty it must be a UUID; when empty
+  // every entity id matches.
+  string entity_id = 4;
+  // Optional pagination input. It is reserved for future pagination; the
+  // current handler returns all matching audit rows.
+  tranche.common.v1.PageRequest page = 5;
+}
+
+// Response containing audit log rows.
+message ListAuditLogsResponse {
+  // Matching audit rows ordered by creation time descending, then id
+  // descending.
+  repeated AuditLog audit_logs = 1;
+  // Page metadata. The current handler leaves this unset because all matching
+  // rows fit in one response.
+  tranche.common.v1.PageResponse page = 2;
 }

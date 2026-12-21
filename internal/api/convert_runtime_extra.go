@@ -86,3 +86,17 @@ func toProtoOutboxEvent(item runtimepkg.OutboxEvent) *runtimev1.OutboxEvent {
 func jsonText(raw json.RawMessage) string {
 	return string(raw)
 }
+
+func toProtoAuditLog(item runtimepkg.AuditLog) *runtimev1.AuditLog {
+	return &runtimev1.AuditLog{
+		Id:            item.ID,
+		ActorRef:      item.ActorRef,
+		Action:        item.Action,
+		EntityType:    item.EntityType,
+		EntityId:      item.EntityID,
+		PolicyVersion: item.PolicyVersion,
+		ReasonCode:    item.ReasonCode,
+		Metadata:      jsonText(item.Metadata),
+		CreatedAt:     protoTimestamp(item.CreatedAt),
+	}
+}

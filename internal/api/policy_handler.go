@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
 	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
 )
@@ -166,4 +167,33 @@ func (h *PolicyHandler) Eval(ctx context.Context, req *policyv1.EvalRequest) (*p
 		TraceId:       result.TraceID,
 		PolicyVersion: result.PolicyVersion,
 	}, nil
+}
+
+func (h *PolicyHandler) ListEvalTraces(ctx context.Context, req *policyv1.ListEvalTracesRequest) (*policyv1.ListEvalTracesResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reasonCode := ""
+	if req.ReasonCode != commonv1.ReasonCode_REASON_CODE_UNSPECIFIED {
+		reasonCode = reasonCodeFromProto(req.ReasonCode)
+		if reasonCode == "" {
+			return nil, fmt.Errorf("%w: unknown reason_code", ErrInvalidInput)
+		}
+	}
+	traces, err := policy.ListEvalTraces(ctx, tx, policy.ListEvalTracesInput{
+		PolicyKey:     req.PolicyKey,
+		PolicyVersion: req.PolicyVersion,
+		ReasonCode:    reasonCode,
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := &policyv1.ListEvalTracesResponse{
+		Traces: make([]*policyv1.EvalTrace, 0, len(traces)),
+	}
+	for _, item := range traces {
+		response.Traces = append(response.Traces, toProtoEvalTrace(item))
+	}
+	return response, nil
 }

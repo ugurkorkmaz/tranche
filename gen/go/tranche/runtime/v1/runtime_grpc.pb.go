@@ -36,6 +36,7 @@ const (
 	RuntimeService_FinishSimRun_FullMethodName        = "/tranche.runtime.v1.RuntimeService/FinishSimRun"
 	RuntimeService_GetSimRun_FullMethodName           = "/tranche.runtime.v1.RuntimeService/GetSimRun"
 	RuntimeService_GetOutboxEvent_FullMethodName      = "/tranche.runtime.v1.RuntimeService/GetOutboxEvent"
+	RuntimeService_ListAuditLogs_FullMethodName       = "/tranche.runtime.v1.RuntimeService/ListAuditLogs"
 	RuntimeService_ReplayOutboxEvent_FullMethodName   = "/tranche.runtime.v1.RuntimeService/ReplayOutboxEvent"
 )
 
@@ -46,8 +47,9 @@ const (
 // RuntimeService manages the virtual clock, branches, simulation run records,
 // and outbox replay.
 //
-// Read methods require at least the member role. Outbox reads and replay
-// require the operator role. All mutations require an idempotency_key.
+// Clock, branch, and simulation read methods require at least the member role.
+// Audit log reads, outbox reads, and replay require the operator role. All
+// mutations require an idempotency_key.
 // AdvanceVirtualClock is a demo-only method and also requires demo mode to be
 // enabled on the server.
 type RuntimeServiceClient interface {
@@ -105,6 +107,14 @@ type RuntimeServiceClient interface {
 	// This is an operator read used to inspect delivery state, attempts, lease
 	// ownership, and the last error. The event id is a UUID.
 	GetOutboxEvent(ctx context.Context, in *GetOutboxEventRequest, opts ...grpc.CallOption) (*GetOutboxEventResponse, error)
+	// Lists immutable audit log rows ordered by creation time descending, then
+	// id descending.
+	//
+	// Optional actor_ref, action, and entity_type filters match exact trimmed
+	// values. entity_id must be a UUID when supplied. The metadata field is
+	// returned as JSON object text. The current handler returns all matching
+	// rows and leaves the page metadata unset. Requires the operator role.
+	ListAuditLogs(ctx context.Context, in *ListAuditLogsRequest, opts ...grpc.CallOption) (*ListAuditLogsResponse, error)
 	// Requeues one outbox event as PENDING for another delivery attempt.
 	//
 	// The server sets status to PENDING, sets available_at to now, and clears
@@ -212,6 +222,16 @@ func (c *runtimeServiceClient) GetOutboxEvent(ctx context.Context, in *GetOutbox
 	return out, nil
 }
 
+func (c *runtimeServiceClient) ListAuditLogs(ctx context.Context, in *ListAuditLogsRequest, opts ...grpc.CallOption) (*ListAuditLogsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAuditLogsResponse)
+	err := c.cc.Invoke(ctx, RuntimeService_ListAuditLogs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *runtimeServiceClient) ReplayOutboxEvent(ctx context.Context, in *ReplayOutboxEventRequest, opts ...grpc.CallOption) (*ReplayOutboxEventResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ReplayOutboxEventResponse)
@@ -229,8 +249,9 @@ func (c *runtimeServiceClient) ReplayOutboxEvent(ctx context.Context, in *Replay
 // RuntimeService manages the virtual clock, branches, simulation run records,
 // and outbox replay.
 //
-// Read methods require at least the member role. Outbox reads and replay
-// require the operator role. All mutations require an idempotency_key.
+// Clock, branch, and simulation read methods require at least the member role.
+// Audit log reads, outbox reads, and replay require the operator role. All
+// mutations require an idempotency_key.
 // AdvanceVirtualClock is a demo-only method and also requires demo mode to be
 // enabled on the server.
 type RuntimeServiceServer interface {
@@ -288,6 +309,14 @@ type RuntimeServiceServer interface {
 	// This is an operator read used to inspect delivery state, attempts, lease
 	// ownership, and the last error. The event id is a UUID.
 	GetOutboxEvent(context.Context, *GetOutboxEventRequest) (*GetOutboxEventResponse, error)
+	// Lists immutable audit log rows ordered by creation time descending, then
+	// id descending.
+	//
+	// Optional actor_ref, action, and entity_type filters match exact trimmed
+	// values. entity_id must be a UUID when supplied. The metadata field is
+	// returned as JSON object text. The current handler returns all matching
+	// rows and leaves the page metadata unset. Requires the operator role.
+	ListAuditLogs(context.Context, *ListAuditLogsRequest) (*ListAuditLogsResponse, error)
 	// Requeues one outbox event as PENDING for another delivery attempt.
 	//
 	// The server sets status to PENDING, sets available_at to now, and clears
@@ -331,6 +360,9 @@ func (UnimplementedRuntimeServiceServer) GetSimRun(context.Context, *GetSimRunRe
 }
 func (UnimplementedRuntimeServiceServer) GetOutboxEvent(context.Context, *GetOutboxEventRequest) (*GetOutboxEventResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetOutboxEvent not implemented")
+}
+func (UnimplementedRuntimeServiceServer) ListAuditLogs(context.Context, *ListAuditLogsRequest) (*ListAuditLogsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListAuditLogs not implemented")
 }
 func (UnimplementedRuntimeServiceServer) ReplayOutboxEvent(context.Context, *ReplayOutboxEventRequest) (*ReplayOutboxEventResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReplayOutboxEvent not implemented")
@@ -518,6 +550,24 @@ func _RuntimeService_GetOutboxEvent_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RuntimeService_ListAuditLogs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAuditLogsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeServiceServer).ListAuditLogs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeService_ListAuditLogs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeServiceServer).ListAuditLogs(ctx, req.(*ListAuditLogsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _RuntimeService_ReplayOutboxEvent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ReplayOutboxEventRequest)
 	if err := dec(in); err != nil {
@@ -578,6 +628,10 @@ var RuntimeService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetOutboxEvent",
 			Handler:    _RuntimeService_GetOutboxEvent_Handler,
+		},
+		{
+			MethodName: "ListAuditLogs",
+			Handler:    _RuntimeService_ListAuditLogs_Handler,
 		},
 		{
 			MethodName: "ReplayOutboxEvent",

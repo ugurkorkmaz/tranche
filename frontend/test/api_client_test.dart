@@ -710,6 +710,89 @@ void main() {
     },
   );
 
+  test('lists audit logs and policy eval traces with filters', () async {
+    final requested = <Uri>[];
+    final client = ApiClient(
+      baseUrl: 'http://localhost:8080',
+      httpClient: MockClient((request) async {
+        requested.add(request.url);
+        if (request.url.path == '/v1/audit-logs') {
+          return jsonResponse(<String, dynamic>{
+            'audit_logs': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': '7',
+                'actor_ref': 'ops-1',
+                'action': 'POOL_ACTIVATED',
+                'entity_type': 'pool',
+                'entity_id': 'p-1',
+                'policy_version': 'v1',
+                'reason_code': 'TEST_REASON',
+                'metadata': '{"step":1}',
+                'created_at': '2030-01-31T10:00:00Z',
+              },
+            ],
+          });
+        }
+        if (request.url.path == '/v1/policy-eval-traces') {
+          return jsonResponse(<String, dynamic>{
+            'traces': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 'trace-1',
+                'policy_key': 'delivery.savings',
+                'policy_version': 1,
+                'reason_code': 'REASON_CODE_POLICY_APPROVED',
+                'input_digest': 'AAEC',
+                'input_summary': '{"quota_state":"ACTIVE"}',
+                'result': '{"result":true}',
+                'duration_us': '150',
+                'snapshot_id': 'snap-1',
+                'created_at': '2030-01-31T10:00:00Z',
+              },
+            ],
+          });
+        }
+        return jsonResponse(<String, dynamic>{}, status: 404);
+      }),
+    );
+    final logs = await client.listAuditLogs(
+      actorRef: 'ops-1',
+      action: 'POOL_ACTIVATED',
+      entityType: 'pool',
+      entityId: 'p-1',
+    );
+    expect(logs.single.id, 7);
+    expect(logs.single.actorRef, 'ops-1');
+    expect(logs.single.action, 'POOL_ACTIVATED');
+    expect(logs.single.metadata, '{"step":1}');
+    expect(logs.single.createdAt?.isUtc, isTrue);
+
+    final traces = await client.listEvalTraces(
+      policyKey: 'delivery.savings',
+      policyVersion: 1,
+      reasonCode: 'REASON_CODE_POLICY_APPROVED',
+    );
+    expect(traces.single.policyLabel, 'delivery.savings@1');
+    expect(traces.single.reasonCode, 'REASON_CODE_POLICY_APPROVED');
+    expect(traces.single.result, '{"result":true}');
+    expect(traces.single.durationUs, 150);
+    expect(traces.single.snapshotId, 'snap-1');
+
+    final unfilteredTraces = await client.listEvalTraces();
+    expect(unfilteredTraces.single.id, 'trace-1');
+    expect(requested[0].queryParameters, <String, String>{
+      'actor_ref': 'ops-1',
+      'action': 'POOL_ACTIVATED',
+      'entity_type': 'pool',
+      'entity_id': 'p-1',
+    });
+    expect(requested[1].queryParameters, <String, String>{
+      'policy_key': 'delivery.savings',
+      'policy_version': '1',
+      'reason_code': 'REASON_CODE_POLICY_APPROVED',
+    });
+    expect(requested[2].queryParameters, isEmpty);
+  });
+
   test('money object serializes amount as a decimal string', () {
     const money = Money(currency: 'TRY', amount: 12345, scale: 2);
     expect(money.toJson(), <String, dynamic>{

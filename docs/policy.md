@@ -102,6 +102,13 @@ Repeated calls with the same key and input return the stored result and trace id
 without adding a new trace row. A different context with the same key returns an
 idempotency conflict.
 
+`ListEvalTraces` returns immutable trace rows ordered by `created_at DESC, id
+DESC` with parsed input summary and result JSON. Optional filters narrow by
+`policy_key`, positive `policy_version`, and decision reason code
+(`POLICY_APPROVED` or `POLICY_REJECTED`). Invalid versions and unsupported
+reason codes return `ErrInvalidInput`. The public API exposes it as
+`PolicyService.ListEvalTraces` (`GET /v1/policy-eval-traces`) for operators.
+
 For multi-module commands, `EvaluatePolicyInCommand` loads the signed version,
 evaluates it, and writes the trace without touching the ledger idempotency
 store; the caller owns the surrounding idempotency claim and transaction.

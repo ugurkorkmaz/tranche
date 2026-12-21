@@ -139,8 +139,10 @@ cards at the top of the page link directly to the relevant operator tabs.
     collateral and default cases from quota/collateral dropdowns, record
     valuations and liens, release liens/collateral, and record audited default
     actions.
-  - **Kayıt & Denetim**: chart of accounts, ledger transaction lookup, and
-    outbox event lookup/replay.
+  - **Kayıt & Denetim**: audit log listing with actor/action/entity filters,
+    policy evaluation trace listing with policy/version/decision filters,
+    chart of accounts, ledger transaction lookup, and outbox event lookup/
+    replay.
 - **Simülasyon (Simulation)**: read and advance the virtual clock with quick
   `+1 saat`, `+1 gün`, and `+30 gün` buttons; create, start, finish, and load
   simulation runs; and inspect invariant report JSON. Hidden when demo mode is
@@ -188,7 +190,5 @@ make web-check
   available through the API but has no web action yet.
 - Cursor pagination is not in the public list APIs yet, so list selectors show
   every matching record returned by the server.
-- Audit log listing and policy evaluation trace listing are internal APIs for
-  now; the operator audit tab shows ledger and outbox records instead.
 - No token persistence, refresh flow, or login screen yet.
 - Native platforms are intentionally out of scope for now.

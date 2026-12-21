@@ -560,3 +560,101 @@ func requireRuntimePgCode(t *testing.T, err error, code string) {
 		t.Fatalf("PostgreSQL error code = %s (%s), want %s", pgErr.Code, pgErr.Message, code)
 	}
 }
+
+func TestListAuditLogs(t *testing.T) {
+	db, _ := openRuntimeTestPool(t)
+	ctx := context.Background()
+
+	seed := []runtime.AuditLogInput{
+		{
+			ActorRef:      "ops-1",
+			Action:        "POOL_ACTIVATED",
+			EntityType:    "pool",
+			EntityID:      testEntityA,
+			PolicyVersion: "v1",
+			ReasonCode:    "TEST_REASON",
+			Metadata:      json.RawMessage(`{"step":1}`),
+		},
+		{
+			ActorRef:   "ops-2",
+			Action:     "QUOTA_PAID",
+			EntityType: "quota",
+		},
+		{
+			ActorRef:   "ops-1",
+			Action:     "QUOTA_PAID",
+			EntityType: "quota",
+			EntityID:   testEntityB,
+			Metadata:   json.RawMessage(`{"step":2}`),
+		},
+	}
+	ids := make([]int64, 0, len(seed))
+	for i, input := range seed {
+		var created runtime.AuditLog
+		if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			var err error
+			created, err = runtime.WriteAuditLogInCommand(ctx, tx, input)
+			return err
+		}); err != nil {
+			t.Fatalf("seed audit %d: %v", i, err)
+		}
+		ids = append(ids, created.ID)
+	}
+
+	list := func(input runtime.ListAuditLogsInput) []runtime.AuditLog {
+		t.Helper()
+		var logs []runtime.AuditLog
+		if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			var err error
+			logs, err = runtime.ListAuditLogs(ctx, tx, input)
+			return err
+		}); err != nil {
+			t.Fatalf("list audit logs: %v", err)
+		}
+		return logs
+	}
+
+	all := list(runtime.ListAuditLogsInput{})
+	if len(all) != 3 {
+		t.Fatalf("all audit logs len = %d, want 3", len(all))
+	}
+	if all[0].ID != ids[2] || all[0].Action != "QUOTA_PAID" || all[0].EntityID != testEntityB {
+		t.Errorf("first audit log = %+v, want newest row", all[0])
+	}
+	if !json.Valid(all[0].Metadata) || string(all[0].Metadata) != `{"step": 2}` {
+		t.Errorf("first audit metadata = %s", all[0].Metadata)
+	}
+	if string(all[1].Metadata) != `{}` || all[1].EntityID != "" {
+		t.Errorf("second audit log = %+v", all[1])
+	}
+
+	if got := list(runtime.ListAuditLogsInput{ActorRef: "ops-1"}); len(got) != 2 {
+		t.Errorf("actor filter len = %d, want 2", len(got))
+	}
+	if got := list(runtime.ListAuditLogsInput{Action: "QUOTA_PAID"}); len(got) != 2 {
+		t.Errorf("action filter len = %d, want 2", len(got))
+	}
+	if got := list(runtime.ListAuditLogsInput{EntityType: "pool"}); len(got) != 1 || got[0].Action != "POOL_ACTIVATED" {
+		t.Errorf("entity type filter = %+v", got)
+	}
+	if got := list(runtime.ListAuditLogsInput{EntityID: testEntityA}); len(got) != 1 || got[0].ActorRef != "ops-1" {
+		t.Errorf("entity id filter = %+v", got)
+	}
+	if got := list(runtime.ListAuditLogsInput{ActorRef: "ops-1", EntityType: "quota"}); len(got) != 1 || got[0].EntityID != testEntityB {
+		t.Errorf("combined filter = %+v", got)
+	}
+	if got := list(runtime.ListAuditLogsInput{ActorRef: "missing"}); len(got) != 0 {
+		t.Errorf("missing filter = %+v, want empty", got)
+	}
+
+	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := runtime.ListAuditLogs(ctx, tx, runtime.ListAuditLogsInput{EntityID: "bad"})
+		return err
+	})
+	if !errors.Is(err, runtime.ErrInvalidInput) {
+		t.Fatalf("invalid entity id error = %v, want ErrInvalidInput", err)
+	}
+	if _, err := runtime.ListAuditLogs(ctx, nil, runtime.ListAuditLogsInput{}); !errors.Is(err, runtime.ErrInvalidInput) {
+		t.Fatalf("nil tx error = %v, want ErrInvalidInput", err)
+	}
+}
