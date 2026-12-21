@@ -501,214 +501,264 @@ void main() {
     expect(requested[5].queryParameters, <String, String>{'quota_id': 'q-1'});
   });
 
-  test(
-    'sends payment, revision, transfer, and bridge mutation contracts',
-    () async {
-      final bodies = <String, Map<String, dynamic>>{};
-      final client = ApiClient(
-        baseUrl: 'http://localhost:8080',
-        httpClient: MockClient((request) async {
-          final key = '${request.method} ${request.url.path}';
-          if (request.method == 'POST') {
-            bodies[key] = jsonDecode(request.body) as Map<String, dynamic>;
-          }
-          if (request.url.path == '/v1/quotas/q-1/payments') {
-            return jsonResponse(<String, dynamic>{
-              'payment': <String, dynamic>{
-                'id': 'pay-1',
-                'quota_id': 'q-1',
-                'schedule_id': 's-1',
-                'period_no': 1,
-                'amount': <String, dynamic>{
-                  'currency': 'TRY',
-                  'amount': '100000',
-                  'scale': 2,
-                },
-                'paid_at': '2030-02-05T09:30:00Z',
-                'policy_version': 'v1',
-                'reason_code': 'REASON_CODE_QUOTA_PAYMENT',
-                'reference': 'BANK-1',
-                'ledger_transaction_id': 'tx-1',
+  test('sends payment, revision, transfer, and bridge mutation contracts', () async {
+    final bodies = <String, Map<String, dynamic>>{};
+    final client = ApiClient(
+      baseUrl: 'http://localhost:8080',
+      httpClient: MockClient((request) async {
+        final key = '${request.method} ${request.url.path}';
+        if (request.method == 'POST') {
+          bodies[key] = jsonDecode(request.body) as Map<String, dynamic>;
+        }
+        if (request.url.path == '/v1/quotas/q-1/payments') {
+          return jsonResponse(<String, dynamic>{
+            'payment': <String, dynamic>{
+              'id': 'pay-1',
+              'quota_id': 'q-1',
+              'schedule_id': 's-1',
+              'period_no': 1,
+              'amount': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '100000',
+                'scale': 2,
               },
-              'quota': _quotaJson(paid: '100000'),
-              'schedule': _scheduleJson(status: 'PAID'),
-            });
-          }
-          if (request.url.path == '/v1/quotas/q-1/revisions') {
-            return jsonResponse(<String, dynamic>{
-              'revision': <String, dynamic>{
-                'id': 'rev-1',
-                'quota_id': 'q-1',
-                'effective_period': 1,
-                'old_target_amount': <String, dynamic>{
-                  'currency': 'TRY',
-                  'amount': '1200000',
-                  'scale': 2,
-                },
-                'new_target_amount': <String, dynamic>{
-                  'currency': 'TRY',
-                  'amount': '1500000',
-                  'scale': 2,
-                },
-                'old_installment_amount': <String, dynamic>{
-                  'currency': 'TRY',
-                  'amount': '100000',
-                  'scale': 2,
-                },
-                'new_installment_amount': <String, dynamic>{
-                  'currency': 'TRY',
-                  'amount': '125000',
-                  'scale': 2,
-                },
-                'old_term_months': 12,
-                'new_term_months': 12,
-                'policy_version': 'v1',
-                'reason_code': 'REASON_CODE_REVISION',
+              'paid_at': '2030-02-05T09:30:00Z',
+              'policy_version': 'v1',
+              'reason_code': 'REASON_CODE_QUOTA_PAYMENT',
+              'reference': 'BANK-1',
+              'ledger_transaction_id': 'tx-1',
+            },
+            'quota': _quotaJson(paid: '100000'),
+            'schedule': _scheduleJson(status: 'PAID'),
+          });
+        }
+        if (request.url.path == '/v1/quotas/q-1/revisions') {
+          return jsonResponse(<String, dynamic>{
+            'revision': <String, dynamic>{
+              'id': 'rev-1',
+              'quota_id': 'q-1',
+              'effective_period': 1,
+              'old_target_amount': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '1200000',
+                'scale': 2,
               },
-              'quota': _quotaJson(),
-            });
-          }
-          if (request.url.path == '/v1/quotas/q-1/transfers') {
-            return jsonResponse(<String, dynamic>{
-              'transfer': <String, dynamic>{
-                'id': 'tr-1',
-                'quota_id': 'q-1',
-                'from_participant_id': 'u-1',
-                'to_participant_id': 'u-2',
-                'transfer_fee': <String, dynamic>{
-                  'currency': 'TRY',
-                  'amount': '0',
-                  'scale': 2,
-                },
-                'fee_payer': 'TRANSFER_FEE_PAYER_NONE',
-                'state': 'TRANSFER_STATE_COMPLETED',
-                'policy_version': 'v1',
-                'reason_code': 'REASON_CODE_TRANSFER',
-                'completed_at': '2030-02-06T09:30:00Z',
+              'new_target_amount': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '1500000',
+                'scale': 2,
               },
-              'quota': _quotaJson(),
-            });
-          }
-          if (request.url.path == '/v1/bridge-tranches') {
-            return jsonResponse(<String, dynamic>{'tranche': _trancheJson()});
-          }
-          if (request.url.path == '/v1/bridge-tranches/t-1/draw') {
-            return jsonResponse(<String, dynamic>{
-              'tranche': _trancheJson(state: 'BRIDGE_TRANCHE_STATE_DRAWN'),
-            });
-          }
-          if (request.url.path == '/v1/bridge-tranches/t-1/repayments') {
-            return jsonResponse(<String, dynamic>{
-              'tranche': _trancheJson(state: 'BRIDGE_TRANCHE_STATE_REPAID'),
-            });
-          }
-          return jsonResponse(<String, dynamic>{}, status: 404);
-        }),
-      );
-      const money = Money(currency: 'TRY', amount: 100000, scale: 2);
-      final payment = await client.recordQuotaPayment(
-        quotaId: 'q-1',
-        periodNo: 1,
-        reference: 'BANK-1',
-        policyVersion: 'v1',
-      );
-      expect(payment.payment.id, 'pay-1');
-      expect(payment.payment.ledgerTransactionId, 'tx-1');
-      expect(payment.payment.reasonCode, 'REASON_CODE_QUOTA_PAYMENT');
-      expect(payment.quota.paidAmount.amount, 100000);
-      expect(payment.schedule.status, 'PAID');
-      final paymentBody = bodies['POST /v1/quotas/q-1/payments']!;
-      expect(paymentBody['idempotency_key'], isNotEmpty);
-      expect(paymentBody['period_no'], 1);
-      expect(paymentBody['reference'], 'BANK-1');
-      expect(paymentBody['policy_version'], 'v1');
+              'old_installment_amount': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '100000',
+                'scale': 2,
+              },
+              'new_installment_amount': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '125000',
+                'scale': 2,
+              },
+              'old_term_months': 12,
+              'new_term_months': 12,
+              'policy_version': 'v1',
+              'reason_code': 'REASON_CODE_REVISION',
+            },
+            'quota': _quotaJson(),
+          });
+        }
+        if (request.url.path == '/v1/quotas/q-1/transfers') {
+          return jsonResponse(<String, dynamic>{
+            'transfer': <String, dynamic>{
+              'id': 'tr-1',
+              'quota_id': 'q-1',
+              'from_participant_id': 'u-1',
+              'to_participant_id': 'u-2',
+              'transfer_fee': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '0',
+                'scale': 2,
+              },
+              'fee_payer': 'TRANSFER_FEE_PAYER_NONE',
+              'state': 'TRANSFER_STATE_COMPLETED',
+              'policy_version': 'v1',
+              'reason_code': 'REASON_CODE_TRANSFER',
+              'completed_at': '2030-02-06T09:30:00Z',
+            },
+            'quota': _quotaJson(),
+          });
+        }
+        if (request.url.path == '/v1/bridge-tranches') {
+          return jsonResponse(<String, dynamic>{'tranche': _trancheJson()});
+        }
+        if (request.url.path == '/v1/bridge-tranches/t-1/draw') {
+          return jsonResponse(<String, dynamic>{
+            'tranche': _trancheJson(state: 'BRIDGE_TRANCHE_STATE_DRAWN'),
+          });
+        }
+        if (request.url.path == '/v1/bridge-tranches/t-1/repayments') {
+          return jsonResponse(<String, dynamic>{
+            'tranche': _trancheJson(state: 'BRIDGE_TRANCHE_STATE_REPAID'),
+          });
+        }
+        if (request.url.path == '/v1/exits/exit-1/installments/1/settle') {
+          return jsonResponse(<String, dynamic>{
+            'exit': <String, dynamic>{
+              'id': 'exit-1',
+              'quota_id': 'q-1',
+              'settlement_mode': 'SETTLEMENT_MODE_INSTALLMENTS',
+              'installment_trigger': 'INSTALLMENT_TRIGGER_FIXED_DATE',
+              'max_months': 1,
+              'principal_base': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '100000',
+                'scale': 2,
+              },
+              'withheld_amount': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '0',
+                'scale': 2,
+              },
+              'settlement_amount': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '100000',
+                'scale': 2,
+              },
+              'paid_amount': <String, dynamic>{
+                'currency': 'TRY',
+                'amount': '100000',
+                'scale': 2,
+              },
+              'state': 'EXIT_STATE_SETTLED',
+              'policy_version': 'v1',
+              'reason_code': 'REASON_CODE_EARLY_EXIT',
+              'installments': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 'exit-inst-1',
+                  'exit_id': 'exit-1',
+                  'installment_no': 1,
+                  'amount': <String, dynamic>{
+                    'currency': 'TRY',
+                    'amount': '100000',
+                    'scale': 2,
+                  },
+                  'due_on': '2030-03-01',
+                  'status': 'INSTALLMENT_STATUS_PAID',
+                  'paid_at': '2030-03-05T09:30:00Z',
+                },
+              ],
+            },
+          });
+        }
+        return jsonResponse(<String, dynamic>{}, status: 404);
+      }),
+    );
+    const money = Money(currency: 'TRY', amount: 100000, scale: 2);
+    final payment = await client.recordQuotaPayment(
+      quotaId: 'q-1',
+      periodNo: 1,
+      reference: 'BANK-1',
+      policyVersion: 'v1',
+    );
+    expect(payment.payment.id, 'pay-1');
+    expect(payment.payment.ledgerTransactionId, 'tx-1');
+    expect(payment.payment.reasonCode, 'REASON_CODE_QUOTA_PAYMENT');
+    expect(payment.quota.paidAmount.amount, 100000);
+    expect(payment.schedule.status, 'PAID');
+    final paymentBody = bodies['POST /v1/quotas/q-1/payments']!;
+    expect(paymentBody['idempotency_key'], isNotEmpty);
+    expect(paymentBody['period_no'], 1);
+    expect(paymentBody['reference'], 'BANK-1');
+    expect(paymentBody['policy_version'], 'v1');
 
-      final revision = await client.reviseQuota(
-        quotaId: 'q-1',
-        effectivePeriod: 2,
-        newTargetAmount: const Money(
-          currency: 'TRY',
-          amount: 1500000,
-          scale: 2,
-        ),
-        newInstallmentAmount: money,
-        newTermMonths: 12,
-        policyVersion: 'v1',
-      );
-      expect(revision.revision.id, 'rev-1');
-      expect(revision.revision.newTargetAmount.amount, 1500000);
-      final revisionBody = bodies['POST /v1/quotas/q-1/revisions']!;
-      expect(revisionBody['effective_period'], 2);
-      expect(revisionBody['new_target_amount'], <String, dynamic>{
-        'currency': 'TRY',
-        'amount': '1500000',
-        'scale': 2,
-      });
-      expect(revisionBody['new_term_months'], 12);
-      expect(revisionBody['idempotency_key'], isNotEmpty);
+    final revision = await client.reviseQuota(
+      quotaId: 'q-1',
+      effectivePeriod: 2,
+      newTargetAmount: const Money(currency: 'TRY', amount: 1500000, scale: 2),
+      newInstallmentAmount: money,
+      newTermMonths: 12,
+      policyVersion: 'v1',
+    );
+    expect(revision.revision.id, 'rev-1');
+    expect(revision.revision.newTargetAmount.amount, 1500000);
+    final revisionBody = bodies['POST /v1/quotas/q-1/revisions']!;
+    expect(revisionBody['effective_period'], 2);
+    expect(revisionBody['new_target_amount'], <String, dynamic>{
+      'currency': 'TRY',
+      'amount': '1500000',
+      'scale': 2,
+    });
+    expect(revisionBody['new_term_months'], 12);
+    expect(revisionBody['idempotency_key'], isNotEmpty);
 
-      final transfer = await client.transferQuota(
-        quotaId: 'q-1',
-        toParticipantId: 'u-2',
-        transferFee: const Money(currency: 'TRY', amount: 0, scale: 2),
-        feePayer: 'TRANSFER_FEE_PAYER_NONE',
-        policyVersion: 'v1',
-      );
-      expect(transfer.transfer.state, 'TRANSFER_STATE_COMPLETED');
-      final transferBody = bodies['POST /v1/quotas/q-1/transfers']!;
-      expect(transferBody['to_participant_id'], 'u-2');
-      expect(transferBody['fee_payer'], 'TRANSFER_FEE_PAYER_NONE');
-      expect(transferBody['transfer_fee'], <String, dynamic>{
-        'currency': 'TRY',
-        'amount': '0',
-        'scale': 2,
-      });
+    final transfer = await client.transferQuota(
+      quotaId: 'q-1',
+      toParticipantId: 'u-2',
+      transferFee: const Money(currency: 'TRY', amount: 0, scale: 2),
+      feePayer: 'TRANSFER_FEE_PAYER_NONE',
+      policyVersion: 'v1',
+    );
+    expect(transfer.transfer.state, 'TRANSFER_STATE_COMPLETED');
+    final transferBody = bodies['POST /v1/quotas/q-1/transfers']!;
+    expect(transferBody['to_participant_id'], 'u-2');
+    expect(transferBody['fee_payer'], 'TRANSFER_FEE_PAYER_NONE');
+    expect(transferBody['transfer_fee'], <String, dynamic>{
+      'currency': 'TRY',
+      'amount': '0',
+      'scale': 2,
+    });
 
-      final opened = await client.openBridgeTranche(
-        facilityId: 'f-1',
-        poolId: 'p-1',
-        principalAmount: const Money(
-          currency: 'TRY',
-          amount: 1000000,
-          scale: 2,
-        ),
-        dueOn: '2030-06-30',
-        policyVersion: 'v1',
-      );
-      expect(opened.state, 'BRIDGE_TRANCHE_STATE_AVAILABLE');
-      final openBody = bodies['POST /v1/bridge-tranches']!;
-      expect(openBody['facility_id'], 'f-1');
-      expect(openBody['pool_id'], 'p-1');
-      expect(openBody['due_on'], '2030-06-30');
-      expect(openBody['principal_amount'], <String, dynamic>{
-        'currency': 'TRY',
-        'amount': '1000000',
-        'scale': 2,
-      });
+    final opened = await client.openBridgeTranche(
+      facilityId: 'f-1',
+      poolId: 'p-1',
+      principalAmount: const Money(currency: 'TRY', amount: 1000000, scale: 2),
+      dueOn: '2030-06-30',
+      policyVersion: 'v1',
+    );
+    expect(opened.state, 'BRIDGE_TRANCHE_STATE_AVAILABLE');
+    final openBody = bodies['POST /v1/bridge-tranches']!;
+    expect(openBody['facility_id'], 'f-1');
+    expect(openBody['pool_id'], 'p-1');
+    expect(openBody['due_on'], '2030-06-30');
+    expect(openBody['principal_amount'], <String, dynamic>{
+      'currency': 'TRY',
+      'amount': '1000000',
+      'scale': 2,
+    });
 
-      final drawn = await client.drawBridgeTranche('t-1');
-      expect(drawn.state, 'BRIDGE_TRANCHE_STATE_DRAWN');
-      expect(
-        bodies['POST /v1/bridge-tranches/t-1/draw']!['idempotency_key'],
-        isNotEmpty,
-      );
+    final drawn = await client.drawBridgeTranche('t-1');
+    expect(drawn.state, 'BRIDGE_TRANCHE_STATE_DRAWN');
+    expect(
+      bodies['POST /v1/bridge-tranches/t-1/draw']!['idempotency_key'],
+      isNotEmpty,
+    );
 
-      final repaid = await client.repayBridgeTranche(
-        trancheId: 't-1',
-        amount: money,
-        policyVersion: 'v1',
-      );
-      expect(repaid.state, 'BRIDGE_TRANCHE_STATE_REPAID');
-      final repayBody = bodies['POST /v1/bridge-tranches/t-1/repayments']!;
-      expect(repayBody['amount'], <String, dynamic>{
-        'currency': 'TRY',
-        'amount': '100000',
-        'scale': 2,
-      });
-      expect(repayBody['policy_version'], 'v1');
-      expect(repayBody['idempotency_key'], isNotEmpty);
-    },
-  );
+    final repaid = await client.repayBridgeTranche(
+      trancheId: 't-1',
+      amount: money,
+      policyVersion: 'v1',
+    );
+    expect(repaid.state, 'BRIDGE_TRANCHE_STATE_REPAID');
+    final repayBody = bodies['POST /v1/bridge-tranches/t-1/repayments']!;
+    expect(repayBody['amount'], <String, dynamic>{
+      'currency': 'TRY',
+      'amount': '100000',
+      'scale': 2,
+    });
+    expect(repayBody['policy_version'], 'v1');
+    expect(repayBody['idempotency_key'], isNotEmpty);
+
+    final settledExit = await client.settleExitInstallment(
+      exitId: 'exit-1',
+      installmentNo: 1,
+    );
+    expect(settledExit.state, 'EXIT_STATE_SETTLED');
+    expect(settledExit.installments.single.status, 'INSTALLMENT_STATUS_PAID');
+    expect(settledExit.paidAmount.amount, 100000);
+    expect(
+      bodies['POST /v1/exits/exit-1/installments/1/settle']!['idempotency_key'],
+      isNotEmpty,
+    );
+  });
 
   test('lists audit logs and policy eval traces with filters', () async {
     final requested = <Uri>[];
