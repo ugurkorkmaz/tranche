@@ -516,7 +516,7 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 		var result pool.AcceleratedPlanResult
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			result, err = pool.PlanAccelerated(ctx, tx, engine, input)
+			result, err = pool.PlanAccelerated(ctx, tx, engine, pool.StubCollateralGate{}, input)
 			return err
 		})
 		if err != nil {
@@ -546,7 +546,7 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 		var replay pool.AcceleratedPlanResult
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			replay, err = pool.PlanAccelerated(ctx, tx, engine, input)
+			replay, err = pool.PlanAccelerated(ctx, tx, engine, pool.StubCollateralGate{}, input)
 			return err
 		})
 		if err != nil {
@@ -567,7 +567,7 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 		var rejected pool.AcceleratedPlanResult
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			rejected, err = pool.PlanAccelerated(ctx, tx, engine, rejectedInput)
+			rejected, err = pool.PlanAccelerated(ctx, tx, engine, pool.StubCollateralGate{}, rejectedInput)
 			return err
 		})
 		if err != nil {
@@ -583,10 +583,31 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 		assertPoolCount(t, ctx, db, "rejected allocations", 0,
 			`SELECT count(*) FROM pool.allocations WHERE quota_id = $1::uuid AND period = 5`, unqualifiedQuota.ID)
 
+		gateErr := errors.New("collateral is missing for accelerated delivery")
+		gateInput := input
+		gateInput.IdempotencyKey = "accelerated-gate-reject"
+		gateInput.Period = 6
+		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+			_, err := pool.PlanAccelerated(
+				ctx, tx, engine, rejectingDeliveryCollateralGate{err: gateErr}, gateInput,
+			)
+			return err
+		})
+		if !errors.Is(err, pool.ErrCollateralNotVerified) || !errors.Is(err, gateErr) {
+			t.Fatalf("accelerated gate error = %v, want ErrCollateralNotVerified wrapping gate error", err)
+		}
+		assertPoolCount(t, ctx, db, "gate rejection allocations", 0,
+			`SELECT count(*) FROM pool.allocations WHERE quota_id = $1::uuid AND period = 6`, qualifiedQuota.ID)
+		assertPoolCount(t, ctx, db, "gate rejection trace rolled back", 2,
+			`SELECT count(*) FROM policy.eval_traces WHERE policy_key = $1`, policyKey)
+		assertPoolCount(t, ctx, db, "gate rejection idempotency claim rolled back", 0,
+			`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = $2`,
+			pool.ScopePlanAccelerated, gateInput.IdempotencyKey)
+
 		conflicting := input
 		conflicting.AvailablePoolCash = 50000
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
-			_, err := pool.PlanAccelerated(ctx, tx, engine, conflicting)
+			_, err := pool.PlanAccelerated(ctx, tx, engine, pool.StubCollateralGate{}, conflicting)
 			return err
 		})
 		if !errors.Is(err, ledger.ErrIdempotencyConflict) {

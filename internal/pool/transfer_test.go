@@ -601,6 +601,7 @@ func TestTransferQuota(t *testing.T) {
 }
 
 type recordingCollateralGate struct {
+	pool.StubCollateralGate
 	calls int
 	last  pool.CollateralCheckInput
 	err   error

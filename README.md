@@ -15,8 +15,9 @@ allocation plans, seeded lottery draws, sequential/split planning, accelerated
 policy delivery, immutable quota revisions, early-exit plans, quota transfers
 with a collateral gate port, liquidity primitives, the period-close waterfall
 with repayment priority and conservation checks, collateral, valuation, and
-lien primitives, and collateral default escalation with audited actions. The
-real collateral gate, runtime, API, and simulator are next.
+lien primitives, collateral default escalation with audited actions, and the
+real collateral gate wired into pool delivery, transfer, and exit checks.
+Runtime, API, and simulator are next.
 
 ## Development
 

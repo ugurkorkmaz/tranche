@@ -17,13 +17,16 @@ import (
 // PlanAccelerated evaluates an accelerated-delivery policy rule inside a
 // caller-owned command transaction. Approved rules create and persist a
 // hold-funded allocation; rejected rules write only the evaluation trace.
-func PlanAccelerated(ctx context.Context, tx *database.Tx, engine *policy.Engine, input AcceleratedPlanInput) (AcceleratedPlanResult, error) {
+func PlanAccelerated(ctx context.Context, tx *database.Tx, engine *policy.Engine, gate CollateralGate, input AcceleratedPlanInput) (AcceleratedPlanResult, error) {
 	ledgerTx, poolTx, err := poolScopes(tx)
 	if err != nil {
 		return AcceleratedPlanResult{}, err
 	}
 	if engine == nil {
 		return AcceleratedPlanResult{}, fmt.Errorf("%w: policy engine is required", ErrInvalidInput)
+	}
+	if gate == nil {
+		return AcceleratedPlanResult{}, fmt.Errorf("%w: collateral gate is required", ErrInvalidInput)
 	}
 	key, err := validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
@@ -152,6 +155,14 @@ func PlanAccelerated(ctx context.Context, tx *database.Tx, engine *policy.Engine
 			return AcceleratedPlanResult{}, err
 		}
 		return result, nil
+	}
+	if err := gate.VerifyDeliveryCollateral(ctx, tx, DeliveryCollateralCheckInput{
+		Pool:   parentPool,
+		Quota:  quota,
+		Period: input.Period,
+		Amount: quota.TargetAmount,
+	}); err != nil {
+		return AcceleratedPlanResult{}, fmt.Errorf("%w: %w", ErrCollateralNotVerified, err)
 	}
 
 	plan, err := validateAllocationPlan(AllocationPlan{

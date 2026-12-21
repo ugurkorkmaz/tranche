@@ -369,7 +369,7 @@ func TestEarlyExit(t *testing.T) {
 		}
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			installmentExit, err = pool.RequestExit(ctx, tx, input)
+			installmentExit, err = pool.RequestExit(ctx, tx, pool.StubCollateralGate{}, input)
 			return err
 		})
 		if err != nil {
@@ -398,7 +398,7 @@ func TestEarlyExit(t *testing.T) {
 		var replay pool.Exit
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			replay, err = pool.RequestExit(ctx, tx, input)
+			replay, err = pool.RequestExit(ctx, tx, pool.StubCollateralGate{}, input)
 			return err
 		})
 		if err != nil {
@@ -416,7 +416,7 @@ func TestEarlyExit(t *testing.T) {
 		conflicting.WithheldAmount = 400
 		conflicting.SettlementAmount = 4600
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
-			_, err := pool.RequestExit(ctx, tx, conflicting)
+			_, err := pool.RequestExit(ctx, tx, pool.StubCollateralGate{}, conflicting)
 			return err
 		})
 		if !errors.Is(err, ledger.ErrIdempotencyConflict) {
@@ -426,7 +426,7 @@ func TestEarlyExit(t *testing.T) {
 		duplicate := input
 		duplicate.IdempotencyKey = "exit-installments-duplicate"
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
-			_, err := pool.RequestExit(ctx, tx, duplicate)
+			_, err := pool.RequestExit(ctx, tx, pool.StubCollateralGate{}, duplicate)
 			return err
 		})
 		if !errors.Is(err, pool.ErrExitInProgress) {
@@ -556,7 +556,7 @@ func TestEarlyExit(t *testing.T) {
 		var exit pool.Exit
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			exit, err = pool.RequestExit(ctx, tx, input)
+			exit, err = pool.RequestExit(ctx, tx, pool.StubCollateralGate{}, input)
 			return err
 		})
 		if err != nil {
@@ -585,7 +585,7 @@ func TestEarlyExit(t *testing.T) {
 		var exit pool.Exit
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			exit, err = pool.RequestExit(ctx, tx, pool.RequestExitInput{
+			exit, err = pool.RequestExit(ctx, tx, pool.StubCollateralGate{}, pool.RequestExitInput{
 				IdempotencyKey:     "exit-liquidity",
 				QuotaID:            liquidityQuota.ID,
 				SettlementMode:     pool.SettlementModeInstallments,
@@ -679,7 +679,7 @@ func TestEarlyExit(t *testing.T) {
 			input.IdempotencyKey = "exit-bad-" + string(rune('a'+i))
 			tc.mutate(&input)
 			err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-				_, err := pool.RequestExit(ctx, tx, input)
+				_, err := pool.RequestExit(ctx, tx, pool.StubCollateralGate{}, input)
 				return err
 			})
 			if !errors.Is(err, tc.want) {

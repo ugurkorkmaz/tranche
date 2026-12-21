@@ -68,6 +68,10 @@ var (
 	ErrDefaultInProgress = errors.New("collateral: default already in progress")
 	// ErrInvalidAction means a default action type or field is not valid.
 	ErrInvalidAction = errors.New("collateral: invalid default action")
+	// ErrCollateralRequired means required pledged lien coverage is missing.
+	ErrCollateralRequired = errors.New("collateral: required collateral is missing")
+	// ErrCollateralBlocked means collateral or defaults block the operation.
+	ErrCollateralBlocked = errors.New("collateral: collateral must be released or settled")
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
