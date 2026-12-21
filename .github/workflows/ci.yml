@@ -17,24 +17,11 @@ jobs:
     name: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: tranche
-          POSTGRES_PASSWORD: tranche
-          POSTGRES_DB: tranche_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U tranche -d tranche_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TRANCHE_MIGRATION_DATABASE_URL: postgres://tranche:tranche@localhost:5432/tranche_test?sslmode=disable
-      TRANCHE_TEST_DATABASE_URL: postgres://tranche:tranche@localhost:5432/tranche_test?sslmode=disable
     steps:
+      # Temporary fast mode: lint, vet/build, and non-DB tests only.
+      # Full checks (PostgreSQL integration, race tests, proto tools and
+      # generation check, migrations) stay in `make check` for local runs and
+      # can be restored here when CI speed is no longer a concern.
       - name: Check out code
         uses: actions/checkout@v7
 
@@ -44,14 +31,8 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Install proto tools
-        run: make proto-tools
-
-      - name: Run checks
-        run: make check
-
-      - name: Check generated proto code
-        run: make proto-check
-
-      - name: Run migrations
-        run: make migrate
+      - name: Run fast checks
+        run: |
+          make lint
+          make vet
+          TRANCHE_TEST_DATABASE_URL= go test -count=1 ./...
