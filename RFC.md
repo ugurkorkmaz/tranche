@@ -3,7 +3,7 @@
 * **Proje Adı:** `tranche`
 * **Durum:** Kilitlendi / Onaylı (Kod, DDL ve `.proto` öncesi referans sözleşme)
 * **Hedef:** Açık kaynak, kendi altyapısında (self-hosted) çalışan, demo modunda kendi kendine yeten tasarruf finansman ve sıralı havuz çekirdeği
-* **Teknoloji Yığını:** Go, PostgreSQL, gRPC, gRPC-Gateway, Flutter, `cel-go`
+* **Teknoloji Yığını:** Go, PostgreSQL, gRPC, gRPC-Gateway, `cel-go`
 * **Mimari Tip:** Tek kuruluşlu (single-org) **modüler monolit** + **modül başına izole PostgreSQL şeması** (Temporal, K3s ve mikroservis yükü dışarıda)
 
 ---
@@ -25,7 +25,7 @@ Sistem "basit bir banka klonu" değildir. Asıl odağı; katılımcı havuzları
 * **Çekirdek teminat ve temerrüt:** Teslimat öncesi/sonrası teminat, ipotek/bloke durumları, gecikme takibi ve yaptırım akışı.
 * **Esnek politika motoru:** `cel-go` ile sandboxed, versiyonlu ve danışman/yönetici tarafından yapılandırılabilir kural değerlendirme.
 * **Demo ve simülasyon modu:** Sanal saat (`tick`/`fast_forward`), sentetik katılımcı profilleri, deterministik seed, stres senaryoları ve invariant denetimi.
-* **İstemci ve API:** gRPC iç/servis kontratı, gRPC-Gateway REST/JSON katmanı, Flutter üye/operatör/simülasyon arayüzü.
+* **İstemci ve API:** gRPC iç/servis kontratı, gRPC-Gateway REST/JSON katmanı.
 
 ### 2.2 Bilinçli Kapsam Dışı (v1.0.0)
 * Hukuki lisans yönetimi, e-Devlet entegrasyonu, KYC/kimlik doğrulama, ıslak/e-imza.
@@ -176,5 +176,5 @@ Tüm ince kurallar koda gömülmez; `cel-go` politikaları ve operasyonel parame
 * **Çekirdek mutabakat:** `SUM(debit) == SUM(credit)` ve para birimi bazlı defter kapanışında **tolerans sıfırdır (0)**.
 * **İzinli sapma kapsamı:** Yalnızca dış adaptör/takas gecikmesindeki `SETTLEMENT_PENDING` kalemleri ve açıkça etiketlenmiş mikro `rounding_drift` farkları. Eşik aşımında kapanış durur, `reconciliation_drift` alarmı üretilir ve kayıt operatör incelemesine düşer.
 * **Demo Runner:** Sanal saat üzerinden 24/60/120 aylık gruplar açar; düzenli ödeme, gecikme dalgası, erken çıkış ve revizyon olaylarını tetikler; her dönem sonunda invariant kontrolü çalıştırır. Simülasyon uçları konfigürasyon/derleme düzeyinde kapatılabilir ve ayrı veritabanında izole edilir.
-* **API ve istemci:** Tek `.proto` kaynağından gRPC ve gRPC-Gateway üretilir; tüm mutasyonlarda `idempotency_key` zorunludur. Flutter istemcisi katılımcı, operatör ve simülasyon görünümlerini sunar.
+* **API ve istemci:** Tek `.proto` kaynağından gRPC ve gRPC-Gateway üretilir; tüm mutasyonlarda `idempotency_key` zorunludur.
 * **Güvenlik ve kurtarma:** mTLS (gRPC), OIDC/JWT (Gateway), RBAC, hassas alan şifreleme, imzalı politika anlık görüntüleri, PostgreSQL PITR ve transactional outbox replay.

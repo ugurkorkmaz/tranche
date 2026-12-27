@@ -56,9 +56,7 @@ func TestConfigFromEnv(t *testing.T) {
 		cfg.RequestTimeout != 15*time.Second || cfg.DemoMode ||
 		cfg.SimDatabaseURL != "" ||
 		cfg.AuthMode != api.AuthModeDisabled ||
-		len(cfg.CORSAllowedOrigins) != 2 ||
-		cfg.CORSAllowedOrigins[0] != "http://localhost:3000" ||
-		cfg.CORSAllowedOrigins[1] != "http://127.0.0.1:3000" {
+		len(cfg.CORSAllowedOrigins) != 0 {
 		t.Errorf("default config = %+v", cfg)
 	}
 

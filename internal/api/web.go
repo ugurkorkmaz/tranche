@@ -1,57 +1,9 @@
 package api
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
-
-	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 )
-
-type clientConfigResponse struct {
-	APIVersion         string `json:"api_version"`
-	AuthMode           string `json:"auth_mode"`
-	DemoMode           bool   `json:"demo_mode"`
-	GitHubOAuthEnabled bool   `json:"github_oauth_enabled"`
-	GitHubLoginURL     string `json:"github_login_url,omitempty"`
-}
-
-// registerClientConfigRoute serves public, read-only metadata that browser
-// clients need before they call authenticated API methods.
-func registerClientConfigRoute(mux *runtime.ServeMux, cfg Config) error {
-	authMode := strings.ToLower(strings.TrimSpace(cfg.AuthMode))
-	if authMode == "" {
-		authMode = AuthModeDisabled
-	}
-	oauthSettings, err := newGitHubOAuthSettings(cfg)
-	if err != nil {
-		return err
-	}
-	githubEnabled := oauthSettings != nil
-	githubLoginURL := ""
-	if githubEnabled {
-		githubLoginURL = "/v1/auth/github/login"
-	}
-	payload, err := json.Marshal(clientConfigResponse{
-		APIVersion:         "v1",
-		AuthMode:           authMode,
-		DemoMode:           cfg.DemoMode,
-		GitHubOAuthEnabled: githubEnabled,
-		GitHubLoginURL:     githubLoginURL,
-	})
-	if err != nil {
-		return fmt.Errorf("api: encode client config: %w", err)
-	}
-	if err := mux.HandlePath(http.MethodGet, "/v1/client-config", func(w http.ResponseWriter, _ *http.Request, _ map[string]string) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(payload)
-	}); err != nil {
-		return fmt.Errorf("api: register client config route: %w", err)
-	}
-	return nil
-}
 
 type corsPolicy struct {
 	allowAll bool
