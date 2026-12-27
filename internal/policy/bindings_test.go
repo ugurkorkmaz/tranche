@@ -237,7 +237,7 @@ func TestPolicyBindingsIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("replay set binding: %v", err)
 		}
-		if !replay.Replayed || replay.PolicyVersionID != live1.ID || replay.CreatedAt != created.CreatedAt {
+		if !replay.Replayed || replay.PolicyVersionID != live1.ID || !replay.CreatedAt.Equal(created.CreatedAt) {
 			t.Errorf("replay binding = %+v, want stored result marked replayed", replay)
 		}
 		assertPolicyCount(t, ctx, db, "audit rows after bind+replay", 1,
