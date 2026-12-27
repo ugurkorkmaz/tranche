@@ -3,7 +3,7 @@
 `internal/runtime` owns the `runtime` schema. M3-4 covers the virtual clock,
 branches, audit log writes, and a PostgreSQL-backed state machine. M3-5 adds
 transactional outbox events, lease-based claims, the outbox worker, retry and
-replay commands, plus basic `sim_runs` lifecycle commands.
+replay commands.
 
 ## Virtual clock
 
@@ -55,7 +55,9 @@ it as `RuntimeService.ListAuditLogs` (`GET /v1/audit-logs`) for operators.
 
 - validates `machine_key`, entity UUID, non-empty `to_state`, and JSON metadata
 - rejects `from_state == to_state`
-- locks the current row in `runtime.entity_states` and requires its state to
+- takes a transaction-scoped advisory lock per `(machine_key, entity_id)` so
+  concurrent first transitions (absent row) and transitions serialize, then
+  locks the current row in `runtime.entity_states` and requires its state to
   equal `from_state` (or no row and empty `from_state` for the first step)
 - upserts `runtime.entity_states` with the new state, policy version, and
   reason code
@@ -93,9 +95,12 @@ the claim, sets `published_at`, and clears claim fields. Otherwise it returns
 retry by moving `available_at` forward as `PENDING` or marks the event `FAILED`
 once `attempts >= max_attempts`.
 
-`ReplayOutboxEvent` requeues one event as `PENDING`, clears claims, published
-time, and last error, and uses ledger idempotency scope
-`runtime.replay_outbox_event`. `GetOutboxEvent` reads one event by event id.
+`ReplayOutboxEvent` requeues one event as `PENDING` with a fresh retry budget
+(`attempts` reset to 0), clears expired claims, published time, and last error,
+and uses ledger idempotency scope `runtime.replay_outbox_event`. Replay is
+rejected with `ErrOutboxClaimActive` while a non-expired worker claim is
+active; only expired claims are cleared. `GetOutboxEvent` reads one event by
+event id.
 
 Delivery is at-least-once: a worker that crashes after claiming leaves a lease
 that expires so another worker can reclaim the event; consumers should be
@@ -114,24 +119,6 @@ records either `CompleteOutboxEvent` or `FailOutboxEvent` in separate
 transactions. Zero values default to batch size 10, lease TTL 30 seconds, and
 max attempts 5; owner and handler are required.
 
-## Simulation runs
-
-`CreateSimRun` queues a `PENDING` run with name, seed, and scenario
-(idempotency scope `runtime.create_sim_run`). `StartSimRun` moves `PENDING` to
-`RUNNING`, stamps `started_at`, and records the caller clock or current virtual
-clock as `clock_at`. `FinishSimRun` moves `RUNNING` to `COMPLETED` or `FAILED`,
-stamps `finished_at`, stores the invariant report JSON, and preserves or
-updates `clock_at`. `GetSimRun` reads one run. The public RPCs for simulation
-run lifecycle require demo mode; outside demo mode they fail with
-`PERMISSION_DENIED` and code `DEMO_MODE_DISABLED`.
-
-The deterministic scenario engine lives in `internal/simulator` and runs through
-`tranche simulate` or the demo-gated `RunCampaignStudio` API against the
-isolated simulation database, never writing simulator rows to the main API
-database. See [docs/simulator.md](./simulator.md) for scenarios, campaign
-parameters, invariants, and the isolated database gate.
-
 ## Scope boundary
 
-This slice does not implement automatic outbox emission from domain commands
-or the simulation scenario engine.
+This slice does not implement automatic outbox emission from domain commands.

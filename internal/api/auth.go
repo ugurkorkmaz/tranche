@@ -12,10 +12,15 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/metadata"
+
+	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/pool"
 )
 
 const (
@@ -48,8 +53,9 @@ const (
 
 // Identity is the authenticated caller.
 type Identity struct {
-	Subject string `json:"subject"`
-	Roles   []Role `json:"roles"`
+	Subject       string `json:"subject"`
+	ParticipantID string `json:"participant_id,omitempty"`
+	Roles         []Role `json:"roles"`
 }
 
 func roleRank(role Role) int {
@@ -178,14 +184,15 @@ type jwtHeader struct {
 }
 
 type jwtClaims struct {
-	Subject   string          `json:"sub"`
-	Issuer    string          `json:"iss"`
-	Audience  json.RawMessage `json:"aud"`
-	Expires   *float64        `json:"exp"`
-	NotBefore *float64        `json:"nbf"`
-	IssuedAt  *float64        `json:"iat"`
-	Roles     []string        `json:"roles"`
-	Role      string          `json:"role"`
+	Subject       string          `json:"sub"`
+	ParticipantID string          `json:"participant_id"`
+	Issuer        string          `json:"iss"`
+	Audience      json.RawMessage `json:"aud"`
+	Expires       *float64        `json:"exp"`
+	NotBefore     *float64        `json:"nbf"`
+	IssuedAt      *float64        `json:"iat"`
+	Roles         []string        `json:"roles"`
+	Role          string          `json:"role"`
 }
 
 // Authenticate verifies a compact JWT bearer token.
@@ -259,6 +266,10 @@ func (a *jwtAuthenticator) Authenticate(_ context.Context, token string) (Identi
 	if subject == "" {
 		return Identity{}, fmt.Errorf("%w: token sub is required", ErrUnauthenticated)
 	}
+	participantID := strings.TrimSpace(claims.ParticipantID)
+	if participantID != "" && !isValidUUID(participantID) {
+		return Identity{}, fmt.Errorf("%w: token participant_id must be a UUID", ErrUnauthenticated)
+	}
 
 	seen := make(map[Role]bool)
 	roles := make([]Role, 0)
@@ -276,7 +287,128 @@ func (a *jwtAuthenticator) Authenticate(_ context.Context, token string) (Identi
 	if claims.Role != "" {
 		addRole(claims.Role)
 	}
-	return Identity{Subject: subject, Roles: roles}, nil
+	identity := Identity{Subject: subject, ParticipantID: participantID, Roles: roles}
+	if identity.Allows(RoleMember) && !identity.Allows(RoleOperator) && participantID == "" {
+		return Identity{}, fmt.Errorf("%w: token participant_id is required", ErrUnauthenticated)
+	}
+	return identity, nil
+}
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+func isValidUUID(value string) bool {
+	return uuidPattern.MatchString(value)
+}
+
+// quotaAccessParticipant returns the participant id that quota-scoped operations
+// must be restricted to. Enforcement applies to member-only identities; auth-disabled
+// requests and operator/admin identities may access any participant's quota.
+func quotaAccessParticipant(ctx context.Context) (participantID string, enforced bool, err error) {
+	identity, ok := IdentityFromContext(ctx)
+	if !ok || identity.Allows(RoleOperator) {
+		return "", false, nil
+	}
+	participantID = strings.TrimSpace(identity.ParticipantID)
+	if participantID == "" {
+		return "", true, fmt.Errorf("%w: participant_id claim is required", ErrPermissionDenied)
+	}
+	return participantID, true, nil
+}
+
+func requireParticipantAccess(ctx context.Context, ownerParticipantID string) error {
+	participantID, enforced, err := quotaAccessParticipant(ctx)
+	if err != nil || !enforced {
+		return err
+	}
+	if !strings.EqualFold(strings.TrimSpace(ownerParticipantID), participantID) {
+		return fmt.Errorf("%w: quota belongs to another participant", ErrPermissionDenied)
+	}
+	return nil
+}
+
+func loadQuotaOwner(ctx context.Context, tx *database.Tx, quotaID string, forUpdate bool) (string, error) {
+	quotaID = strings.TrimSpace(quotaID)
+	if !isValidUUID(quotaID) {
+		return "", fmt.Errorf("%w: quota_id must be a UUID", ErrInvalidInput)
+	}
+	if tx == nil {
+		return "", fmt.Errorf("%w: transaction is nil", ErrInvalidInput)
+	}
+	poolTx, err := tx.Scoped(database.Pool)
+	if err != nil {
+		return "", err
+	}
+	query := `SELECT participant_id::text FROM quotas WHERE id = $1::uuid`
+	if forUpdate {
+		query += ` FOR UPDATE`
+	}
+	var owner string
+	if err := poolTx.QueryRow(ctx, query, quotaID).Scan(&owner); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", fmt.Errorf("%w: %s", pool.ErrQuotaNotFound, quotaID)
+		}
+		return "", fmt.Errorf("api: load quota owner: %w", err)
+	}
+	return owner, nil
+}
+
+// requireQuotaAccess enforces quota ownership for member tokens on both read
+// and mutation paths when auth is enabled.
+func requireQuotaAccess(ctx context.Context, tx *database.Tx, quotaID string) error {
+	participantID, enforced, err := quotaAccessParticipant(ctx)
+	if err != nil || !enforced {
+		return err
+	}
+	owner, err := loadQuotaOwner(ctx, tx, quotaID, false)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(owner, participantID) {
+		return fmt.Errorf("%w: quota belongs to another participant", ErrPermissionDenied)
+	}
+	return nil
+}
+
+func ownedQuotaSet(ctx context.Context, tx *database.Tx, participantID string) (map[string]bool, error) {
+	if tx == nil {
+		return nil, fmt.Errorf("%w: transaction is nil", ErrInvalidInput)
+	}
+	poolTx, err := tx.Scoped(database.Pool)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := poolTx.Query(ctx, `
+		SELECT id::text FROM quotas WHERE participant_id = $1::uuid`, participantID)
+	if err != nil {
+		return nil, fmt.Errorf("api: list owned quotas: %w", err)
+	}
+	defer rows.Close()
+	owned := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("api: scan owned quota: %w", err)
+		}
+		owned[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("api: iterate owned quotas: %w", err)
+	}
+	return owned, nil
+}
+
+// allowedQuotaSet returns the member's quota ownership filter when enforcement
+// applies. The boolean is false for operator/admin and auth-disabled callers.
+func allowedQuotaSet(ctx context.Context, tx *database.Tx) (map[string]bool, bool, error) {
+	participantID, enforced, err := quotaAccessParticipant(ctx)
+	if err != nil || !enforced {
+		return nil, false, err
+	}
+	owned, err := ownedQuotaSet(ctx, tx, participantID)
+	if err != nil {
+		return nil, true, err
+	}
+	return owned, true, nil
 }
 
 func parseAudience(raw json.RawMessage) ([]string, error) {
@@ -324,10 +456,11 @@ func bearerTokenFromContext(ctx context.Context) (string, error) {
 }
 
 var methodPermissions = map[string]Role{
-	"/tranche.ledger.v1.LedgerService/PostTransaction":    RoleOperator,
-	"/tranche.ledger.v1.LedgerService/GetTransaction":     RoleOperator,
-	"/tranche.ledger.v1.LedgerService/ListAccounts":       RoleOperator,
-	"/tranche.ledger.v1.LedgerService/ReverseTransaction": RoleOperator,
+	"/tranche.ledger.v1.LedgerService/PostTransaction":        RoleOperator,
+	"/tranche.ledger.v1.LedgerService/GetTransaction":         RoleOperator,
+	"/tranche.ledger.v1.LedgerService/ListAccounts":           RoleOperator,
+	"/tranche.ledger.v1.LedgerService/ReverseTransaction":     RoleOperator,
+	"/tranche.ledger.v1.LedgerService/InitializePoolBaseline": RoleAdmin,
 
 	"/tranche.pool.v1.PoolService/CreatePool":            RoleOperator,
 	"/tranche.pool.v1.PoolService/GetPool":               RoleMember,
@@ -391,28 +524,21 @@ var methodPermissions = map[string]Role{
 	"/tranche.policy.v1.PolicyService/ActivatePolicyVersion": RoleAdmin,
 	"/tranche.policy.v1.PolicyService/Eval":                  RoleOperator,
 	"/tranche.policy.v1.PolicyService/ListEvalTraces":        RoleOperator,
+	"/tranche.policy.v1.PolicyService/SetPolicyBinding":      RoleAdmin,
+	"/tranche.policy.v1.PolicyService/GetPolicyBinding":      RoleOperator,
+	"/tranche.policy.v1.PolicyService/ListPolicyBindings":    RoleOperator,
 
 	"/tranche.runtime.v1.RuntimeService/GetVirtualClock":     RoleMember,
 	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/CreateBranch":        RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ListBranches":        RoleMember,
-	"/tranche.runtime.v1.RuntimeService/CreateSimRun":        RoleOperator,
-	"/tranche.runtime.v1.RuntimeService/StartSimRun":         RoleOperator,
-	"/tranche.runtime.v1.RuntimeService/FinishSimRun":        RoleOperator,
-	"/tranche.runtime.v1.RuntimeService/GetSimRun":           RoleMember,
 	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":      RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ListAuditLogs":       RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ReplayOutboxEvent":   RoleOperator,
-	"/tranche.runtime.v1.RuntimeService/RunCampaignStudio":   RoleOperator,
 }
 
 var demoMethods = map[string]bool{
 	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": true,
-	"/tranche.runtime.v1.RuntimeService/CreateSimRun":        true,
-	"/tranche.runtime.v1.RuntimeService/StartSimRun":         true,
-	"/tranche.runtime.v1.RuntimeService/FinishSimRun":        true,
-	"/tranche.runtime.v1.RuntimeService/GetSimRun":           true,
-	"/tranche.runtime.v1.RuntimeService/RunCampaignStudio":   true,
 }
 
 // RequiredRoleForMethod returns the minimum role for a proto method.

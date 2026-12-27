@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	liquidityv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1"
+	liquidityv1 "github.com/ugurkorkmaz/tranche/internal/contracts/liquidity/v1"
 	"github.com/ugurkorkmaz/tranche/internal/liquidity"
 )
 
@@ -202,23 +202,28 @@ func (h *LiquidityHandler) ClosePeriod(ctx context.Context, req *liquidityv1.Clo
 		return nil, err
 	}
 	response := &liquidityv1.ClosePeriodResponse{
-		PoolId:          result.PoolID,
-		Period:          result.Period,
-		Currency:        protoCurrency(result.Currency, result.Scale),
-		PolicyVersion:   result.PolicyVersion,
-		ReserveUsed:     result.ReserveUsed,
-		ReserveRefilled: result.ReserveRefilled,
-		BridgeDrawn:     result.BridgeDrawn,
-		BridgeRepaid:    result.BridgeRepaid,
-		BridgeFeesPaid:  result.BridgeFeesPaid,
-		Payouts:         result.Payouts,
-		ClosingCash:     result.ClosingCash,
+		PoolId:                result.PoolID,
+		Period:                result.Period,
+		Currency:              protoCurrency(result.Currency, result.Scale),
+		PolicyVersion:         result.PolicyVersion,
+		OpeningCash:           result.OpeningCash,
+		CashIn:                result.CashIn,
+		ExitsPaid:             result.ExitsPaid,
+		ExitWithheldToReserve: result.ExitWithheldToReserve,
+		ReserveUsed:           result.ReserveUsed,
+		ReserveRefilled:       result.ReserveRefilled,
+		BridgeDrawn:           result.BridgeDrawn,
+		BridgeRepaid:          result.BridgeRepaid,
+		BridgeFeesPaid:        result.BridgeFeesPaid,
+		Payouts:               result.Payouts,
+		ClosingCash:           result.ClosingCash,
 		Conservation: &liquidityv1.ConservationReport{
 			PoolId: result.Conservation.PoolID, Period: result.Conservation.Period,
 			Currency:    protoCurrency(result.Conservation.Currency, result.Conservation.Scale),
 			OpeningCash: result.Conservation.OpeningCash, CashIn: result.Conservation.CashIn,
 			ReserveUsed: result.Conservation.ReserveUsed, BridgeDrawn: result.Conservation.BridgeDrawn,
-			ExitsPaid: result.Conservation.ExitsPaid, Payouts: result.Conservation.Payouts,
+			ExitsPaid: result.Conservation.ExitsPaid, ExitWithheldToReserve: result.Conservation.ExitWithheldToReserve,
+			Payouts:      result.Conservation.Payouts,
 			BridgeRepaid: result.Conservation.BridgeRepaid, BridgeFeesPaid: result.Conservation.BridgeFeesPaid,
 			ReserveRefilled: result.Conservation.ReserveRefilled, ClosingCash: result.Conservation.ClosingCash,
 			Difference: result.Conservation.Difference, Balanced: result.Conservation.Balanced,

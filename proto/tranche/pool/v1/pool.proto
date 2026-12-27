@@ -10,7 +10,7 @@ syntax = "proto3";
 
 package tranche.pool.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1;poolv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1;poolv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
@@ -731,8 +731,9 @@ message AllocationPlan {
   FundingMix funding_mix = 4 [(google.api.field_behavior) = REQUIRED];
   // Ordered conditions and decision details for this plan.
   repeated AllocationCondition conditions = 5;
-  // Policy version label attached to this plan. It must be non-empty.
-  string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+  // Deprecated and ignored as authority. The server writes the bound policy
+  // version label from its own evaluation into the stored allocation plan.
+  string policy_version = 6;
   // Reason code that explains the plan or its latest decision. It must not be
   // UNSPECIFIED.
   tranche.common.v1.ReasonCode reason_code = 7;
@@ -1054,6 +1055,9 @@ message CreateAllocationRequest {
 message CreateAllocationResponse {
   // Allocation in DRAFT state.
   PoolAllocation allocation = 1;
+  // Identifier of the immutable bound policy evaluation trace that approved
+  // this allocation.
+  string evaluation_trace_id = 2;
 }
 
 // Request to revise future quota terms.
@@ -1073,10 +1077,9 @@ message ReviseQuotaRequest {
   // New term length in months. It must be positive and at least
   // effective_period.
   int32 new_term_months = 6 [(google.api.field_behavior) = REQUIRED];
-  // Policy version label supplied by the caller. It must be non-empty in the
-  // request; the current handler copies the quota policy_version to the stored
-  // revision.
-  string policy_version = 7 [(google.api.field_behavior) = REQUIRED];
+  // Deprecated and ignored as authority. The server writes the bound policy
+  // version label from its own evaluation into the stored revision.
+  string policy_version = 7;
 }
 
 // Response with the immutable revision and updated quota.
@@ -1085,6 +1088,9 @@ message ReviseQuotaResponse {
   QuotaRevision revision = 1;
   // Quota after the revision was applied.
   Quota quota = 2;
+  // Identifier of the immutable bound policy evaluation trace that approved
+  // this revision.
+  string evaluation_trace_id = 3;
 }
 
 // Request to create an early-exit plan from paid-in principal.
@@ -1154,10 +1160,9 @@ message TransferQuotaRequest {
   tranche.common.v1.Money transfer_fee = 4 [(google.api.field_behavior) = REQUIRED];
   // Party that pays the transfer fee.
   TransferFeePayer fee_payer = 5 [(google.api.field_behavior) = REQUIRED];
-  // Policy version label supplied by the caller. It must be non-empty in the
-  // request; the current handler copies the quota policy_version to the
-  // transfer.
-  string policy_version = 6 [(google.api.field_behavior) = REQUIRED];
+  // Deprecated and ignored as authority. The server writes the bound policy
+  // version label from its own evaluation into the stored transfer.
+  string policy_version = 6;
 }
 
 // Response with the completed transfer and updated quota.
@@ -1168,6 +1173,9 @@ message TransferQuotaResponse {
   // Quota with the new participant_id and the same quota id and operational
   // state.
   Quota quota = 2;
+  // Identifier of the immutable bound policy evaluation trace that approved
+  // this transfer.
+  string evaluation_trace_id = 3;
 }
 
 // One planned installment in a quota schedule.
@@ -1431,7 +1439,7 @@ enum CampaignStatus {
   CAMPAIGN_STATUS_UNSPECIFIED = 0;
   // The campaign is editable and not yet available for selection.
   CAMPAIGN_STATUS_DRAFT = 1;
-  // The campaign is available for simulation and pool setup.
+  // The campaign is available for pool setup.
   CAMPAIGN_STATUS_ACTIVE = 2;
   // The campaign is kept for history and cannot be activated again.
   CAMPAIGN_STATUS_ARCHIVED = 3;
@@ -1440,8 +1448,7 @@ enum CampaignStatus {
 // Reusable savings campaign/product definition.
 //
 // A campaign stores the term, installment, delivery strategy, permissions,
-// reserve target, and bridge assumptions used by the simulation studio and
-// future pool templates.
+// reserve target, and bridge assumptions used by pool templates.
 message Campaign {
   // Unique campaign identifier.
   string id = 1;
@@ -1466,9 +1473,9 @@ message Campaign {
   tranche.common.v1.Money target_amount = 10;
   // Target delivery period between 1 and term_months.
   int32 target_period = 11;
-  // Delivery strategy used when this campaign is simulated or instantiated.
+  // Delivery strategy used when this campaign is instantiated into a pool.
   DeliveryStrategy delivery_strategy = 12;
-  // Number of slices used by SPLIT strategy simulations, between 1 and 24.
+  // Number of slices used by SPLIT strategy pools, between 1 and 24.
   int32 split_count = 13;
   // Whether the campaign permits early exits.
   bool early_exit_allowed = 14;
@@ -1476,9 +1483,9 @@ message Campaign {
   bool transfer_allowed = 15;
   // Whether the campaign permits quota revisions.
   bool revision_allowed = 16;
-  // Reserve buffer target used for liquidity simulations.
+  // Reserve buffer target used for pool liquidity setup.
   tranche.common.v1.Money reserve_target = 17;
-  // Bridge facility cap used for liquidity simulations.
+  // Bridge facility cap used for pool liquidity setup.
   tranche.common.v1.Money bridge_cap = 18;
   // Bridge fee in basis points, between 0 and 100000.
   int32 bridge_fee_bps = 19;

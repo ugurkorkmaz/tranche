@@ -7,11 +7,11 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	ledgerv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
-	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	ledgerv1 "github.com/ugurkorkmaz/tranche/internal/contracts/ledger/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
 	"github.com/ugurkorkmaz/tranche/internal/pool"

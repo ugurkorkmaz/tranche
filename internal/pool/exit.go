@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/ledger"
 )
 
 const (
@@ -161,9 +162,10 @@ func RequestExit(ctx context.Context, tx *database.Tx, gate CollateralGate, inpu
 
 	switch mode {
 	case SettlementModeLumpSum:
-		if trigger != "" || input.MaxMonths != 0 {
-			return Exit{}, fmt.Errorf("%w: lump-sum exit cannot have a trigger or max_months", ErrInvalidExit)
-		}
+		return Exit{}, fmt.Errorf(
+			"%w: lump-sum exit settlement is not available; request INSTALLMENTS",
+			ErrInvalidExit,
+		)
 	case SettlementModeInstallments:
 		if trigger != InstallmentTriggerFixedDate &&
 			trigger != InstallmentTriggerLiquidity &&
@@ -215,11 +217,18 @@ func RequestExit(ctx context.Context, tx *database.Tx, gate CollateralGate, inpu
 		return result, nil
 	}
 
+	poolID, err := poolIDForQuota(ctx, poolTx, quotaID)
+	if err != nil {
+		return Exit{}, err
+	}
+	if _, _, err := lockPoolForCommand(ctx, poolTx, ledgerTx, poolID); err != nil {
+		return Exit{}, err
+	}
 	quota, err := loadQuota(ctx, poolTx, quotaID, true)
 	if err != nil {
 		return Exit{}, err
 	}
-	if quota.State != QuotaStateActive && quota.State != QuotaStateDelinquent && quota.State != QuotaStateDelivered {
+	if quota.State != QuotaStateActive && quota.State != QuotaStateDelivered {
 		return Exit{}, fmt.Errorf(
 			"%w: quota %s in state %s cannot request an early exit",
 			ErrInvalidExit, quota.ID, quota.State,
@@ -405,6 +414,25 @@ func SettleExitInstallment(ctx context.Context, tx *database.Tx, input SettleExi
 		return result, nil
 	}
 
+	var poolID, exitQuotaID string
+	err = poolTx.QueryRow(ctx, `
+		SELECT q.pool_id::text, e.quota_id::text
+		FROM exits e
+		JOIN quotas q ON q.id = e.quota_id
+		WHERE e.id = $1::uuid`, exitID).Scan(&poolID, &exitQuotaID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Exit{}, fmt.Errorf("%w: %s", ErrExitNotFound, exitID)
+		}
+		return Exit{}, fmt.Errorf("pool: load exit owner: %w", err)
+	}
+	if _, _, err := lockPoolForCommand(ctx, poolTx, ledgerTx, poolID); err != nil {
+		return Exit{}, err
+	}
+	yieldQuota, err := loadQuota(ctx, poolTx, exitQuotaID, true)
+	if err != nil {
+		return Exit{}, err
+	}
 	exit, err := loadExit(ctx, poolTx, exitID, true)
 	if err != nil {
 		return Exit{}, err
@@ -436,6 +464,13 @@ func SettleExitInstallment(ctx context.Context, tx *database.Tx, input SettleExi
 	if input.PaidAt != nil && !input.PaidAt.IsZero() {
 		paidAt = input.PaidAt.UTC()
 	}
+	unpaidCount := 0
+	for _, inst := range exit.Installments {
+		if inst.Status != InstallmentStatusPaid {
+			unpaidCount++
+		}
+	}
+	isFinal := unpaidCount == 1
 	if _, err := poolTx.Exec(ctx, `
 		UPDATE exit_installments
 		SET status = 'PAID', paid_at = $3, updated_at = now()
@@ -462,21 +497,58 @@ func SettleExitInstallment(ctx context.Context, tx *database.Tx, input SettleExi
 		return Exit{}, fmt.Errorf("pool: update exit after installment: %w", err)
 	}
 	if newState == ExitStateSettled {
-		quota, err := loadQuota(ctx, poolTx, exit.QuotaID, true)
-		if err != nil {
-			return Exit{}, err
-		}
-		if !CanTransitionQuotaState(quota.State, QuotaStateEarlyExitSettled) {
+		if !CanTransitionQuotaState(yieldQuota.State, QuotaStateEarlyExitSettled) {
 			return Exit{}, fmt.Errorf(
 				"%w: quota %s cannot move from %s to %s",
-				ErrInvalidTransition, quota.ID, quota.State, QuotaStateEarlyExitSettled,
+				ErrInvalidTransition, yieldQuota.ID, yieldQuota.State, QuotaStateEarlyExitSettled,
 			)
 		}
 		if _, err := poolTx.Exec(ctx, `
 			UPDATE quotas
 			SET state = $2, updated_at = now()
-			WHERE id = $1::uuid`, quota.ID, QuotaStateEarlyExitSettled); err != nil {
+			WHERE id = $1::uuid`, yieldQuota.ID, QuotaStateEarlyExitSettled); err != nil {
 			return Exit{}, fmt.Errorf("pool: settle quota early exit: %w", err)
+		}
+	}
+
+	settleAmount := installment.Amount
+	postings := []ledger.PostingInput{
+		{AccountCode: "participant_savings", Debit: settleAmount},
+	}
+	if isFinal && exit.WithheldAmount > 0 {
+		withheld := exit.WithheldAmount
+		postings[0].Debit = settleAmount + withheld
+		postings = append(postings,
+			ledger.PostingInput{AccountCode: "reserve_buffer", Debit: withheld},
+			ledger.PostingInput{AccountCode: "pool_retained_surplus", Credit: withheld},
+			ledger.PostingInput{AccountCode: "pool_cash", Credit: settleAmount + withheld},
+		)
+	} else {
+		postings = append(postings, ledger.PostingInput{AccountCode: "pool_cash", Credit: settleAmount})
+	}
+	if _, err := ledger.PostPoolTransactionInCommand(
+		ctx,
+		ledgerTx,
+		ScopeSettleExitInstallment,
+		key,
+		poolID,
+		ledger.KindEarlyExit,
+		ledger.TransactionInput{
+			Reference:     fmt.Sprintf("exit:%s:%d", exit.ID, input.InstallmentNo),
+			Description:   fmt.Sprintf("Early exit settlement %s installment %d", exit.ID, input.InstallmentNo),
+			Currency:      exit.Currency,
+			Scale:         exit.Scale,
+			PolicyVersion: exit.PolicyVersion,
+			ReasonCode:    exit.ReasonCode,
+			OccurredAt:    &paidAt,
+			Postings:      postings,
+		},
+	); err != nil {
+		return Exit{}, err
+	}
+	if isFinal && exit.WithheldAmount > 0 {
+		if err := retainExitWithheldInReserve(ctx, tx, poolID, exit); err != nil {
+			return Exit{}, err
 		}
 	}
 
@@ -488,6 +560,51 @@ func SettleExitInstallment(ctx context.Context, tx *database.Tx, input SettleExi
 		return Exit{}, err
 	}
 	return updated, nil
+}
+
+func retainExitWithheldInReserve(ctx context.Context, tx *database.Tx, poolID string, exit Exit) error {
+	liquidityTx, err := tx.Scoped(database.Liquidity)
+	if err != nil {
+		return err
+	}
+	var (
+		reserveID string
+		currency  string
+		scale     int32
+	)
+	err = liquidityTx.QueryRow(ctx, `
+		SELECT id::text, currency, amount_scale
+		FROM reserves
+		WHERE pool_id = $1::uuid
+		FOR UPDATE`, poolID).Scan(&reserveID, &currency, &scale)
+	switch {
+	case err == nil:
+		if currency != exit.Currency || scale != exit.Scale {
+			return fmt.Errorf(
+				"%w: reserve currency/scale %s/%d does not match exit %s/%d",
+				ErrInvalidExit, currency, scale, exit.Currency, exit.Scale,
+			)
+		}
+		if _, err := liquidityTx.Exec(ctx, `
+			UPDATE reserves
+			SET available_amount = available_amount + $2, updated_at = now()
+			WHERE id = $1::uuid`, reserveID, exit.WithheldAmount); err != nil {
+			return fmt.Errorf("pool: retain exit withheld in reserve: %w", err)
+		}
+		return nil
+	case errors.Is(err, pgx.ErrNoRows):
+		if _, err := liquidityTx.Exec(ctx, `
+			INSERT INTO reserves (
+				pool_id, currency, amount_scale, target_amount, available_amount, policy_version
+			)
+			VALUES ($1::uuid, $2, $3, 0, $4, $5)`,
+			poolID, exit.Currency, exit.Scale, exit.WithheldAmount, exit.PolicyVersion); err != nil {
+			return fmt.Errorf("pool: create reserve for exit withheld: %w", err)
+		}
+		return nil
+	default:
+		return fmt.Errorf("pool: load reserve for exit withheld: %w", err)
+	}
 }
 
 // GetExit loads one early-exit plan and its installments.

@@ -137,3 +137,51 @@ func CompleteIdempotency(ctx context.Context, tx *database.ModuleTx, scope, key 
 	}
 	return nil
 }
+
+// ClaimCommand claims a command idempotency key using the JSON-encoded request
+// hash, prefixing errors with the caller's package name.
+func ClaimCommand(ctx context.Context, tx *database.ModuleTx, prefix, scope, key string, hashInput any) (IdempotencyClaim, error) {
+	requestHash, err := hashRequest(hashInput)
+	if err != nil {
+		if cause := errors.Unwrap(err); cause != nil {
+			err = cause
+		}
+		return IdempotencyClaim{}, fmt.Errorf("%s: hash request: %w", prefix, err)
+	}
+	claim, err := ClaimIdempotency(ctx, tx, scope, key, requestHash)
+	if err != nil {
+		return IdempotencyClaim{}, fmt.Errorf("%s: claim %s: %w", prefix, scope, err)
+	}
+	return claim, nil
+}
+
+// CompleteCommand serializes a command response and stores it on the open
+// claim, prefixing errors with the caller's package name.
+func CompleteCommand(ctx context.Context, tx *database.ModuleTx, prefix, scope, key string, status int, value any) error {
+	body, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("%s: encode idempotent response: %w", prefix, err)
+	}
+	if err := CompleteIdempotency(ctx, tx, scope, key, status, body); err != nil {
+		return fmt.Errorf("%s: complete %s: %w", prefix, scope, err)
+	}
+	return nil
+}
+
+// ReplayResult decodes a stored idempotency response body into T. The optional
+// prefix scopes errors (default "ledger"); a missing replay returns an error
+// instead of panicking.
+func ReplayResult[T any](claim IdempotencyClaim, prefix ...string) (T, error) {
+	var result T
+	source := "ledger"
+	if len(prefix) > 0 && prefix[0] != "" {
+		source = prefix[0]
+	}
+	if claim.Replay == nil {
+		return result, fmt.Errorf("%s: decode idempotent response: replay is missing", source)
+	}
+	if err := json.Unmarshal(claim.Replay.Body, &result); err != nil {
+		return result, fmt.Errorf("%s: decode idempotent response: %w", source, err)
+	}
+	return result, nil
+}

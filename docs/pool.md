@@ -113,13 +113,16 @@ before any query runs.
   quota policy version. `reference` is optional.
 
 Inside the same coordinator transaction, the command inserts an immutable row
-in `pool.payments` and posts a balanced ledger transaction through
-`ledger.PostTransactionInCommand` using the same `pool.record_payment`
+in `pool.payments` and posts an attributed balanced ledger transaction through
+`ledger.PostPoolTransactionInCommand` using the same `pool.record_payment`
 idempotency scope and key. The posting debits `pool_cash` for installment plus
 fee, credits `participant_savings` (a liability account) for the installment,
 and credits `org_fee_revenue` for a non-zero participation fee, with reason
-code `QUOTA_PAYMENT`. If any step fails, the schedule update, quota update,
-payment row, ledger entries, and idempotency claim roll back together.
+code `QUOTA_PAYMENT`. The ledger attribution period is the pool's current open
+period, while the payment row keeps the schedule `period_no`; the payment
+`paid_at` value does not choose the cash period. If any step fails, the
+schedule update, quota update, payment row, ledger entries, and idempotency
+claim roll back together.
 
 Idempotency uses scope `pool.record_payment`. Replaying the same key and
 request returns the stored payment, quota, and schedule with `Replayed: true`;
@@ -167,12 +170,22 @@ SLIPPED_RESCHEDULED | ON_HOLD -> SETTLEMENT_PENDING -> SETTLED` (and
 list period and on-hold allocations, apply funding decisions, and reschedule a
 quota target period to `RESCHEDULED` without cross-schema SQL.
 
-`CreateAllocation` validates the plan, persists it with idempotency scope
-`pool.create_allocation`, and returns it with `Replayed: true` on a repeated
-request. Quotas must be `ACTIVE` or `ELIGIBLE`; plan currency/scale must match
-the quota; plan amount cannot exceed the quota target. If `draw_entry_id` is set,
-the draw entry must be selected and belong to the same quota, pool, and period.
-`GetAllocation` reads the persisted plan and conditions.
+`CreateAllocation` requires the pool's `ALLOCATION` policy binding for every
+delivery strategy. After the idempotency replay check it locks the pool row,
+then the pool ledger state, then the quota row (the same pool-first order as
+`ClosePeriod`), rejects a non-active pool or a period below the ledger
+`open_period`, and evaluates the bound v2 policy before any mutation; a missing binding fails
+closed with `policy.ErrBindingNotFound`, and a rejected rule returns
+`ErrPolicyRejected` and rolls back the claim and trace. The server derives the
+stored policy version label, strategy reason code, `POLICY_APPROVED` condition
+with trace id, and response `evaluation_trace_id`; caller-provided
+`policy_version`, `reason_code`, and `conditions` are ignored as authority.
+Client currency/scale/amount validation still applies. Quotas must be `ACTIVE`
+or `ELIGIBLE`; plan currency/scale must match the quota; plan amount cannot
+exceed the quota target. Accelerated and revised delivery also run the
+collateral delivery gate before inserting the allocation. If `draw_entry_id` is
+set, the draw entry must be selected and belong to the same quota, pool, and
+period. `GetAllocation` reads the persisted plan and conditions.
 
 ## Delivery strategies
 
@@ -213,10 +226,16 @@ Both builders keep `policy_version` from the quota and require positive periods.
 
 ### Accelerated policy delivery
 
-`PlanAccelerated(ctx, tx, engine, gate, input)` evaluates a signed policy
-version through `policy.EvaluatePolicyInCommand` inside the same command
-transaction. The policy context is built from the pool and quota plus
-caller-provided liquidity and clock contexts and available pool cash.
+`PlanAccelerated(ctx, tx, engine, gate, input)` uses the same pool
+`ALLOCATION` binding as ordinary allocation through
+`policy.EvaluateBoundPolicyInCommand` inside the same command transaction. The
+v2 context is built from locked persisted pool/quota state, persisted reserve and
+bridge liquidity, the persisted runtime clock, server-derived actor, and the
+proposed allocation intent; caller-supplied policy, cash, liquidity, and clock
+fields are deprecated and ignored. If a bound policy references
+`pool.available_pool_cash`, evaluation fails closed with
+`policy.ErrPolicyContextUnavailable` because there is no authoritative
+per-pool ledger cash source yet.
 
 - Policy approval runs `gate.VerifyDeliveryCollateral` for the quota target
   amount before creating the allocation. A gate failure returns
@@ -243,6 +262,12 @@ idempotency scope `pool.transition_quota`. For example,
 - `EffectivePeriod` is the first period affected by the revision.
 - `NewTargetAmount`, `NewInstallmentAmount`, and `NewTermMonths` must be
   positive, and `NewTermMonths >= EffectivePeriod`.
+- `NewTargetAmount` must equal the sum of already-paid/active schedule amounts
+  before `EffectivePeriod` plus `NewInstallmentAmount` for every period from
+  `EffectivePeriod` through `NewTermMonths`; inconsistent revisions are rejected.
+- Revisions do not redistribute participation fees. The resulting active
+  schedule fee rows must still sum to `participation_fee_total`; a revision that
+  would leave fees short or over is rejected.
 - Existing schedules before `EffectivePeriod` are never changed.
 - Any schedule at or after `EffectivePeriod` in `DUE`, `PAID`, or `WAIVED`
   state rejects the revision.
@@ -255,10 +280,18 @@ idempotency scope `pool.transition_quota`. For example,
 - `installment_count` is treated as term months; `target_period` remains the
   delivery period.
 
-If `PolicyKey` and positive `PolicyVersion` are supplied, the revision is
-evaluated through `policy.EvaluatePolicyInCommand` in the same transaction and
-its trace is written with scope `pool.revise_quota`; rejection returns
-`ErrPolicyRejected` and changes nothing. Idempotency uses scope
+Every revision evaluates the pool `REVISION` binding through
+`policy.EvaluateBoundPolicyInCommand` in the same transaction after locking the
+pool row, pool ledger state, and quota row, rejecting a non-active pool or an
+`effective_period` below the ledger `open_period`, and before inserting the
+revision. The v2 mutation context carries
+the proposed effective period, target amount, installment amount, and term
+months; missing bindings fail closed. Rejection returns `ErrPolicyRejected` and
+changes nothing, while approval stores the bound `<policy_key>@<version>` label,
+sets `reason_code=REVISION` regardless of caller input, returns the trace
+id in `evaluation_trace_id`, and appends a same-transaction
+`runtime.audit_logs` row (`QUOTA_REVISED`) linking the revision id, pool id,
+pinned policy version, actor, and trace id. Idempotency uses scope
 `pool.revise_quota`.
 
 ## Early exit
@@ -272,10 +305,13 @@ principal only:
   claim and any exit rows.
 - `PrincipalBase` must equal the quota's `paid_amount`; future commitments are
   not included.
+- The quota must be `ACTIVE` or `DELIVERED`. `DELINQUENT` quotas reject early
+  exits because no delinquent settlement transition is defined; cure the
+  delinquency first.
 - `WithheldAmount + SettlementAmount == PrincipalBase` with non-negative
   amounts.
-- `LUMP_SUM` exits must have no trigger and no `max_months`; no installment rows
-  are created.
+- `LUMP_SUM` exits are rejected until a real lump-sum settlement workflow
+  exists; no dead-end exit claim is created.
 - `INSTALLMENTS` exits need `FIXED_DATE`, `LIQUIDITY_TRIGGERED`, or `HYBRID`
   and `max_months > 0`. The settlement amount is split equally across
   installments; any remainder goes to the last installment. Fixed/hybrid due
@@ -288,9 +324,12 @@ principal only:
 `SettleExitInstallment` marks one installment `PAID` with `paid_at`, increments
 exit `paid_amount`, moves the exit to `SETTLING`, and when the final installment
 is paid moves the exit to `SETTLED` and the quota to `EARLY_EXIT_SETTLED`.
-Idempotency scope is `pool.settle_exit_installment`. `GetExit` reads an exit
-with its installments. Early exits do not write ledger cash entries in this
-slice.
+In the same transaction it posts an attributed ledger entry: debit
+`participant_savings`, credit `pool_cash` for the installment; on the final
+installment the withheld amount also moves into `reserve_buffer` (debit) with
+`pool_retained_surplus` (credit) and increases persisted reserve availability,
+which may exceed its target. Idempotency scope is
+`pool.settle_exit_installment`. `GetExit` reads an exit with its installments.
 
 ## Quota transfer
 
@@ -311,12 +350,17 @@ Validation rules:
   (`CanTransitionQuotaState(state, TRANSFERRED)`).
 - Only one open transfer (`REQUESTED`, `COLLATERAL_VERIFIED`, or `APPROVED`)
   is allowed per quota. A partial unique index enforces this in the database.
-- If `PolicyKey` and a positive `PolicyVersion` are supplied, the transfer is
-  evaluated through `policy.EvaluatePolicyInCommand` in the same transaction
-  using the pool, quota, liquidity, and clock context. Approval stores the
-  `<policy_key>@<version>` label and trace id; rejection returns
-  `ErrPolicyRejected` and changes nothing. Without a policy evaluation, the
-  quota's `policy_version` is stored on the transfer.
+- Every transfer evaluates the pool `TRANSFER` binding through
+  `policy.EvaluateBoundPolicyInCommand` in the same transaction after locking
+  the pool row, pool ledger state, and quota row, rejecting a non-active pool,
+  and before inserting the transfer. The v2 mutation context carries
+  the proposed receiver, fee, and fee payer; missing bindings fail closed.
+  Approval stores the `<policy_key>@<version>` label, returns the trace id
+  in `evaluation_trace_id`, and appends a same-transaction `runtime.audit_logs`
+  row (`QUOTA_TRANSFERRED`) linking the transfer id, pool id, pinned policy
+  version, actor, and trace id; rejection returns `ErrPolicyRejected` and
+  changes nothing. Caller-supplied policy, cash, liquidity, and clock fields
+  are deprecated and ignored.
 
 Lifecycle and persistence:
 
@@ -377,13 +421,15 @@ Validation rules:
 - `reserve_target` and `bridge_cap` are non-negative; `bridge_fee_bps` is
   between 0 and 100000.
 - `early_exit_allowed`, `transfer_allowed`, and `revision_allowed` control
-  which simulator events a campaign permits.
+  which operations a campaign permits.
 
-The public API exposes campaign CRUD/listing through `PoolService`; the
-simulation studio uses the full campaign as its deterministic input.
+The public API exposes campaign CRUD/listing through `PoolService`.
 
 ## Scope boundary
 
-`internal/pool` does not write ledger cash entries or outbox events. Funding
-decisions (reserve/bridge/slip/hold) live in `internal/liquidity` (#7), and the
-real collateral gate lives in `internal/collateral` (#9).
+`internal/pool` writes attributed ledger cash entries for payments and
+early-exit settlements. Funding decisions (reserve/bridge/slip/hold) live in
+`internal/liquidity` (#7), the real collateral gate lives in
+`internal/collateral` (#9), and outbox events remain out of scope for these
+commands. Legacy pools without a ledger baseline fail closed until an admin
+initializes one.

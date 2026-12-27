@@ -2,15 +2,17 @@ package pool
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
+	runtimepkg "github.com/ugurkorkmaz/tranche/internal/runtime"
 )
 
 const (
@@ -18,6 +20,10 @@ const (
 	ScopeReviseQuota = "pool.revise_quota"
 	// ReasonCodeRevision is stored on immutable quota revision rows.
 	ReasonCodeRevision = "REVISION"
+	// AuditActionQuotaRevised durably links a revision to its bound policy trace.
+	AuditActionQuotaRevised = "QUOTA_REVISED"
+	// AuditActionQuotaTransferred durably links a transfer to its bound policy trace.
+	AuditActionQuotaTransferred = "QUOTA_TRANSFERRED"
 )
 
 var (
@@ -54,18 +60,22 @@ type ReviseQuotaInput struct {
 	NewTargetAmount      int64
 	NewInstallmentAmount int64
 	NewTermMonths        int32
-	ReasonCode           string
-	PolicyKey            string
-	PolicyVersion        int32
-	InputSchemaVersion   string
-	Clock                *policyv1.EvalClockContext
+	Actor                policy.Actor
+	// Deprecated and ignored: caller-selected policy, reason, and clock fields
+	// are never authoritative.
+	ReasonCode         string
+	PolicyKey          string
+	PolicyVersion      int32
+	InputSchemaVersion string
+	Clock              *policyv1.EvalClockContext
 }
 
 // ReviseQuotaResult reports the immutable revision and updated quota.
 type ReviseQuotaResult struct {
-	Replayed bool          `json:"-"`
-	Revision QuotaRevision `json:"revision"`
-	Quota    Quota         `json:"quota"`
+	Replayed          bool          `json:"-"`
+	EvaluationTraceID string        `json:"evaluation_trace_id,omitempty"`
+	Revision          QuotaRevision `json:"revision"`
+	Quota             Quota         `json:"quota"`
 }
 
 // ReviseQuota inserts an immutable revision, updates the quota target/term
@@ -92,34 +102,10 @@ func ReviseQuota(ctx context.Context, tx *database.Tx, engine *policy.Engine, in
 	if input.NewTermMonths < input.EffectivePeriod {
 		return ReviseQuotaResult{}, fmt.Errorf("%w: new_term_months must be at least effective_period", ErrInvalidRevision)
 	}
-	reasonCode := strings.TrimSpace(input.ReasonCode)
-	if reasonCode == "" {
-		reasonCode = ReasonCodeRevision
+	if engine == nil {
+		return ReviseQuotaResult{}, fmt.Errorf("%w: policy engine is required", ErrInvalidInput)
 	}
-	policyKey := strings.TrimSpace(input.PolicyKey)
-	if (policyKey == "") != (input.PolicyVersion <= 0) {
-		return ReviseQuotaResult{}, fmt.Errorf("%w: policy_key and positive policy version must be supplied together", ErrInvalidRevision)
-	}
-	inputSchemaVersion := strings.TrimSpace(input.InputSchemaVersion)
-	if policyKey != "" {
-		if engine == nil {
-			return ReviseQuotaResult{}, fmt.Errorf("%w: policy engine is required", ErrInvalidInput)
-		}
-		if inputSchemaVersion == "" {
-			inputSchemaVersion = policy.ContextSchemaVersion
-		}
-		if inputSchemaVersion != policy.ContextSchemaVersion {
-			return ReviseQuotaResult{}, fmt.Errorf(
-				"%w: input_schema_version %q is not supported", ErrInvalidInput, inputSchemaVersion,
-			)
-		}
-	} else {
-		inputSchemaVersion = ""
-	}
-	clockDigest, err := optionalProtoDigest(input.Clock)
-	if err != nil {
-		return ReviseQuotaResult{}, err
-	}
+	actor := normalizePolicyActor(input.Actor)
 
 	claim, err := claimCommand(ctx, ledgerTx, ScopeReviseQuota, key, struct {
 		QuotaID              string `json:"quota_id"`
@@ -127,22 +113,14 @@ func ReviseQuota(ctx context.Context, tx *database.Tx, engine *policy.Engine, in
 		NewTargetAmount      int64  `json:"new_target_amount"`
 		NewInstallmentAmount int64  `json:"new_installment_amount"`
 		NewTermMonths        int32  `json:"new_term_months"`
-		ReasonCode           string `json:"reason_code"`
-		PolicyKey            string `json:"policy_key,omitempty"`
-		PolicyVersion        int32  `json:"policy_version,omitempty"`
-		InputSchemaVersion   string `json:"input_schema_version,omitempty"`
-		ClockDigest          []byte `json:"clock_digest,omitempty"`
+		ActorSubject         string `json:"actor_subject"`
 	}{
 		QuotaID:              quotaID,
 		EffectivePeriod:      input.EffectivePeriod,
 		NewTargetAmount:      input.NewTargetAmount,
 		NewInstallmentAmount: input.NewInstallmentAmount,
 		NewTermMonths:        input.NewTermMonths,
-		ReasonCode:           reasonCode,
-		PolicyKey:            policyKey,
-		PolicyVersion:        input.PolicyVersion,
-		InputSchemaVersion:   inputSchemaVersion,
-		ClockDigest:          clockDigest,
+		ActorSubject:         actor.Subject,
 	})
 	if err != nil {
 		return ReviseQuotaResult{}, err
@@ -156,9 +134,26 @@ func ReviseQuota(ctx context.Context, tx *database.Tx, engine *policy.Engine, in
 		return result, nil
 	}
 
+	poolID, err := poolIDForQuota(ctx, poolTx, quotaID)
+	if err != nil {
+		return ReviseQuotaResult{}, err
+	}
+	parentPool, poolLedger, err := lockPoolForCommand(ctx, poolTx, ledgerTx, poolID)
+	if err != nil {
+		return ReviseQuotaResult{}, err
+	}
 	quota, err := loadQuota(ctx, poolTx, quotaID, true)
 	if err != nil {
 		return ReviseQuotaResult{}, err
+	}
+	if parentPool.Status != PoolStatusActive {
+		return ReviseQuotaResult{}, fmt.Errorf("%w: pool %s is %s", ErrPoolNotActive, parentPool.ID, parentPool.Status)
+	}
+	if input.EffectivePeriod < poolLedger.OpenPeriod {
+		return ReviseQuotaResult{}, fmt.Errorf(
+			"%w: effective_period %d is closed; pool %s open period is %d",
+			ErrInvalidRevision, input.EffectivePeriod, parentPool.ID, poolLedger.OpenPeriod,
+		)
 	}
 	if quota.State != QuotaStateActive && quota.State != QuotaStateDelinquent && quota.State != QuotaStateEligible {
 		return ReviseQuotaResult{}, fmt.Errorf(
@@ -175,29 +170,40 @@ func ReviseQuota(ctx context.Context, tx *database.Tx, engine *policy.Engine, in
 		input.NewTermMonths == quota.InstallmentCount {
 		return ReviseQuotaResult{}, fmt.Errorf("%w: revision does not change any quota term", ErrInvalidRevision)
 	}
-	parentPool, err := loadPool(ctx, poolTx, quota.PoolID, false)
-	if err != nil {
-		return ReviseQuotaResult{}, err
-	}
-	if parentPool.Status != PoolStatusActive {
-		return ReviseQuotaResult{}, fmt.Errorf("%w: pool %s is %s", ErrPoolNotActive, parentPool.ID, parentPool.Status)
-	}
-
 	existingSchedules := make(map[int32]string)
+	existingFees := make(map[int32]int64)
+	var prefixAmount, prefixFee int64
 	rows, err := poolTx.Query(ctx, `
-		SELECT period_no, status
+		SELECT period_no, status, amount::bigint, fee_amount::bigint
 		FROM schedules
-		WHERE quota_id = $1::uuid AND period_no >= $2
-		ORDER BY period_no`, quota.ID, input.EffectivePeriod)
+		WHERE quota_id = $1::uuid
+		ORDER BY period_no`, quota.ID)
 	if err != nil {
 		return ReviseQuotaResult{}, fmt.Errorf("pool: load future schedules: %w", err)
 	}
 	for rows.Next() {
 		var period int32
 		var status string
-		if err := rows.Scan(&period, &status); err != nil {
+		var amount, fee int64
+		if err := rows.Scan(&period, &status, &amount, &fee); err != nil {
 			rows.Close()
 			return ReviseQuotaResult{}, fmt.Errorf("pool: scan future schedule: %w", err)
+		}
+		if period < input.EffectivePeriod {
+			switch status {
+			case "PAID", "PLANNED", "DUE":
+				if amount > math.MaxInt64-prefixAmount {
+					rows.Close()
+					return ReviseQuotaResult{}, fmt.Errorf("%w: schedule total overflows int64", ErrInvalidRevision)
+				}
+				prefixAmount += amount
+				if fee > math.MaxInt64-prefixFee {
+					rows.Close()
+					return ReviseQuotaResult{}, fmt.Errorf("%w: schedule fee total overflows int64", ErrInvalidRevision)
+				}
+				prefixFee += fee
+			}
+			continue
 		}
 		if status == "DUE" || status == "PAID" || status == "WAIVED" {
 			rows.Close()
@@ -206,6 +212,7 @@ func ReviseQuota(ctx context.Context, tx *database.Tx, engine *policy.Engine, in
 			)
 		}
 		existingSchedules[period] = status
+		existingFees[period] = fee
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -213,45 +220,59 @@ func ReviseQuota(ctx context.Context, tx *database.Tx, engine *policy.Engine, in
 	}
 	rows.Close()
 
-	policyVersion := quota.PolicyVersion
-	if policyKey != "" {
-		evalContext := &policyv1.EvalContext{
-			Pool: &policyv1.EvalPoolContext{
-				PoolId:            parentPool.ID,
-				Currency:          &commonv1.CurrencySpec{Currency: parentPool.Currency, Scale: parentPool.Scale},
-				DeliveryStrategy:  parentPool.DeliveryStrategy,
-				AvailablePoolCash: poolMoney(parentPool.Currency, parentPool.Scale, 0),
-			},
-			Quota: &policyv1.EvalQuotaContext{
-				QuotaId:           quota.ID,
-				PoolId:            quota.PoolID,
-				ParticipantId:     quota.ParticipantID,
-				State:             quota.State,
-				TargetAmount:      poolMoney(quota.Currency, quota.Scale, quota.TargetAmount),
-				PaidAmount:        poolMoney(quota.Currency, quota.Scale, quota.PaidAmount),
-				InstallmentAmount: poolMoney(quota.Currency, quota.Scale, quota.InstallmentAmount),
-				InstallmentCount:  quota.InstallmentCount,
-				TargetPeriod:      quota.TargetPeriod,
-			},
-			Clock: input.Clock,
-		}
-		evaluation, err := policy.EvaluatePolicyInCommand(ctx, tx, engine, policy.EvalCommandInput{
-			PolicyKey:          policyKey,
-			Version:            input.PolicyVersion,
-			InputSchemaVersion: inputSchemaVersion,
-			Context:            evalContext,
-		})
-		if err != nil {
-			return ReviseQuotaResult{}, err
-		}
-		if !evaluation.Result {
-			return ReviseQuotaResult{}, fmt.Errorf("%w: %s", ErrPolicyRejected, evaluation.PolicyVersion)
-		}
-		policyVersion = evaluation.PolicyVersion
+	futureCount := int64(input.NewTermMonths-input.EffectivePeriod) + 1
+	if input.NewInstallmentAmount > math.MaxInt64/futureCount {
+		return ReviseQuotaResult{}, fmt.Errorf("%w: future schedule total overflows int64", ErrInvalidRevision)
 	}
-	if policyVersion == "" {
-		policyVersion = "v1"
+	futureAmount := futureCount * input.NewInstallmentAmount
+	if prefixAmount > math.MaxInt64-futureAmount {
+		return ReviseQuotaResult{}, fmt.Errorf("%w: schedule total overflows int64", ErrInvalidRevision)
 	}
+	expectedTarget := prefixAmount + futureAmount
+	if expectedTarget != input.NewTargetAmount {
+		return ReviseQuotaResult{}, fmt.Errorf(
+			"%w: new target %d does not match paid and active schedule total %d",
+			ErrInvalidRevision, input.NewTargetAmount, expectedTarget,
+		)
+	}
+	var futureFee int64
+	for period, fee := range existingFees {
+		if period > input.NewTermMonths {
+			continue
+		}
+		if fee > math.MaxInt64-futureFee {
+			return ReviseQuotaResult{}, fmt.Errorf("%w: schedule fee total overflows int64", ErrInvalidRevision)
+		}
+		futureFee += fee
+	}
+	if prefixFee > math.MaxInt64-futureFee {
+		return ReviseQuotaResult{}, fmt.Errorf("%w: schedule fee total overflows int64", ErrInvalidRevision)
+	}
+	expectedFee := prefixFee + futureFee
+	if expectedFee != quota.ParticipationFeeTotal {
+		return ReviseQuotaResult{}, fmt.Errorf(
+			"%w: active schedule fees %d do not match participation_fee_total %d; revision would leave fees inconsistent",
+			ErrInvalidRevision, expectedFee, quota.ParticipationFeeTotal,
+		)
+	}
+
+	evaluation, err := evaluateBoundMutation(ctx, tx, engine, actor, policy.OperationRevision, poolLedger.OpenPeriod, parentPool, quota,
+		&policyv1.EvalMutationContext{
+			Operation:            policy.OperationRevision,
+			EffectivePeriod:      input.EffectivePeriod,
+			NewTargetAmount:      poolMoney(quota.Currency, quota.Scale, input.NewTargetAmount),
+			NewInstallmentAmount: poolMoney(quota.Currency, quota.Scale, input.NewInstallmentAmount),
+			NewTermMonths:        input.NewTermMonths,
+		},
+	)
+	if err != nil {
+		return ReviseQuotaResult{}, err
+	}
+	if !evaluation.Result {
+		return ReviseQuotaResult{}, fmt.Errorf("%w: %s", ErrPolicyRejected, evaluation.PolicyVersion)
+	}
+	reasonCode := ReasonCodeRevision
+	policyVersion := evaluation.PolicyVersion
 
 	revision := QuotaRevision{
 		QuotaID:              quota.ID,
@@ -371,9 +392,57 @@ func ReviseQuota(ctx context.Context, tx *database.Tx, engine *policy.Engine, in
 		}
 	}
 
-	result := ReviseQuotaResult{Revision: revision, Quota: updatedQuota}
+	if err := writeBoundMutationAudit(ctx, tx, actor, AuditActionQuotaRevised,
+		"quota_revision", revision.ID, parentPool.ID, quota.ID,
+		policyVersion, evaluation.TraceID, ReasonCodeRevision); err != nil {
+		return ReviseQuotaResult{}, err
+	}
+	result := ReviseQuotaResult{
+		EvaluationTraceID: evaluation.TraceID,
+		Revision:          revision,
+		Quota:             updatedQuota,
+	}
 	if err := completeCommand(ctx, ledgerTx, ScopeReviseQuota, key, statusCreated, result); err != nil {
 		return ReviseQuotaResult{}, err
 	}
 	return result, nil
+}
+
+func writeBoundMutationAudit(
+	ctx context.Context,
+	tx *database.Tx,
+	actor policy.Actor,
+	action, entityType, entityID, poolID, quotaID string,
+	policyVersion, evaluationTraceID, reasonCode string,
+) error {
+	metadata, err := json.Marshal(struct {
+		Operation         string `json:"operation"`
+		EntityID          string `json:"entity_id"`
+		PoolID            string `json:"pool_id"`
+		QuotaID           string `json:"quota_id"`
+		PolicyVersion     string `json:"policy_version"`
+		EvaluationTraceID string `json:"evaluation_trace_id"`
+	}{
+		Operation:         reasonCode,
+		EntityID:          entityID,
+		PoolID:            poolID,
+		QuotaID:           quotaID,
+		PolicyVersion:     policyVersion,
+		EvaluationTraceID: evaluationTraceID,
+	})
+	if err != nil {
+		return fmt.Errorf("pool: encode bound mutation audit: %w", err)
+	}
+	if _, err := runtimepkg.WriteAuditLogInCommand(ctx, tx, runtimepkg.AuditLogInput{
+		ActorRef:      normalizePolicyActor(actor).Subject,
+		Action:        action,
+		EntityType:    entityType,
+		EntityID:      entityID,
+		PolicyVersion: policyVersion,
+		ReasonCode:    reasonCode,
+		Metadata:      metadata,
+	}); err != nil {
+		return fmt.Errorf("pool: write bound mutation audit: %w", err)
+	}
+	return nil
 }

@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/ledger"
+	"github.com/ugurkorkmaz/tranche/internal/pool"
 )
 
 const (
@@ -307,8 +309,40 @@ func DrawBridgeTranche(ctx context.Context, tx *database.Tx, input DrawBridgeTra
 		return result, nil
 	}
 
+	var poolID string
+	err = liquidityTx.QueryRow(ctx, `
+		SELECT pool_id::text FROM bridge_tranches WHERE id = $1::uuid`, trancheID).Scan(&poolID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return BridgeTranche{}, fmt.Errorf("%w: %s", ErrBridgeTrancheNotFound, trancheID)
+		}
+		return BridgeTranche{}, fmt.Errorf("liquidity: load tranche pool: %w", err)
+	}
+	if _, err := pool.LockPool(ctx, tx, poolID); err != nil {
+		return BridgeTranche{}, err
+	}
+	if _, err := ledger.LockPoolLedger(ctx, ledgerTx, poolID); err != nil {
+		return BridgeTranche{}, err
+	}
 	updated, err := drawTrancheCore(ctx, liquidityTx, trancheID)
 	if err != nil {
+		return BridgeTranche{}, err
+	}
+	if _, err := ledger.PostPoolTransactionInCommand(
+		ctx, ledgerTx, ScopeDrawBridgeTranche, key, poolID, ledger.KindBridgeDraw,
+		ledger.TransactionInput{
+			Reference:     "bridge-draw:" + trancheID,
+			Description:   "Bridge tranche draw " + trancheID,
+			Currency:      updated.Currency,
+			Scale:         updated.Scale,
+			PolicyVersion: updated.PolicyVersion,
+			ReasonCode:    ReasonCodeFundedByHybridBridge,
+			Postings: []ledger.PostingInput{
+				{AccountCode: "pool_cash", Debit: updated.PrincipalAmount},
+				{AccountCode: "bridge_payable", Credit: updated.PrincipalAmount},
+			},
+		},
+	); err != nil {
 		return BridgeTranche{}, err
 	}
 	if err := completeCommand(ctx, ledgerTx, ScopeDrawBridgeTranche, key, statusOK, updated); err != nil {
@@ -414,6 +448,21 @@ func RepayBridgeTranche(ctx context.Context, tx *database.Tx, input RepayBridgeT
 		return result, nil
 	}
 
+	var poolID string
+	err = liquidityTx.QueryRow(ctx, `
+		SELECT pool_id::text FROM bridge_tranches WHERE id = $1::uuid`, trancheID).Scan(&poolID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return BridgeTranche{}, fmt.Errorf("%w: %s", ErrBridgeTrancheNotFound, trancheID)
+		}
+		return BridgeTranche{}, fmt.Errorf("liquidity: load tranche pool: %w", err)
+	}
+	if _, err := pool.LockPool(ctx, tx, poolID); err != nil {
+		return BridgeTranche{}, err
+	}
+	if _, err := ledger.LockPoolLedger(ctx, ledgerTx, poolID); err != nil {
+		return BridgeTranche{}, err
+	}
 	tranche, err := loadBridgeTranche(ctx, liquidityTx, trancheID, true)
 	if err != nil {
 		return BridgeTranche{}, err
@@ -426,6 +475,23 @@ func RepayBridgeTranche(ctx context.Context, tx *database.Tx, input RepayBridgeT
 	}
 	updated, err := applyTrancheRepayment(ctx, liquidityTx, tranche, input.Amount, policyVersion)
 	if err != nil {
+		return BridgeTranche{}, err
+	}
+	if _, err := ledger.PostPoolTransactionInCommand(
+		ctx, ledgerTx, ScopeRepayBridgeTranche, key, poolID, ledger.KindBridgeRepayment,
+		ledger.TransactionInput{
+			Reference:     "bridge-repay:" + trancheID,
+			Description:   "Bridge tranche repayment " + trancheID,
+			Currency:      updated.Currency,
+			Scale:         updated.Scale,
+			PolicyVersion: updated.PolicyVersion,
+			ReasonCode:    ReasonCodeBridgeRepayment,
+			Postings: []ledger.PostingInput{
+				{AccountCode: "bridge_payable", Debit: input.Amount},
+				{AccountCode: "pool_cash", Credit: input.Amount},
+			},
+		},
+	); err != nil {
 		return BridgeTranche{}, err
 	}
 	if err := completeCommand(ctx, ledgerTx, ScopeRepayBridgeTranche, key, statusOK, updated); err != nil {
@@ -554,7 +620,7 @@ func loadBridgeTranche(ctx context.Context, liquidityTx *database.ModuleTx, tran
 	return tranche, nil
 }
 
-func scanBridgeFacility(row rowScanner) (BridgeFacility, error) {
+func scanBridgeFacility(row pgx.Row) (BridgeFacility, error) {
 	var facility BridgeFacility
 	err := row.Scan(
 		&facility.ID,

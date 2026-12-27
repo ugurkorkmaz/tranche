@@ -7,16 +7,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
+	"github.com/ugurkorkmaz/tranche/internal/testutil"
 )
 
 func TestLedgerCore(t *testing.T) {
@@ -29,8 +29,8 @@ func TestLedgerCore(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if len(accounts) != 10 {
-				return fmt.Errorf("accounts len = %d, want 10", len(accounts))
+			if len(accounts) != 14 {
+				return fmt.Errorf("accounts len = %d, want 14", len(accounts))
 			}
 			codes := make([]string, 0, len(accounts))
 			for _, account := range accounts {
@@ -38,8 +38,10 @@ func TestLedgerCore(t *testing.T) {
 			}
 			want := []string{
 				"bridge_clearing", "bridge_fee_expense", "bridge_payable",
-				"escrow_collateral", "exit_settlement", "org_fee_receivable",
-				"org_fee_revenue", "participant_savings", "pool_cash", "reserve_buffer",
+				"escrow_collateral", "exit_settlement", "opening_balance_equity",
+				"org_fee_receivable", "org_fee_revenue", "participant_savings",
+				"pool_cash", "pool_retained_surplus", "reserve_buffer",
+				"test_asset", "test_liability",
 			}
 			if strings.Join(codes, ",") != strings.Join(want, ",") {
 				return fmt.Errorf("account codes = %v, want %v", codes, want)
@@ -64,8 +66,8 @@ func TestLedgerCore(t *testing.T) {
 				ReasonCode:    "FUNDED_BY_RESERVE",
 				OccurredAt:    &occurred,
 				Postings: []ledger.PostingInput{
-					{AccountCode: "pool_cash", Debit: 1000},
-					{AccountCode: "org_fee_revenue", Credit: 1000},
+					{AccountCode: "test_asset", Debit: 1000},
+					{AccountCode: "test_liability", Credit: 1000},
 				},
 			},
 		}
@@ -85,13 +87,13 @@ func TestLedgerCore(t *testing.T) {
 		if first.Transaction.ID == "" || len(first.Transaction.Entries) != 2 {
 			t.Fatalf("posted transaction = %+v, want id and 2 entries", first.Transaction)
 		}
-		if first.Transaction.Entries[0].AccountCode != "pool_cash" ||
+		if first.Transaction.Entries[0].AccountCode != "test_asset" ||
 			first.Transaction.Entries[0].Debit != 1000 || first.Transaction.Entries[0].Credit != 0 {
-			t.Errorf("entry 1 = %+v, want pool_cash debit 1000", first.Transaction.Entries[0])
+			t.Errorf("entry 1 = %+v, want test_asset debit 1000", first.Transaction.Entries[0])
 		}
-		if first.Transaction.Entries[1].AccountCode != "org_fee_revenue" ||
+		if first.Transaction.Entries[1].AccountCode != "test_liability" ||
 			first.Transaction.Entries[1].Debit != 0 || first.Transaction.Entries[1].Credit != 1000 {
-			t.Errorf("entry 2 = %+v, want org_fee_revenue credit 1000", first.Transaction.Entries[1])
+			t.Errorf("entry 2 = %+v, want test_liability credit 1000", first.Transaction.Entries[1])
 		}
 		if first.Transaction.Currency != "TRY" || first.Transaction.Scale != 2 {
 			t.Errorf("currency/scale = %s/%d, want TRY/2", first.Transaction.Currency, first.Transaction.Scale)
@@ -123,8 +125,8 @@ func TestLedgerCore(t *testing.T) {
 
 		conflicting := input
 		conflicting.Postings = []ledger.PostingInput{
-			{AccountCode: "pool_cash", Debit: 2000},
-			{AccountCode: "org_fee_revenue", Credit: 2000},
+			{AccountCode: "test_asset", Debit: 2000},
+			{AccountCode: "test_liability", Credit: 2000},
 		}
 		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
 			_, err := ledger.PostTransaction(ctx, tx, conflicting)
@@ -137,8 +139,8 @@ func TestLedgerCore(t *testing.T) {
 		unbalanced := input
 		unbalanced.IdempotencyKey = "post-unbalanced"
 		unbalanced.Postings = []ledger.PostingInput{
-			{AccountCode: "pool_cash", Debit: 1000},
-			{AccountCode: "org_fee_revenue", Credit: 900},
+			{AccountCode: "test_asset", Debit: 1000},
+			{AccountCode: "test_liability", Credit: 900},
 		}
 		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
 			_, err := ledger.PostTransaction(ctx, tx, unbalanced)
@@ -153,8 +155,8 @@ func TestLedgerCore(t *testing.T) {
 		doubleSided := input
 		doubleSided.IdempotencyKey = "post-double-sided"
 		doubleSided.Postings = []ledger.PostingInput{
-			{AccountCode: "pool_cash", Debit: 1000, Credit: 1000},
-			{AccountCode: "org_fee_revenue", Credit: 1000},
+			{AccountCode: "test_asset", Debit: 1000, Credit: 1000},
+			{AccountCode: "test_liability", Credit: 1000},
 		}
 		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
 			_, err := ledger.PostTransaction(ctx, tx, doubleSided)
@@ -168,7 +170,7 @@ func TestLedgerCore(t *testing.T) {
 		missingAccount.IdempotencyKey = "post-missing-account"
 		missingAccount.Postings = []ledger.PostingInput{
 			{AccountCode: "missing_account", Debit: 1000},
-			{AccountCode: "org_fee_revenue", Credit: 1000},
+			{AccountCode: "test_liability", Credit: 1000},
 		}
 		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
 			_, err := ledger.PostTransaction(ctx, tx, missingAccount)
@@ -227,8 +229,8 @@ func TestLedgerCore(t *testing.T) {
 				ReasonCode:    "FUNDED_BY_RESERVE",
 				OccurredAt:    &occurred,
 				Postings: []ledger.PostingInput{
-					{AccountCode: "pool_cash", Debit: 500},
-					{AccountCode: "reserve_buffer", Credit: 500},
+					{AccountCode: "test_asset", Debit: 500},
+					{AccountCode: "test_liability", Credit: 500},
 				},
 			})
 			if err != nil {
@@ -287,8 +289,8 @@ func TestLedgerCore(t *testing.T) {
 					ReasonCode:    "TEST_ORIGINAL",
 					OccurredAt:    &originalOccurred,
 					Postings: []ledger.PostingInput{
-						{AccountCode: "pool_cash", Debit: 2500},
-						{AccountCode: "reserve_buffer", Credit: 2500},
+						{AccountCode: "test_asset", Debit: 2500},
+						{AccountCode: "test_liability", Credit: 2500},
 					},
 				},
 			})
@@ -320,13 +322,13 @@ func TestLedgerCore(t *testing.T) {
 		if len(reversed.Transaction.Entries) != 2 {
 			t.Fatalf("reversal entries = %d, want 2", len(reversed.Transaction.Entries))
 		}
-		if reversed.Transaction.Entries[0].AccountCode != "pool_cash" ||
+		if reversed.Transaction.Entries[0].AccountCode != "test_asset" ||
 			reversed.Transaction.Entries[0].Debit != 0 || reversed.Transaction.Entries[0].Credit != 2500 {
-			t.Errorf("reversal entry 1 = %+v, want pool_cash credit 2500", reversed.Transaction.Entries[0])
+			t.Errorf("reversal entry 1 = %+v, want test_asset credit 2500", reversed.Transaction.Entries[0])
 		}
-		if reversed.Transaction.Entries[1].AccountCode != "reserve_buffer" ||
+		if reversed.Transaction.Entries[1].AccountCode != "test_liability" ||
 			reversed.Transaction.Entries[1].Debit != 2500 || reversed.Transaction.Entries[1].Credit != 0 {
-			t.Errorf("reversal entry 2 = %+v, want reserve_buffer debit 2500", reversed.Transaction.Entries[1])
+			t.Errorf("reversal entry 2 = %+v, want test_liability debit 2500", reversed.Transaction.Entries[1])
 		}
 
 		var replay ledger.PostTransactionResult
@@ -392,6 +394,169 @@ func TestLedgerCore(t *testing.T) {
 		}
 	})
 
+	t.Run("reversal is unique per original transaction", func(t *testing.T) {
+		originalOccurred := time.Date(2030, 3, 20, 9, 0, 0, 0, time.UTC)
+		reversalOccurred := originalOccurred.Add(24 * time.Hour)
+
+		var original ledger.PostTransactionResult
+		err := database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+			var err error
+			original, err = ledger.PostTransaction(ctx, tx, ledger.PostTransactionInput{
+				IdempotencyKey: "reversal-unique-original",
+				TransactionInput: ledger.TransactionInput{
+					Description:   "transaction with single reversal",
+					Currency:      "TRY",
+					Scale:         2,
+					PolicyVersion: "v1",
+					ReasonCode:    "TEST_ORIGINAL",
+					OccurredAt:    &originalOccurred,
+					Postings: []ledger.PostingInput{
+						{AccountCode: "test_asset", Debit: 1200},
+						{AccountCode: "test_liability", Credit: 1200},
+					},
+				},
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("post original transaction: %v", err)
+		}
+
+		firstInput := ledger.ReverseTransactionInput{
+			IdempotencyKey: "reversal-unique-key-1",
+			TransactionID:  original.Transaction.ID,
+			OccurredAt:     &reversalOccurred,
+		}
+		var reversed ledger.PostTransactionResult
+		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+			var err error
+			reversed, err = ledger.ReverseTransaction(ctx, tx, firstInput)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("reverse transaction: %v", err)
+		}
+
+		secondInput := firstInput
+		secondInput.IdempotencyKey = "reversal-unique-key-2"
+		var replay ledger.PostTransactionResult
+		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+			var err error
+			replay, err = ledger.ReverseTransaction(ctx, tx, secondInput)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("reverse with different identical key: %v", err)
+		}
+		if !replay.Replayed || replay.Transaction.ID != reversed.Transaction.ID {
+			t.Errorf("different-key reversal replay = %+v, want same id marked replayed", replay)
+		}
+		assertCount(t, ctx, pool, "reversal transactions per original", 1,
+			`SELECT count(*) FROM ledger.transactions WHERE reference = $1`, "reversal:"+original.Transaction.ID)
+
+		conflictInput := secondInput
+		conflictInput.IdempotencyKey = "reversal-unique-key-3"
+		conflictInput.Description = "different reversal description"
+		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+			_, err := ledger.ReverseTransaction(ctx, tx, conflictInput)
+			return err
+		})
+		if !errors.Is(err, ledger.ErrIdempotencyConflict) {
+			t.Fatalf("conflicting reversal payload error = %v, want ErrIdempotencyConflict", err)
+		}
+		assertCount(t, ctx, pool, "rejected reversal idempotency key", 0,
+			`SELECT count(*) FROM ledger.idempotency_keys WHERE idempotency_key = $1`, "reversal-unique-key-3")
+
+		var linkedOriginalID, linkedReversalID string
+		if err := pool.QueryRow(ctx, `
+			SELECT original_transaction_id::text, reversal_transaction_id::text
+			FROM ledger.reversal_links
+			WHERE original_transaction_id = $1::uuid`, original.Transaction.ID).Scan(
+			&linkedOriginalID, &linkedReversalID,
+		); err != nil {
+			t.Fatalf("read reversal link: %v", err)
+		}
+		if linkedOriginalID != original.Transaction.ID || linkedReversalID != reversed.Transaction.ID {
+			t.Errorf("reversal link = %s -> %s, want %s -> %s",
+				linkedOriginalID, linkedReversalID, original.Transaction.ID, reversed.Transaction.ID)
+		}
+
+		var other ledger.PostTransactionResult
+		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+			var err error
+			other, err = ledger.PostTransaction(ctx, tx, ledger.PostTransactionInput{
+				IdempotencyKey: "reversal-unique-other",
+				TransactionInput: ledger.TransactionInput{
+					Description:   "unrelated transaction for link constraint check",
+					Currency:      "TRY",
+					Scale:         2,
+					PolicyVersion: "v1",
+					ReasonCode:    "TEST_OTHER",
+					OccurredAt:    &originalOccurred,
+					Postings: []ledger.PostingInput{
+						{AccountCode: "test_asset", Debit: 50},
+						{AccountCode: "test_liability", Credit: 50},
+					},
+				},
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("post unrelated transaction: %v", err)
+		}
+		for _, tc := range []struct {
+			name string
+			args []any
+		}{
+			{"duplicate original link", []any{original.Transaction.ID, other.Transaction.ID}},
+			{"duplicate reversal link", []any{other.Transaction.ID, reversed.Transaction.ID}},
+		} {
+			_, err := pool.Exec(ctx, `
+				INSERT INTO ledger.reversal_links (original_transaction_id, reversal_transaction_id)
+				VALUES ($1::uuid, $2::uuid)`, tc.args...)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+				t.Errorf("%s error = %v, want unique violation 23505", tc.name, err)
+			}
+		}
+
+		// Simulate a legacy backfilled link without a canonical idempotency claim.
+		if _, err := pool.Exec(ctx, `
+			DELETE FROM ledger.idempotency_keys
+			WHERE scope = $1 AND idempotency_key = $2`,
+			ledger.ScopeReverseTransactionOriginal, original.Transaction.ID); err != nil {
+			t.Fatalf("remove canonical reversal claim: %v", err)
+		}
+		legacyConflict := firstInput
+		legacyConflict.IdempotencyKey = "reversal-unique-key-5"
+		legacyConflict.Description = "different legacy reversal payload"
+		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+			_, err := ledger.ReverseTransaction(ctx, tx, legacyConflict)
+			return err
+		})
+		if !errors.Is(err, ledger.ErrIdempotencyConflict) {
+			t.Fatalf("conflicting legacy reversal error = %v, want ErrIdempotencyConflict", err)
+		}
+		legacyReplayInput := firstInput
+		legacyReplayInput.IdempotencyKey = "reversal-unique-key-4"
+		var legacyReplay ledger.PostTransactionResult
+		err = database.WithModuleTx(ctx, pool, database.Ledger, func(tx *database.ModuleTx) error {
+			var err error
+			legacyReplay, err = ledger.ReverseTransaction(ctx, tx, legacyReplayInput)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("replay legacy linked reversal: %v", err)
+		}
+		if !legacyReplay.Replayed || legacyReplay.Transaction.ID != reversed.Transaction.ID {
+			t.Errorf("legacy linked reversal replay = %+v, want same id marked replayed", legacyReplay)
+		}
+		assertCount(t, ctx, pool, "reversal transactions per original", 1,
+			`SELECT count(*) FROM ledger.transactions WHERE reference = $1`, "reversal:"+original.Transaction.ID)
+		assertCount(t, ctx, pool, "rejected legacy conflict key", 0,
+			`SELECT count(*) FROM ledger.idempotency_keys WHERE idempotency_key = $1`, "reversal-unique-key-5")
+	})
+
 	t.Run("snapshot", func(t *testing.T) {
 		asOf := time.Date(2030, 12, 31, 23, 59, 0, 0, time.UTC)
 		var snapshot ledger.Snapshot
@@ -433,6 +598,24 @@ func TestLedgerCore(t *testing.T) {
 		if len(payload.Accounts) == 0 || payload.TotalDebit == 0 || payload.TotalDebit != payload.TotalCredit {
 			t.Errorf("snapshot payload = %+v, want non-empty balanced accounts", payload)
 		}
+
+		var storedPayload string
+		var storedChecksum []byte
+		if err := pool.QueryRow(ctx, `
+			SELECT payload::text, checksum FROM ledger.snapshots WHERE id = $1::uuid`, snapshot.ID,
+		).Scan(&storedPayload, &storedChecksum); err != nil {
+			t.Fatalf("read stored snapshot: %v", err)
+		}
+		storedSum := sha256.Sum256([]byte(storedPayload))
+		if !bytes.Equal(storedChecksum, storedSum[:]) {
+			t.Error("stored snapshot checksum does not match stored payload::text")
+		}
+		if storedPayload != string(snapshot.Payload) {
+			t.Errorf("returned payload = %s, want stored payload::text %s", snapshot.Payload, storedPayload)
+		}
+		if !bytes.Equal(storedChecksum, snapshot.Checksum) {
+			t.Error("returned checksum does not match stored checksum")
+		}
 	})
 
 	t.Run("reconciliation drift", func(t *testing.T) {
@@ -449,8 +632,8 @@ func TestLedgerCore(t *testing.T) {
 					ReasonCode:    "TEST_DRIFT",
 					OccurredAt:    &occurred,
 					Postings: []ledger.PostingInput{
-						{AccountCode: "pool_cash", Debit: 4000},
-						{AccountCode: "reserve_buffer", Credit: 4000},
+						{AccountCode: "test_asset", Debit: 4000},
+						{AccountCode: "test_liability", Credit: 4000},
 					},
 				},
 			})
@@ -506,7 +689,7 @@ func TestLedgerCore(t *testing.T) {
 
 		var driftEntryID string
 		for _, entry := range posted.Entries {
-			if entry.AccountCode == "pool_cash" {
+			if entry.AccountCode == "test_asset" {
 				driftEntryID = entry.ID
 			}
 		}
@@ -548,7 +731,7 @@ func TestLedgerCore(t *testing.T) {
 				t.Errorf("issue period = %s..%s, want %s..%s",
 					issue.PeriodStart, issue.PeriodEnd, april.Start, april.End)
 			}
-			if issue.AccountCode == "pool_cash" {
+			if issue.AccountCode == "test_asset" {
 				foundAccount = true
 				if issue.TransactionID != posted.ID {
 					t.Errorf("issue transaction id = %s, want %s", issue.TransactionID, posted.ID)
@@ -556,9 +739,9 @@ func TestLedgerCore(t *testing.T) {
 			}
 		}
 		if !foundAccount {
-			t.Errorf("drift issues = %+v, want pool_cash account", recErr.Issues)
+			t.Errorf("drift issues = %+v, want test_asset account", recErr.Issues)
 		}
-		if !strings.Contains(err.Error(), "pool_cash") || !strings.Contains(err.Error(), "2030-04-01") {
+		if !strings.Contains(err.Error(), "test_asset") || !strings.Contains(err.Error(), "2030-04-01") {
 			t.Errorf("drift error text = %q, want account and period", err.Error())
 		}
 	})
@@ -566,57 +749,17 @@ func TestLedgerCore(t *testing.T) {
 
 func openLedgerTestPool(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool) {
 	t.Helper()
-
-	dsn := os.Getenv("TRANCHE_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skipf("TRANCHE_TEST_DATABASE_URL is not set; skipping PostgreSQL integration tests")
-	}
+	pool, adminPool := testutil.OpenTestDB(t, "tranche_ledger_test_")
 	ctx := context.Background()
-
-	adminPool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("create admin pool: %v", err)
-	}
-	t.Cleanup(adminPool.Close)
-	if err := adminPool.Ping(ctx); err != nil {
-		t.Fatalf("ping admin pool: %v", err)
-	}
-
-	dbName := fmt.Sprintf("tranche_ledger_test_%d", time.Now().UnixNano())
-	quotedDB := pgx.Identifier{dbName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDB); err != nil {
-		t.Fatalf("create test database: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := adminPool.Exec(cleanupCtx, `
-			SELECT pg_terminate_backend(pid)
-			FROM pg_stat_activity
-			WHERE datname = $1 AND pid <> pg_backend_pid()`, dbName); err != nil {
-			t.Errorf("terminate test database connections: %v", err)
-			return
-		}
-		if _, err := adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+quotedDB); err != nil {
-			t.Errorf("drop test database: %v", err)
-		}
-	})
-
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatalf("parse test database URL: %v", err)
-	}
-	cfg.ConnConfig.Database = dbName
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatalf("create test pool: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	if err := pool.Ping(ctx); err != nil {
-		t.Fatalf("ping test database: %v", err)
-	}
 	if _, err := database.Migrate(ctx, pool); err != nil {
 		t.Fatalf("run migrations: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO ledger.accounts (code, name, account_type, normal_balance, is_system)
+		VALUES
+			('test_asset', 'Test asset', 'asset', 'debit', false),
+			('test_liability', 'Test liability', 'liability', 'credit', false)`); err != nil {
+		t.Fatalf("insert test ledger accounts: %v", err)
 	}
 	return pool, adminPool
 }

@@ -59,9 +59,9 @@ flowchart TB
 | **Liquidity** | Reserve buffer, bridge facilities and tranches, slip events, period-close waterfall with repayment priority and conservation checks |
 | **Collateral & default** | Collateral records, valuations, liens, release flow, audited default escalation, and a real collateral gate wired into delivery, transfer, and exit checks |
 | **Policy engine** | Sandboxed, versioned CEL policies, signed activations, evaluation traces, runtime limits |
-| **Runtime** | Virtual clock, branches, audit logs, PostgreSQL state machine, transactional outbox, lease-based retries/replay, simulation-run lifecycle |
+| **Runtime** | Virtual clock, branches, audit logs, PostgreSQL state machine, transactional outbox, lease-based retries/replay |
 | **API** | Six proto services — ledger, pool, liquidity, collateral, policy, runtime — with gRPC/Gateway handlers, OpenAPI 2.0 at `GET /openapi.json`, Swagger UI at `GET /docs`, JWT auth, RBAC, and demo-mode gating |
-| **Operations** | Deterministic simulator on an isolated database, `verify-ledger`, `verify-snapshots`, and a local PostgreSQL PITR restore drill |
+| **Operations** | `verify-ledger`, `verify-snapshots`, and a local PostgreSQL PITR restore drill |
 
 ## Try it in minutes
 
@@ -76,7 +76,7 @@ make proto-tools    # optional: pinned Buf + protoc plugins for regenerating con
 make db-up          # start local PostgreSQL 17
 make migrate        # apply forward-only migrations
 
-# 2. Start the API server (gRPC :50051, HTTP :8080)
+# 2. Start the API server (gRPC 127.0.0.1:50051, HTTP 127.0.0.1:8080)
 TRANCHE_DATABASE_URL='postgres://postgres:postgres@localhost:5432/tranche?sslmode=disable' \
 TRANCHE_DEMO_MODE=true \
 go run ./cmd/tranche serve
@@ -97,7 +97,6 @@ Then open **http://localhost:8080/docs** for Swagger UI, or **http://localhost:8
 | [Liquidity](./docs/liquidity.md) | Reserves, bridge facilities, tranches, slips, and the period-close waterfall |
 | [Collateral](./docs/collateral.md) | Collateral, valuations, liens, and default escalation |
 | [Runtime](./docs/runtime.md) | Virtual clock, branches, audit log, state machine, outbox, and workers |
-| [Simulator](./docs/simulator.md) | Deterministic scenarios, invariants, and the isolation gate |
 | [Recovery](./docs/recovery.md) | Backup/PITR, restore drill, outbox replay, and signed policy snapshot runbooks |
 
 ## Development cheatsheet
@@ -110,7 +109,6 @@ Then open **http://localhost:8080/docs** for Swagger UI, or **http://localhost:8
 | `make check` | RFC check, proto lint, format check, vet, build, and tests |
 | `make migrate` | Apply database migrations |
 | `go run ./cmd/tranche serve` | Start gRPC + Gateway server (docs at `/docs`) |
-| `make simulate` | Run deterministic simulator (requires demo mode + sim DB URL) |
 | `make verify-ledger` | Reconcile all ledger transactions with zero tolerance |
 | `make verify-snapshots` | Verify stored signed policy snapshots |
 | `make restore-drill` | Run local PostgreSQL PITR restore and ledger/snapshot checks |
@@ -127,13 +125,12 @@ Run `make help` for all targets.
 - Isolated module schemas, capability roles, forward-only migrations, idempotent postings, reversals, reconciliation, and snapshots.
 - Versioned CEL policies, signed snapshots, evaluation traces, and runtime limits.
 - Pool lifecycle, quotas, installment schedules, allocation plans, seeded lottery draws, sequential/split planning, accelerated delivery, immutable quota revisions, early-exit plans, and quota transfers.
-- Liquidity primitives and the period-close waterfall with repayment priority and conservation checks.
+- Liquidity primitives and ledger-authoritative period-close waterfall with repayment priority, conservation checks, and per-pool cash attribution.
 - Collateral, valuation, lien, and default escalation primitives, with the real collateral gate wired into pool delivery, transfer, and exit checks.
-- Runtime virtual clock, branches, audit logs, PostgreSQL state machine, transactional outbox, lease-based worker retries/replay, and sim run lifecycle.
+- Runtime virtual clock, branches, audit logs, PostgreSQL state machine, transactional outbox, and lease-based worker retries/replay.
 - gRPC/REST server foundation with health, idempotency guard, transaction interceptor, error mapping, JWT auth, RBAC roles, demo-mode gating, and gRPC/Gateway handlers for all six proto services.
-- Public API flows for pool, waterfall, collateral, sim run, outbox replay, ledger reversal, idempotent quota installment payment recording with balanced ledger postings, filtered list endpoints, and operator audit log and policy evaluation trace listings.
+- Public API flows for pool, waterfall, collateral, outbox replay, ledger reversal, idempotent quota installment payment recording with balanced ledger postings, filtered list endpoints, and operator audit log and policy evaluation trace listings.
 - Full simple-English protobuf documentation and generated OpenAPI 2.0 at `GET /openapi.json` with Swagger UI at `GET /docs`.
-- The deterministic simulation runner lives in `internal/simulator` and runs through `tranche simulate` or the demo-gated campaign simulation studio against an isolated database. It is internal tooling and not exposed as public RPCs.
 
 ## How we work
 

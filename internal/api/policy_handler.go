@@ -3,9 +3,10 @@ package api
 import (
 	"context"
 	"fmt"
+	"strings"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
 )
 
@@ -196,4 +197,129 @@ func (h *PolicyHandler) ListEvalTraces(ctx context.Context, req *policyv1.ListEv
 		response.Traces = append(response.Traces, toProtoEvalTrace(item))
 	}
 	return response, nil
+}
+
+func (h *PolicyHandler) SetPolicyBinding(ctx context.Context, req *policyv1.SetPolicyBindingRequest) (*policyv1.SetPolicyBindingResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	operation, err := policyOperationFromProto(req.Operation)
+	if err != nil {
+		return nil, err
+	}
+	binding, err := policy.SetPolicyBinding(ctx, tx, policy.SetPolicyBindingInput{
+		IdempotencyKey:  req.IdempotencyKey,
+		PoolID:          req.PoolId,
+		Operation:       operation,
+		PolicyVersionID: req.PolicyVersionId,
+		BoundBy:         bindingActorRef(ctx),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &policyv1.SetPolicyBindingResponse{PolicyBinding: toProtoPolicyBinding(binding)}, nil
+}
+
+func (h *PolicyHandler) GetPolicyBinding(ctx context.Context, req *policyv1.GetPolicyBindingRequest) (*policyv1.GetPolicyBindingResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	operation, err := policyOperationFromProto(req.Operation)
+	if err != nil {
+		return nil, err
+	}
+	binding, err := policy.GetPolicyBinding(ctx, tx, req.PoolId, operation)
+	if err != nil {
+		return nil, err
+	}
+	return &policyv1.GetPolicyBindingResponse{PolicyBinding: toProtoPolicyBinding(binding)}, nil
+}
+
+func (h *PolicyHandler) ListPolicyBindings(ctx context.Context, req *policyv1.ListPolicyBindingsRequest) (*policyv1.ListPolicyBindingsResponse, error) {
+	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	operation := ""
+	if req.Operation != policyv1.PolicyOperation_POLICY_OPERATION_UNSPECIFIED {
+		operation, err = policyOperationFromProto(req.Operation)
+		if err != nil {
+			return nil, err
+		}
+	}
+	bindings, err := policy.ListPolicyBindings(ctx, tx, policy.ListPolicyBindingsInput{
+		PoolID:    req.PoolId,
+		Operation: operation,
+	})
+	if err != nil {
+		return nil, err
+	}
+	response := &policyv1.ListPolicyBindingsResponse{
+		PolicyBindings: make([]*policyv1.PolicyBinding, 0, len(bindings)),
+	}
+	for _, binding := range bindings {
+		response.PolicyBindings = append(response.PolicyBindings, toProtoPolicyBinding(binding))
+	}
+	return response, nil
+}
+
+func bindingActorRef(ctx context.Context) string {
+	return policyActor(ctx).Subject
+}
+
+func policyActor(ctx context.Context) policy.Actor {
+	if identity, ok := IdentityFromContext(ctx); ok {
+		roles := make([]string, 0, len(identity.Roles))
+		for _, role := range identity.Roles {
+			roles = append(roles, string(role))
+		}
+		subject := strings.TrimSpace(identity.Subject)
+		if subject != "" {
+			return policy.Actor{
+				Subject:       subject,
+				Roles:         roles,
+				ParticipantID: strings.TrimSpace(identity.ParticipantID),
+			}
+		}
+	}
+	return policy.Actor{Subject: "system", Roles: []string{"admin"}}
+}
+
+func policyOperationFromProto(value policyv1.PolicyOperation) (string, error) {
+	switch value {
+	case policyv1.PolicyOperation_POLICY_OPERATION_ALLOCATION:
+		return policy.OperationAllocation, nil
+	case policyv1.PolicyOperation_POLICY_OPERATION_REVISION:
+		return policy.OperationRevision, nil
+	case policyv1.PolicyOperation_POLICY_OPERATION_TRANSFER:
+		return policy.OperationTransfer, nil
+	default:
+		return "", fmt.Errorf("%w: operation is required", ErrInvalidInput)
+	}
+}
+
+func policyOperationToProto(value string) policyv1.PolicyOperation {
+	switch value {
+	case policy.OperationAllocation:
+		return policyv1.PolicyOperation_POLICY_OPERATION_ALLOCATION
+	case policy.OperationRevision:
+		return policyv1.PolicyOperation_POLICY_OPERATION_REVISION
+	case policy.OperationTransfer:
+		return policyv1.PolicyOperation_POLICY_OPERATION_TRANSFER
+	default:
+		return policyv1.PolicyOperation_POLICY_OPERATION_UNSPECIFIED
+	}
+}
+
+func toProtoPolicyBinding(item policy.PolicyBinding) *policyv1.PolicyBinding {
+	return &policyv1.PolicyBinding{
+		PoolId:          item.PoolID,
+		Operation:       policyOperationToProto(item.Operation),
+		PolicyVersionId: item.PolicyVersionID,
+		BoundBy:         item.BoundBy,
+		CreatedAt:       protoTimestamp(item.CreatedAt),
+		UpdatedAt:       protoTimestamp(item.UpdatedAt),
+	}
 }

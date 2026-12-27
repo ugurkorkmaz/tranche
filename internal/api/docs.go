@@ -5,8 +5,6 @@ import (
 	"net/http"
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
-
-	openapispec "github.com/ugurkorkmaz/tranche/gen/openapi"
 )
 
 // swaggerUIDocument renders the generated OpenAPI document with Swagger UI.
@@ -42,7 +40,7 @@ func registerDocsRoutes(mux *runtime.ServeMux) error {
 	if err := mux.HandlePath(http.MethodGet, "/openapi.json", func(w http.ResponseWriter, _ *http.Request, _ map[string]string) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(openapispec.Spec)
+		_, _ = w.Write(Spec)
 	}); err != nil {
 		return fmt.Errorf("api: register openapi route: %w", err)
 	}

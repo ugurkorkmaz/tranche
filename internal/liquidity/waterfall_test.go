@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -12,6 +13,7 @@ import (
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/liquidity"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
 	"github.com/ugurkorkmaz/tranche/internal/pool"
 )
 
@@ -75,6 +77,8 @@ func TestClosePeriodWaterfallOrder(t *testing.T) {
 	}
 	configureWaterfallReserve(t, ctx, db, parentPool.ID, 2000, 200)
 	facility := createWaterfallFacility(t, ctx, db, "BR-ORDER", 500, 100)
+	advanceWaterfallPeriod(t, ctx, db, parentPool.ID, 3)
+	recordWaterfallPayment(t, ctx, db, parentPool.ID, 300, "order")
 
 	input := liquidity.ClosePeriodInput{
 		IdempotencyKey:   "close-order-1",
@@ -83,9 +87,6 @@ func TestClosePeriodWaterfallOrder(t *testing.T) {
 		Currency:         "TRY",
 		Scale:            2,
 		PolicyVersion:    "close-v1",
-		OpeningCash:      0,
-		CashIn:           300,
-		ExitsPaid:        0,
 		SlipDeltaPeriods: 1,
 		MaxSlipCount:     2,
 		MaxBridgeFeeBps:  1000,
@@ -207,6 +208,129 @@ func TestClosePeriodWaterfallOrder(t *testing.T) {
 	}
 }
 
+func TestClosePeriodCrossKeyIdempotency(t *testing.T) {
+	db, _ := openLiquidityTestPool(t)
+	ctx := context.Background()
+
+	closePeriod := func(t *testing.T, input liquidity.ClosePeriodInput) (liquidity.ClosePeriodResult, error) {
+		t.Helper()
+		var result liquidity.ClosePeriodResult
+		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			var err error
+			result, err = liquidity.ClosePeriod(ctx, tx, input)
+			return err
+		})
+		return result, err
+	}
+
+	t.Run("same payload with another key replays without reapplying cash", func(t *testing.T) {
+		parentPool := createWaterfallPool(t, ctx, db, "WF-CROSS-SAME")
+		quota := createWaterfallQuota(t, ctx, db, parentPool.ID, "QCS-1", 3)
+		allocation := createWaterfallAllocation(t, ctx, db, quota, 3, 600, "cross-same")
+		configureWaterfallReserve(t, ctx, db, parentPool.ID, 2000, 0)
+		advanceWaterfallPeriod(t, ctx, db, parentPool.ID, 3)
+		recordWaterfallPayment(t, ctx, db, parentPool.ID, 1000, "cross-same")
+
+		base := liquidity.ClosePeriodInput{
+			IdempotencyKey:   "close-cross-same-1",
+			PoolID:           parentPool.ID,
+			Period:           3,
+			Currency:         "TRY",
+			Scale:            2,
+			PolicyVersion:    "close-v1",
+			SlipDeltaPeriods: 1,
+			MaxSlipCount:     0,
+			MaxBridgeFeeBps:  1000,
+		}
+		first, err := closePeriod(t, base)
+		if err != nil {
+			t.Fatalf("first close: %v", err)
+		}
+		if first.Replayed || first.Payouts != 600 || first.ReserveRefilled != 400 {
+			t.Fatalf("first close = %+v, want payouts 600 and reserve refill 400", first)
+		}
+
+		secondInput := base
+		secondInput.IdempotencyKey = "close-cross-same-2"
+		second, err := closePeriod(t, secondInput)
+		if err != nil {
+			t.Fatalf("replay close with different key: %v", err)
+		}
+		if !second.Replayed || second.Payouts != first.Payouts ||
+			second.ReserveRefilled != first.ReserveRefilled ||
+			second.ClosingCash != first.ClosingCash ||
+			len(second.Funded) != len(first.Funded) {
+			t.Errorf("cross-key replay = %+v, want replay of %+v", second, first)
+		}
+		reserve := mustGetWaterfallReserve(t, ctx, db, parentPool.ID)
+		if reserve.AvailableAmount != 400 {
+			t.Errorf("reserve available after replay = %d, want 400 (cash applied once)", reserve.AvailableAmount)
+		}
+		funded := mustGetWaterfallAllocation(t, ctx, db, allocation.ID)
+		if funded.State != pool.AllocationStateFundedByReserve ||
+			funded.Plan.FundingMix.Cash != 600 || funded.Plan.FundingMix.Reserve != 0 {
+			t.Errorf("allocation after replay = %+v", funded)
+		}
+		assertLiquidityCount(t, ctx, db, "cross-key close idempotency rows", 2,
+			`SELECT count(*) FROM ledger.idempotency_keys
+			WHERE scope = $1 AND idempotency_key LIKE 'close-cross-same-%'`,
+			liquidity.ScopeClosePeriod)
+
+		reusedKey := base
+		reusedKey.Period = 4
+		if _, err := closePeriod(t, reusedKey); !errors.Is(err, ledger.ErrIdempotencyConflict) {
+			t.Errorf("caller key reused for different period error = %v, want ErrIdempotencyConflict", err)
+		}
+	})
+
+	t.Run("different payload with another key conflicts without applying cash", func(t *testing.T) {
+		parentPool := createWaterfallPool(t, ctx, db, "WF-CROSS-DIFF")
+		quota := createWaterfallQuota(t, ctx, db, parentPool.ID, "QCD-1", 3)
+		allocation := createWaterfallAllocation(t, ctx, db, quota, 3, 600, "cross-diff")
+		configureWaterfallReserve(t, ctx, db, parentPool.ID, 2000, 0)
+		advanceWaterfallPeriod(t, ctx, db, parentPool.ID, 3)
+		recordWaterfallPayment(t, ctx, db, parentPool.ID, 1000, "cross-diff")
+
+		base := liquidity.ClosePeriodInput{
+			IdempotencyKey:   "close-cross-diff-1",
+			PoolID:           parentPool.ID,
+			Period:           3,
+			Currency:         "TRY",
+			Scale:            2,
+			PolicyVersion:    "close-v1",
+			SlipDeltaPeriods: 1,
+			MaxSlipCount:     0,
+			MaxBridgeFeeBps:  1000,
+		}
+		first, err := closePeriod(t, base)
+		if err != nil {
+			t.Fatalf("first close: %v", err)
+		}
+		if first.Replayed || first.Payouts != 600 || first.ReserveRefilled != 400 {
+			t.Fatalf("first close = %+v, want payouts 600 and reserve refill 400", first)
+		}
+
+		conflicting := base
+		conflicting.IdempotencyKey = "close-cross-diff-2"
+		conflicting.MaxSlipCount = 1
+		if _, err := closePeriod(t, conflicting); !errors.Is(err, ledger.ErrIdempotencyConflict) {
+			t.Fatalf("different payload cross-key error = %v, want ErrIdempotencyConflict", err)
+		}
+		reserve := mustGetWaterfallReserve(t, ctx, db, parentPool.ID)
+		if reserve.AvailableAmount != 400 {
+			t.Errorf("reserve available after conflict = %d, want 400 (cash applied once)", reserve.AvailableAmount)
+		}
+		funded := mustGetWaterfallAllocation(t, ctx, db, allocation.ID)
+		if funded.State != pool.AllocationStateFundedByReserve ||
+			funded.Plan.FundingMix.Cash != 600 || funded.Plan.FundingMix.Reserve != 0 {
+			t.Errorf("allocation after conflict = %+v", funded)
+		}
+		assertLiquidityCount(t, ctx, db, "conflicting caller key rows", 0,
+			`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = $2`,
+			liquidity.ScopeClosePeriod, "close-cross-diff-2")
+	})
+}
+
 func TestClosePeriodInternalFundingAndReserveRefill(t *testing.T) {
 	db, _ := openLiquidityTestPool(t)
 	ctx := context.Background()
@@ -214,7 +338,11 @@ func TestClosePeriodInternalFundingAndReserveRefill(t *testing.T) {
 	parentPool := createWaterfallPool(t, ctx, db, "WF-INTERNAL")
 	quota := createWaterfallQuota(t, ctx, db, parentPool.ID, "QI-1", 3)
 	allocation := createWaterfallAllocation(t, ctx, db, quota, 3, 1000, "internal-1")
+	seedWaterfallOpeningCash(t, ctx, db, parentPool.ID, 2000)
+	advanceWaterfallPeriod(t, ctx, db, parentPool.ID, 3)
 	configureWaterfallReserve(t, ctx, db, parentPool.ID, 5000, 0)
+	recordWaterfallPayment(t, ctx, db, parentPool.ID, 1000, "internal")
+	settleWaterfallExit(t, ctx, db, parentPool.ID, 500, "internal")
 
 	input := liquidity.ClosePeriodInput{
 		IdempotencyKey:   "close-internal-1",
@@ -223,9 +351,6 @@ func TestClosePeriodInternalFundingAndReserveRefill(t *testing.T) {
 		Currency:         "TRY",
 		Scale:            2,
 		PolicyVersion:    "close-internal",
-		OpeningCash:      2000,
-		CashIn:           1000,
-		ExitsPaid:        500,
 		SlipDeltaPeriods: 1,
 		MaxSlipCount:     0,
 		MaxBridgeFeeBps:  0,
@@ -278,6 +403,7 @@ func TestClosePeriodRepaymentPriority(t *testing.T) {
 	quota3 := createWaterfallQuota(t, ctx, db, parentPool.ID, "QR-1", 3)
 	createWaterfallAllocation(t, ctx, db, quota3, 3, 1000, "repay-p3")
 	facility := createWaterfallFacility(t, ctx, db, "BR-REPAY", 1000, 1000)
+	advanceWaterfallPeriod(t, ctx, db, parentPool.ID, 3)
 
 	var first liquidity.ClosePeriodResult
 	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
@@ -289,9 +415,6 @@ func TestClosePeriodRepaymentPriority(t *testing.T) {
 			Currency:         "TRY",
 			Scale:            2,
 			PolicyVersion:    "close-p3",
-			OpeningCash:      0,
-			CashIn:           0,
-			ExitsPaid:        0,
 			SlipDeltaPeriods: 1,
 			MaxSlipCount:     0,
 			MaxBridgeFeeBps:  1000,
@@ -315,6 +438,7 @@ func TestClosePeriodRepaymentPriority(t *testing.T) {
 
 	quota4 := createWaterfallQuota(t, ctx, db, parentPool.ID, "QR-2", 4)
 	createWaterfallAllocation(t, ctx, db, quota4, 4, 1000, "repay-p4")
+	recordWaterfallPayment(t, ctx, db, parentPool.ID, 1200, "repay-p4")
 	var second liquidity.ClosePeriodResult
 	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 		var err error
@@ -325,9 +449,6 @@ func TestClosePeriodRepaymentPriority(t *testing.T) {
 			Currency:         "TRY",
 			Scale:            2,
 			PolicyVersion:    "close-p4",
-			OpeningCash:      0,
-			CashIn:           1200,
-			ExitsPaid:        0,
 			SlipDeltaPeriods: 1,
 			MaxSlipCount:     0,
 			MaxBridgeFeeBps:  1000,
@@ -393,6 +514,7 @@ func TestClosePeriodOnHoldRebalance(t *testing.T) {
 		quota := createWaterfallQuota(t, ctx, db, parentPool.ID, fmt.Sprintf("QH-%d", i), 3)
 		createWaterfallAllocation(t, ctx, db, quota, 3, 1000, fmt.Sprintf("rebalance-%d", i))
 	}
+	advanceWaterfallPeriod(t, ctx, db, parentPool.ID, 3)
 
 	var first liquidity.ClosePeriodResult
 	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
@@ -404,9 +526,6 @@ func TestClosePeriodOnHoldRebalance(t *testing.T) {
 			Currency:         "TRY",
 			Scale:            2,
 			PolicyVersion:    "close-p3",
-			OpeningCash:      0,
-			CashIn:           0,
-			ExitsPaid:        0,
 			SlipDeltaPeriods: 1,
 			MaxSlipCount:     1,
 			MaxBridgeFeeBps:  100,
@@ -426,6 +545,7 @@ func TestClosePeriodOnHoldRebalance(t *testing.T) {
 		t.Fatal("held and slipped allocation ids are equal")
 	}
 
+	recordWaterfallPayment(t, ctx, db, parentPool.ID, 1000, "rebalance")
 	var second liquidity.ClosePeriodResult
 	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 		var err error
@@ -436,9 +556,6 @@ func TestClosePeriodOnHoldRebalance(t *testing.T) {
 			Currency:         "TRY",
 			Scale:            2,
 			PolicyVersion:    "close-p4",
-			OpeningCash:      0,
-			CashIn:           1000,
-			ExitsPaid:        0,
 			SlipDeltaPeriods: 1,
 			MaxSlipCount:     0,
 			MaxBridgeFeeBps:  100,
@@ -481,6 +598,7 @@ func TestClosePeriodRulesAndValidation(t *testing.T) {
 		quota := createWaterfallQuota(t, ctx, db, feePool.ID, "QF-1", 3)
 		createWaterfallAllocation(t, ctx, db, quota, 3, 1000, "fee-cap-1")
 		createWaterfallFacility(t, ctx, db, "BR-FEE-CAP", 500, 500)
+		advanceWaterfallPeriod(t, ctx, db, feePool.ID, 3)
 
 		var result liquidity.ClosePeriodResult
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
@@ -492,9 +610,6 @@ func TestClosePeriodRulesAndValidation(t *testing.T) {
 				Currency:         "TRY",
 				Scale:            2,
 				PolicyVersion:    "close-v1",
-				OpeningCash:      0,
-				CashIn:           0,
-				ExitsPaid:        0,
 				SlipDeltaPeriods: 1,
 				MaxSlipCount:     0,
 				MaxBridgeFeeBps:  100,
@@ -514,6 +629,8 @@ func TestClosePeriodRulesAndValidation(t *testing.T) {
 		capQuota := createWaterfallQuota(t, ctx, db, capPool.ID, "QC-1", 3)
 		createWaterfallAllocation(t, ctx, db, capQuota, 3, 1000, "cap-low-1")
 		createWaterfallFacility(t, ctx, db, "BR-CAP-LOW", 500, 0)
+		advanceWaterfallPeriod(t, ctx, db, capPool.ID, 3)
+		recordWaterfallPayment(t, ctx, db, capPool.ID, 100, "cap-low")
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
 			result, err = liquidity.ClosePeriod(ctx, tx, liquidity.ClosePeriodInput{
@@ -523,9 +640,6 @@ func TestClosePeriodRulesAndValidation(t *testing.T) {
 				Currency:         "TRY",
 				Scale:            2,
 				PolicyVersion:    "close-v1",
-				OpeningCash:      0,
-				CashIn:           100,
-				ExitsPaid:        0,
 				SlipDeltaPeriods: 1,
 				MaxSlipCount:     0,
 				MaxBridgeFeeBps:  100000,
@@ -547,6 +661,7 @@ func TestClosePeriodRulesAndValidation(t *testing.T) {
 		rollbackPool := createWaterfallPool(t, ctx, db, "WF-ROLLBACK")
 		quota := createWaterfallQuota(t, ctx, db, rollbackPool.ID, "QRB-1", 3)
 		allocation := createWaterfallAllocation(t, ctx, db, quota, 3, 1000, "rollback-1")
+		advanceWaterfallPeriod(t, ctx, db, rollbackPool.ID, 3)
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
 			_, err := liquidity.ClosePeriod(ctx, tx, liquidity.ClosePeriodInput{
 				IdempotencyKey:   "close-missing-facility",
@@ -555,9 +670,6 @@ func TestClosePeriodRulesAndValidation(t *testing.T) {
 				Currency:         "TRY",
 				Scale:            2,
 				PolicyVersion:    "close-v1",
-				OpeningCash:      0,
-				CashIn:           0,
-				ExitsPaid:        0,
 				SlipDeltaPeriods: 1,
 				MaxSlipCount:     0,
 				FacilityID:       testMissingUUID,
@@ -591,9 +703,6 @@ func TestClosePeriodRulesAndValidation(t *testing.T) {
 			Currency:         "TRY",
 			Scale:            2,
 			PolicyVersion:    "close-v1",
-			OpeningCash:      1000,
-			CashIn:           0,
-			ExitsPaid:        0,
 			SlipDeltaPeriods: 1,
 			MaxSlipCount:     0,
 			MaxBridgeFeeBps:  1000,
@@ -643,6 +752,139 @@ func TestClosePeriodRulesAndValidation(t *testing.T) {
 	})
 }
 
+func advanceWaterfallPeriod(t *testing.T, ctx context.Context, db *pgxpool.Pool, poolID string, target int32) {
+	t.Helper()
+	for {
+		var open int32
+		if err := db.QueryRow(ctx, `
+			SELECT open_period FROM ledger.pool_ledgers WHERE pool_id = $1::uuid`, poolID).Scan(&open); err != nil {
+			t.Fatalf("read open period: %v", err)
+		}
+		if open >= target {
+			return
+		}
+		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			_, err := liquidity.ClosePeriod(ctx, tx, liquidity.ClosePeriodInput{
+				IdempotencyKey:   fmt.Sprintf("wf-prep-%s-%d", poolID, open),
+				PoolID:           poolID,
+				Period:           open,
+				Currency:         "TRY",
+				Scale:            2,
+				PolicyVersion:    "prep",
+				SlipDeltaPeriods: 1,
+				MaxSlipCount:     0,
+				MaxBridgeFeeBps:  0,
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("advance pool %s to period %d: %v", poolID, open+1, err)
+		}
+	}
+}
+
+func seedWaterfallOpeningCash(t *testing.T, ctx context.Context, db *pgxpool.Pool, poolID string, amount int64) {
+	t.Helper()
+	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := ledger.InitializePoolBaseline(ctx, tx, ledger.InitializePoolBaselineInput{
+			IdempotencyKey:             "wf-opening-" + poolID,
+			PoolID:                     poolID,
+			Currency:                   "TRY",
+			Scale:                      2,
+			PolicyVersion:              "v1",
+			OpeningPeriod:              1,
+			ConfirmOpeningTrialBalance: true,
+			ActorRef:                   "test-admin",
+			Entries: []ledger.PoolBaselineEntry{
+				{AccountCode: "pool_cash", Debit: amount},
+				{AccountCode: "opening_balance_equity", Credit: amount},
+			},
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("seed opening cash: %v", err)
+	}
+}
+
+func recordWaterfallPayment(t *testing.T, ctx context.Context, db *pgxpool.Pool, poolID string, amount int64, key string) {
+	t.Helper()
+	if amount == 0 {
+		return
+	}
+	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		quota, err := pool.CreateQuota(ctx, tx, pool.CreateQuotaInput{
+			IdempotencyKey:    "wf-pay-quota-" + key,
+			PoolID:            poolID,
+			QuotaNo:           "PAY-" + key,
+			ParticipantID:     "11111111-1111-1111-1111-111111111111",
+			TargetAmount:      amount,
+			InstallmentAmount: amount,
+			InstallmentCount:  1,
+			TargetPeriod:      1,
+			DeliveryStrategy:  pool.DeliveryStrategySequential,
+			PolicyVersion:     "v1",
+		})
+		if err != nil {
+			return err
+		}
+		quota, err = pool.TransitionQuotaState(ctx, tx, pool.QuotaTransitionInput{
+			IdempotencyKey: "wf-pay-active-" + key,
+			QuotaID:        quota.ID,
+			TargetState:    pool.QuotaStateActive,
+		})
+		if err != nil {
+			return err
+		}
+		_, err = pool.RecordPayment(ctx, tx, pool.RecordPaymentInput{
+			IdempotencyKey: "wf-pay-" + key,
+			QuotaID:        quota.ID,
+			PeriodNo:       1,
+			PolicyVersion:  "v1",
+			Reference:      "PAY-" + key,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("record payment %s: %v", key, err)
+	}
+}
+
+func settleWaterfallExit(t *testing.T, ctx context.Context, db *pgxpool.Pool, poolID string, amount int64, key string) {
+	t.Helper()
+	quota := createWaterfallQuota(t, ctx, db, poolID, "EXIT-"+key, 3)
+	if _, err := db.Exec(ctx, `
+		UPDATE pool.quotas SET paid_amount = $2 WHERE id = $1::uuid`, quota.ID, amount); err != nil {
+		t.Fatalf("set exit quota paid amount: %v", err)
+	}
+	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		exit, err := pool.RequestExit(ctx, tx, pool.StubCollateralGate{}, pool.RequestExitInput{
+			IdempotencyKey:     "wf-exit-" + key,
+			QuotaID:            quota.ID,
+			SettlementMode:     pool.SettlementModeInstallments,
+			InstallmentTrigger: pool.InstallmentTriggerFixedDate,
+			MaxMonths:          1,
+			PrincipalBase:      amount,
+			WithheldAmount:     0,
+			SettlementAmount:   amount,
+			PolicyVersion:      "v1",
+			FirstDueOn:         "2030-02-01",
+		})
+		if err != nil {
+			return err
+		}
+		_, err = pool.SettleExitInstallment(ctx, tx, pool.SettleExitInstallmentInput{
+			IdempotencyKey: "wf-settle-" + key,
+			ExitID:         exit.ID,
+			InstallmentNo:  1,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("settle exit %s: %v", key, err)
+	}
+}
+
 func createWaterfallPool(t *testing.T, ctx context.Context, db *pgxpool.Pool, code string) pool.Pool {
 	t.Helper()
 	var result pool.Pool
@@ -670,6 +912,11 @@ func createWaterfallPool(t *testing.T, ctx context.Context, db *pgxpool.Pool, co
 	if err != nil {
 		t.Fatalf("create waterfall pool %s: %v", code, err)
 	}
+	engine, err := policy.NewEngine(policy.DefaultLimits())
+	if err != nil {
+		t.Fatalf("create waterfall policy engine: %v", err)
+	}
+	bindWaterfallAllocationPolicy(t, ctx, db, engine, result.ID, "wf.alloc."+strings.ToLower(code))
 	return result
 }
 
@@ -706,22 +953,24 @@ func createWaterfallQuota(t *testing.T, ctx context.Context, db *pgxpool.Pool, p
 
 func createWaterfallAllocation(t *testing.T, ctx context.Context, db *pgxpool.Pool, quota pool.Quota, period int32, amount int64, keySuffix string) pool.Allocation {
 	t.Helper()
+	engine, err := policy.NewEngine(policy.DefaultLimits())
+	if err != nil {
+		t.Fatalf("create waterfall policy engine: %v", err)
+	}
 	var result pool.Allocation
-	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 		var err error
-		result, err = pool.CreateAllocation(ctx, tx, pool.CreateAllocationInput{
+		result, err = pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, pool.CreateAllocationInput{
 			IdempotencyKey: "wf-alloc-" + keySuffix,
 			Plan: pool.AllocationPlan{
-				QuotaID:       quota.ID,
-				Period:        period,
-				Currency:      quota.Currency,
-				Scale:         quota.Scale,
-				Amount:        amount,
-				FundingMix:    pool.FundingMix{Hold: amount},
-				Conditions:    []pool.AllocationCondition{{Code: "TEST_PLAN", Satisfied: true}},
-				PolicyVersion: "v1",
-				ReasonCode:    pool.ReasonCodeSequentialDelivery,
+				QuotaID:    quota.ID,
+				Period:     period,
+				Currency:   quota.Currency,
+				Scale:      quota.Scale,
+				Amount:     amount,
+				FundingMix: pool.FundingMix{Hold: amount},
 			},
+			Actor: waterfallTestActor,
 		})
 		return err
 	})
@@ -753,6 +1002,26 @@ func configureWaterfallReserve(t *testing.T, ctx context.Context, db *pgxpool.Po
 			SET available_amount = $2
 			WHERE pool_id = $1::uuid`, poolID, available); err != nil {
 			t.Fatalf("set reserve available: %v", err)
+		}
+		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			_, err := ledger.InitializePoolBaseline(ctx, tx, ledger.InitializePoolBaselineInput{
+				IdempotencyKey:             "wf-reserve-baseline-" + poolID,
+				PoolID:                     poolID,
+				Currency:                   "TRY",
+				Scale:                      2,
+				PolicyVersion:              "v1",
+				OpeningPeriod:              1,
+				ConfirmOpeningTrialBalance: true,
+				ActorRef:                   "test-admin",
+				Entries: []ledger.PoolBaselineEntry{
+					{AccountCode: "reserve_buffer", Debit: available},
+					{AccountCode: "opening_balance_equity", Credit: available},
+				},
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("seed reserve baseline: %v", err)
 		}
 	}
 }

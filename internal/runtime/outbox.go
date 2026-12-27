@@ -8,11 +8,15 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
 )
+
+// ErrOutboxClaimActive means replay was rejected while a worker claim is live.
+var ErrOutboxClaimActive = errors.New("runtime: outbox event has an active claim")
 
 func outboxColumns(prefix string) string {
 	if prefix != "" {
@@ -253,8 +257,9 @@ func FailOutboxEvent(ctx context.Context, tx *database.Tx, input FailOutboxInput
 	return OutboxEvent{}, fmt.Errorf("%w: %s", ErrOutboxNotOwned, eventID)
 }
 
-// ReplayOutboxEvent requeues one outbox event as PENDING using caller-owned
-// ledger idempotency.
+// ReplayOutboxEvent requeues one event as PENDING using caller-owned
+// idempotency. Active worker claims are rejected; expired claims are cleared.
+// Replay resets the retry budget so exhausted FAILED events can be retried.
 func ReplayOutboxEvent(ctx context.Context, tx *database.Tx, input ReplayOutboxInput) (OutboxEvent, error) {
 	ledgerTx, runtimeTx, err := runtimeScopes(tx)
 	if err != nil {
@@ -286,15 +291,31 @@ func ReplayOutboxEvent(ctx context.Context, tx *database.Tx, input ReplayOutboxI
 		UPDATE outbox_events
 		SET status = 'PENDING',
 		    available_at = now(),
+		    attempts = 0,
 		    claimed_by = NULL,
 		    claimed_until = NULL,
 		    published_at = NULL,
 		    last_error = NULL
 		WHERE event_id = $1::uuid
+		  AND (claimed_until IS NULL OR claimed_until <= now())
 		RETURNING `+outboxColumns(""), eventID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return OutboxEvent{}, fmt.Errorf("%w: %s", ErrOutboxEventNotFound, eventID)
+			existing, lookupErr := getOutboxEvent(ctx, runtimeTx, eventID)
+			if errors.Is(lookupErr, ErrOutboxEventNotFound) {
+				return OutboxEvent{}, lookupErr
+			}
+			if lookupErr != nil {
+				return OutboxEvent{}, lookupErr
+			}
+			until := "unknown"
+			if existing.ClaimedUntil != nil {
+				until = existing.ClaimedUntil.UTC().Format(time.RFC3339Nano)
+			}
+			return OutboxEvent{}, fmt.Errorf(
+				"%w: %s is claimed by %q until %s; retry after the claim expires",
+				ErrOutboxClaimActive, eventID, existing.ClaimedBy, until,
+			)
 		}
 		return OutboxEvent{}, fmt.Errorf("runtime: replay outbox event: %w", err)
 	}
@@ -331,7 +352,7 @@ func getOutboxEvent(ctx context.Context, runtimeTx *database.ModuleTx, eventID s
 	return event, nil
 }
 
-func scanOutboxEvent(row rowScanner) (OutboxEvent, error) {
+func scanOutboxEvent(row pgx.Row) (OutboxEvent, error) {
 	var (
 		event         OutboxEvent
 		payload       []byte

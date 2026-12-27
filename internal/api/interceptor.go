@@ -48,11 +48,12 @@ var readOnlyMethods = map[string]bool{
 	"/tranche.collateral.v1.CollateralService/ListDefaults":       true,
 	"/tranche.policy.v1.PolicyService/ListSigningKeys":            true,
 	"/tranche.policy.v1.PolicyService/GetPolicy":                  true,
+	"/tranche.policy.v1.PolicyService/GetPolicyBinding":           true,
+	"/tranche.policy.v1.PolicyService/ListPolicyBindings":         true,
 	"/tranche.pool.v1.PoolService/GetParticipationFeeSummary":     true,
 	"/tranche.policy.v1.PolicyService/ListEvalTraces":             true,
 	"/tranche.runtime.v1.RuntimeService/GetVirtualClock":          true,
 	"/tranche.runtime.v1.RuntimeService/ListBranches":             true,
-	"/tranche.runtime.v1.RuntimeService/GetSimRun":                true,
 	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":           true,
 	"/tranche.runtime.v1.RuntimeService/ListAuditLogs":            true,
 }
@@ -141,6 +142,9 @@ func NewUnaryInterceptor(cfg InterceptorConfig) grpc.UnaryServerInterceptor {
 			return nil, MapError(fmt.Errorf("api: database pool is nil"), requestID, "")
 		}
 		rawIdempotencyKey := idempotencyKeyFromRequest(req)
+		if IsDemoMethod(info.FullMethod) && !cfg.DemoMode {
+			return nil, MapError(ErrDemoDisabled, requestID, rawIdempotencyKey)
+		}
 		if cfg.Auth != nil {
 			token, err := bearerTokenFromContext(ctx)
 			if err != nil {

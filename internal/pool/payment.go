@@ -125,6 +125,13 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 		return result, nil
 	}
 
+	poolID, err := poolIDForQuota(ctx, poolTx, quotaID)
+	if err != nil {
+		return RecordPaymentResult{}, err
+	}
+	if _, _, err := lockPoolForCommand(ctx, poolTx, ledgerTx, poolID); err != nil {
+		return RecordPaymentResult{}, err
+	}
 	quota, err := loadQuota(ctx, poolTx, quotaID, true)
 	if err != nil {
 		return RecordPaymentResult{}, err
@@ -207,11 +214,13 @@ func RecordPayment(ctx context.Context, tx *database.Tx, input RecordPaymentInpu
 			AccountCode: "org_fee_revenue", Credit: schedule.FeeAmount,
 		})
 	}
-	ledgerTransaction, err := ledger.PostTransactionInCommand(
+	ledgerTransaction, err := ledger.PostPoolTransactionInCommand(
 		ctx,
 		ledgerTx,
 		ScopeRecordPayment,
 		key,
+		quota.PoolID,
+		ledger.KindQuotaPayment,
 		ledger.TransactionInput{
 			Reference:     ledgerReference,
 			Description:   fmt.Sprintf("Quota payment %s period %d", quota.QuotaNo, schedule.PeriodNo),
@@ -339,7 +348,7 @@ func loadScheduleForPayment(
 	return schedule, nil
 }
 
-func scanSchedule(row rowScanner) (Schedule, error) {
+func scanSchedule(row pgx.Row) (Schedule, error) {
 	var schedule Schedule
 	var paidAt sql.NullTime
 	if err := row.Scan(

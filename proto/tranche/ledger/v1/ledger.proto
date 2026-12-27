@@ -9,7 +9,7 @@ syntax = "proto3";
 
 package tranche.ledger.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1;ledgerv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/contracts/ledger/v1;ledgerv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
@@ -70,6 +70,20 @@ service LedgerService {
   rpc ReverseTransaction(ReverseTransactionRequest) returns (ReverseTransactionResponse) {
     option (google.api.http) = {
       post: "/v1/ledger/transactions/{transaction_id}/reversals"
+      body: "*"
+    };
+  }
+
+  // Initializes the ledger state and one-time opening baseline for a legacy
+  // pool at an explicit cutover period.
+  //
+  // Requires the admin role. The supplied balance-sheet entries must be
+  // balanced, match persisted reserve and bridge balances, and be attested by
+  // confirm_opening_trial_balance. The journal is posted once with attribution
+  // at opening_period, which becomes the pool ledger's open period.
+  rpc InitializePoolBaseline(InitializePoolBaselineRequest) returns (InitializePoolBaselineResponse) {
+    option (google.api.http) = {
+      post: "/v1/pools/{pool_id}/ledger-baseline"
       body: "*"
     };
   }
@@ -279,5 +293,45 @@ message ReverseTransactionRequest {
 message ReverseTransactionResponse {
   // The new reversing transaction with debit and credit swapped. The original
   // transaction is unchanged.
+  LedgerTransaction transaction = 1;
+}
+
+
+// One supplied opening balance-sheet line for a pool baseline.
+message PoolBaselineEntry {
+  // Balance-sheet account code, such as pool_cash, participant_savings,
+  // reserve_buffer, bridge_payable, or opening_balance_equity.
+  string account_code = 1 [(google.api.field_behavior) = REQUIRED];
+  // Debit amount in minor units. Must be zero when credit is positive.
+  int64 debit = 2;
+  // Credit amount in minor units. Must be zero when debit is positive.
+  int64 credit = 3;
+}
+
+// Request to record a one-time opening baseline for a legacy pool.
+message InitializePoolBaselineRequest {
+  // Identifier of the pool to initialize. It must already exist.
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
+  string idempotency_key = 2 [(google.api.field_behavior) = REQUIRED];
+  // Balanced balance-sheet opening entries. At least two entries are required
+  // and every supplied account must be covered.
+  repeated PoolBaselineEntry entries = 3 [(google.api.field_behavior) = REQUIRED];
+  // Optional policy version label for the baseline journal.
+  string policy_version = 4;
+  // Optional business time for the baseline journal.
+  google.protobuf.Timestamp occurred_at = 5;
+  // Positive cutover period for the baseline attribution and pool ledger open
+  // period. The first period close must target this period.
+  int32 opening_period = 6 [(google.api.field_behavior) = REQUIRED];
+  // Explicit admin attestation that the supplied entries are the complete
+  // opening trial balance, including participant liabilities that cannot be
+  // derived from pool state. Absent or false rejects the request.
+  bool confirm_opening_trial_balance = 7 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response with the posted opening baseline transaction.
+message InitializePoolBaselineResponse {
+  // Immutable opening baseline ledger transaction.
   LedgerTransaction transaction = 1;
 }

@@ -44,7 +44,6 @@ body:
         - Collateral
         - Policy
         - Runtime
-        - Simulator
         - API
         - Database
         - RFC / Docs

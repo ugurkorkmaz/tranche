@@ -17,7 +17,6 @@ import (
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
-	"github.com/ugurkorkmaz/tranche/internal/simulator"
 )
 
 func main() {
@@ -29,7 +28,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: tranche <migrate|serve|simulate|verify-ledger|verify-snapshots>")
+		return fmt.Errorf("usage: tranche <migrate|serve|verify-ledger|verify-snapshots>")
 	}
 	switch args[0] {
 	case "migrate":
@@ -42,14 +41,12 @@ func run(args []string) error {
 			return fmt.Errorf("usage: tranche serve")
 		}
 		return runServe()
-	case "simulate":
-		return runSimulate(args[1:])
 	case "verify-ledger":
 		return runVerifyLedger(args[1:])
 	case "verify-snapshots":
 		return runVerifySnapshots(args[1:])
 	default:
-		return fmt.Errorf("usage: tranche <migrate|serve|simulate|verify-ledger|verify-snapshots>")
+		return fmt.Errorf("usage: tranche <migrate|serve|verify-ledger|verify-snapshots>")
 	}
 }
 
@@ -129,58 +126,6 @@ func runServe() error {
 	return shutdownErr
 }
 
-func runSimulate(args []string) error {
-	flags := flag.NewFlagSet("simulate", flag.ContinueOnError)
-	scenario := flags.String("scenario", simulator.ScenarioBaseline, "scenario name: baseline, delay_wave, early_exit, transfer_revision, stress")
-	seed := flags.Int64("seed", 1, "deterministic seed")
-	periods := flags.Int("periods", 6, "number of periods to close")
-	participants := flags.Int("participants", 6, "number of synthetic participants")
-	name := flags.String("name", "", "simulation run name")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("simulate: unexpected arguments: %v", flags.Args())
-	}
-	dsn, err := simulator.DatabaseURLFromEnv(os.Getenv)
-	if err != nil {
-		return err
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	db, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		return fmt.Errorf("connect simulation database: %w", err)
-	}
-	defer db.Close()
-	if err := db.Ping(ctx); err != nil {
-		return fmt.Errorf("ping simulation database: %w", err)
-	}
-	applied, err := database.Migrate(ctx, db)
-	if err != nil {
-		return fmt.Errorf("migrate simulation database: %w", err)
-	}
-	if len(applied) > 0 {
-		fmt.Fprintf(os.Stderr, "tranche: applied %d migrations to simulation database\n", len(applied))
-	}
-	report, err := simulator.Run(ctx, db, simulator.Options{
-		Scenario:     *scenario,
-		Seed:         *seed,
-		Periods:      int32(*periods),
-		Participants: *participants,
-		Name:         *name,
-	})
-	if err != nil {
-		return err
-	}
-	output, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode simulation report: %w", err)
-	}
-	fmt.Println(string(output))
-	return nil
-}
-
 func opsDatabaseURL(flagValue string) (string, error) {
 	if strings.TrimSpace(flagValue) != "" {
 		return strings.TrimSpace(flagValue), nil
@@ -204,14 +149,14 @@ func openOpsDatabase(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	return db, nil
 }
 
-func runVerifyLedger(args []string) error {
-	flags := flag.NewFlagSet("verify-ledger", flag.ContinueOnError)
+func runVerify(command string, args []string, encodeError string, check func(context.Context, *database.Tx) (any, error)) error {
+	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	databaseURL := flags.String("database-url", "", "PostgreSQL URL (defaults to TRANCHE_DATABASE_URL)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf("verify-ledger: unexpected arguments: %v", flags.Args())
+		return fmt.Errorf("%s: unexpected arguments: %v", command, flags.Args())
 	}
 	dsn, err := opsDatabaseURL(*databaseURL)
 	if err != nil {
@@ -224,26 +169,17 @@ func runVerifyLedger(args []string) error {
 		return err
 	}
 	defer db.Close()
-	var reports []ledger.ReconciliationReport
+	var report any
 	var checkErr error
 	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-		reports, checkErr = ledger.ReconcileAll(ctx, tx)
+		report, checkErr = check(ctx, tx)
 		return nil
 	}); err != nil {
 		return err
 	}
-	balanced := checkErr == nil
-	for _, report := range reports {
-		if !report.Balanced {
-			balanced = false
-		}
-	}
-	output, err := json.MarshalIndent(struct {
-		Balanced bool                          `json:"balanced"`
-		Reports  []ledger.ReconciliationReport `json:"reports"`
-	}{Balanced: balanced, Reports: reports}, "", "  ")
+	output, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode ledger check report: %w", err)
+		return fmt.Errorf("%s: %w", encodeError, err)
 	}
 	fmt.Println(string(output))
 	if checkErr != nil {
@@ -252,41 +188,24 @@ func runVerifyLedger(args []string) error {
 	return nil
 }
 
+func runVerifyLedger(args []string) error {
+	return runVerify("verify-ledger", args, "encode ledger check report", func(ctx context.Context, tx *database.Tx) (any, error) {
+		reports, checkErr := ledger.ReconcileAll(ctx, tx)
+		balanced := checkErr == nil
+		for _, report := range reports {
+			if !report.Balanced {
+				balanced = false
+			}
+		}
+		return struct {
+			Balanced bool                          `json:"balanced"`
+			Reports  []ledger.ReconciliationReport `json:"reports"`
+		}{Balanced: balanced, Reports: reports}, checkErr
+	})
+}
+
 func runVerifySnapshots(args []string) error {
-	flags := flag.NewFlagSet("verify-snapshots", flag.ContinueOnError)
-	databaseURL := flags.String("database-url", "", "PostgreSQL URL (defaults to TRANCHE_DATABASE_URL)")
-	if err := flags.Parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("verify-snapshots: unexpected arguments: %v", flags.Args())
-	}
-	dsn, err := opsDatabaseURL(*databaseURL)
-	if err != nil {
-		return err
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	db, err := openOpsDatabase(ctx, dsn)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	var report policy.SnapshotVerificationReport
-	var checkErr error
-	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-		report, checkErr = policy.VerifySnapshots(ctx, tx)
-		return nil
-	}); err != nil {
-		return err
-	}
-	output, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode snapshot verification report: %w", err)
-	}
-	fmt.Println(string(output))
-	if checkErr != nil {
-		return checkErr
-	}
-	return nil
+	return runVerify("verify-snapshots", args, "encode snapshot verification report", func(ctx context.Context, tx *database.Tx) (any, error) {
+		return policy.VerifySnapshots(ctx, tx)
+	})
 }

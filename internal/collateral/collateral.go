@@ -272,6 +272,33 @@ func RecordValuation(ctx context.Context, tx *database.Tx, input RecordValuation
 			ErrInvalidTransition, collateral.ID, collateral.State,
 		)
 	}
+	var stale bool
+	if err := collateralTx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM valuations
+			WHERE collateral_id = $1::uuid AND valued_at > $2
+		)`, collateral.ID, valuedAt).Scan(&stale); err != nil {
+		return CollateralValuation{}, fmt.Errorf("collateral: check latest valuation: %w", err)
+	}
+	if stale {
+		return CollateralValuation{}, fmt.Errorf(
+			"%w: valuation valued_at %s is older than the latest valuation for collateral %s",
+			ErrInvalidInput, valuedAt.Format(time.RFC3339Nano), collateral.ID,
+		)
+	}
+	var activeTotal int64
+	if err := collateralTx.QueryRow(ctx, `
+		SELECT COALESCE(SUM(amount), 0)::bigint
+		FROM liens
+		WHERE collateral_id = $1::uuid AND status = 'ACTIVE'`, collateral.ID).Scan(&activeTotal); err != nil {
+		return CollateralValuation{}, fmt.Errorf("collateral: sum active liens: %w", err)
+	}
+	if input.AppraisedValue < activeTotal {
+		return CollateralValuation{}, fmt.Errorf(
+			"%w: collateral %s active liens total %d exceed appraised value %d",
+			ErrLienExceedsValue, collateral.ID, activeTotal, input.AppraisedValue,
+		)
+	}
 	newState := collateral.State
 	if collateral.State == StatePendingAppraisal && input.AppraisedValue > 0 {
 		if !CanTransitionCollateralState(collateral.State, StatePledged) {
@@ -341,6 +368,16 @@ func ReleaseCollateral(ctx context.Context, tx *database.Tx, input ReleaseCollat
 	if err != nil {
 		return Collateral{}, err
 	}
+	openDefault, err := hasUnresolvedDefault(ctx, collateralTx, collateral.QuotaID)
+	if err != nil {
+		return Collateral{}, err
+	}
+	if openDefault {
+		return Collateral{}, fmt.Errorf(
+			"%w: collateral %s quota %s has an unresolved default",
+			ErrCollateralBlocked, collateral.ID, collateral.QuotaID,
+		)
+	}
 	if !CanTransitionCollateralState(collateral.State, StateReleased) {
 		return Collateral{}, fmt.Errorf(
 			"%w: collateral %s cannot move from %s to %s",
@@ -390,11 +427,7 @@ func loadCollateral(ctx context.Context, collateralTx *database.ModuleTx, collat
 	return collateral, nil
 }
 
-type rowScanner interface {
-	Scan(dest ...any) error
-}
-
-func scanCollateral(row rowScanner) (Collateral, error) {
+func scanCollateral(row pgx.Row) (Collateral, error) {
 	var collateral Collateral
 	err := row.Scan(
 		&collateral.ID,
@@ -414,7 +447,7 @@ func scanCollateral(row rowScanner) (Collateral, error) {
 	return collateral, err
 }
 
-func scanValuation(row rowScanner) (CollateralValuation, error) {
+func scanValuation(row pgx.Row) (CollateralValuation, error) {
 	var valuation CollateralValuation
 	err := row.Scan(
 		&valuation.ID,

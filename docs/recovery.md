@@ -114,7 +114,10 @@ Outbox delivery is at-least-once and deduplicated by `event_id` / `dedupe_key`.
    before replaying events produced by it.
 3. Confirm the consumer is idempotent on `event_id` or `dedupe_key`. Replaying
    does not create a new outbox row or event id; it resets the existing event to
-   `PENDING`, clears claims/published time/last error, and keeps attempts.
+   `PENDING`, resets `attempts` to 0 for a fresh retry budget, and clears the
+   claim, published time, and last error. Replay is rejected while a non-expired
+   worker claim is active; wait for the claim to expire, or let the worker
+   complete or fail the event first.
 4. Replay with a fresh idempotency key through
    `POST /v1/outbox-events/{event_id}/replay`. Repeating the same key and event
    returns the same stored event; reusing the key for another event returns an

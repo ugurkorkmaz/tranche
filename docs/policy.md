@@ -13,6 +13,20 @@ policy contract:
 - `quota`: `EvalQuotaContext`
 - `liquidity`: `EvalLiquidityContext`
 - `clock`: `EvalClockContext`
+- `mutation`: `EvalMutationContext` (v2 bound writes; proposed operation intent)
+- `actor`: `EvalActorContext` (v2 bound writes; server-derived subject and roles)
+
+The v1 schema preserves the original pool/quota/liquidity/clock evaluation
+behavior for manual `PolicyService.Eval`. Bound allocation, revision, and
+transfer writes require a v2 policy version and v2 context; v1 policy versions
+are rejected at binding time and v1 or missing mutation/actor sections fail
+closed at evaluation. Bound contexts are built from locked persisted pool/quota
+rows, persisted reserve/bridge liquidity, the persisted runtime clock time,
+`clock.period` from the locked `ledger.pool_ledgers.open_period` in the same
+transaction, server-derived actor identity, and the proposed request intent. Caller-supplied policy, cash, liquidity, and clock fields are
+not authoritative. If a bound expression references `pool.available_pool_cash`,
+evaluation fails closed with `ErrPolicyContextUnavailable` until an
+authoritative per-pool ledger cash source exists.
 
 No extension libraries, I/O functions, or randomness functions are registered.
 Expressions are compiled, type-checked, and required to return `bool` before a
@@ -120,6 +134,38 @@ The test suite includes fixed-input/fixed-output fixtures for delivery savings
 ratio, liquidity waterfall, early exit, transfer eligibility, revision cap,
 default escalation, and clock window rules, plus invalid CEL, cache, limits,
 signature, versioning, trace, and replay tests.
+
+## Policy bindings
+
+Pool operation policy is server-owned. `policy.policy_bindings` is keyed by
+`(pool_id, operation)` for `ALLOCATION`, `REVISION`, and `TRANSFER`, and pins
+one exact `policy_version_id`. Bindings have no cross-schema foreign key to the
+pool schema; the binding command validates pool existence in the coordinator
+transaction. Admin `SetPolicyBinding` accepts only an `ACTIVE` v2 policy version
+with a signed snapshot, upserts the binding row, stores `bound_by`, and appends
+an immutable runtime audit row in the same transaction. Bindings are updated in
+place on rebind and are never deleted. Operator `GetPolicyBinding` and
+`ListPolicyBindings` read them.
+
+Mutation commands do not accept a caller-selected policy, reason code,
+condition list, cash, liquidity, or clock as authority. They resolve the binding
+for their pool and operation after the idempotency replay check and locked state
+read, before any mutation, and fail closed when the binding is missing. Missing
+or unsupported bindings return 4xx errors (`NOT_FOUND` for missing bindings,
+`FAILED_PRECONDITION` for invalid/unavailable context). `EvaluateBoundPolicyInCommand`
+evaluates the pinned v2 version through the normal signed-snapshot and trace
+path; it honors `ACTIVE` and `SUPERSEDED` versions and rejects `DRAFT` and
+`RETIRED` versions. Allocation, revision, and transfer results expose the
+evaluation trace id; allocation plans also carry the server-derived
+`POLICY_APPROVED` condition with that trace id. Successful revisions and
+transfers append a same-transaction immutable `runtime.audit_logs` row
+(`QUOTA_REVISED` / `QUOTA_TRANSFERRED`) whose `entity_id` is the resulting
+revision/transfer id and whose metadata carries operation, entity id, pool id,
+quota id, pinned policy version, and `evaluation_trace_id`; the actor is the
+authenticated subject. Failed or rolled-back commands write no audit row.
+Existing free-text `policy_version` columns and request fields remain for wire
+compatibility but are overwritten by server labels and are not binding
+authority.
 
 `VerifySnapshots` re-verifies every stored signed snapshot against its policy
 version content, checksum, signing-key material, and Ed25519 signature.

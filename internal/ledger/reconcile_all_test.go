@@ -41,8 +41,8 @@ func TestReconcileAll(t *testing.T) {
 				ReasonCode:  "FUNDED_BY_RESERVE",
 				OccurredAt:  &firstAt,
 				Postings: []ledger.PostingInput{
-					{AccountCode: "pool_cash", Debit: 1000},
-					{AccountCode: "org_fee_revenue", Credit: 1000},
+					{AccountCode: "test_asset", Debit: 1000},
+					{AccountCode: "test_liability", Credit: 1000},
 				},
 			},
 		},
@@ -55,8 +55,8 @@ func TestReconcileAll(t *testing.T) {
 				ReasonCode:  "FUNDED_BY_RESERVE",
 				OccurredAt:  &secondAt,
 				Postings: []ledger.PostingInput{
-					{AccountCode: "pool_cash", Debit: 500},
-					{AccountCode: "org_fee_revenue", Credit: 500},
+					{AccountCode: "test_asset", Debit: 500},
+					{AccountCode: "test_liability", Credit: 500},
 				},
 			},
 		},
@@ -69,8 +69,8 @@ func TestReconcileAll(t *testing.T) {
 				ReasonCode:  "FUNDED_BY_RESERVE",
 				OccurredAt:  &firstAt,
 				Postings: []ledger.PostingInput{
-					{AccountCode: "pool_cash", Debit: 250},
-					{AccountCode: "org_fee_revenue", Credit: 250},
+					{AccountCode: "test_asset", Debit: 250},
+					{AccountCode: "test_liability", Credit: 250},
 				},
 			},
 		},

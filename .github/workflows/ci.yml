@@ -17,10 +17,24 @@ jobs:
     name: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tranche
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tranche"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Integration tests create temporary databases from this admin connection.
+      TRANCHE_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/tranche?sslmode=disable
     steps:
-      # Fast Go checks: lint, vet/build, and non-DB tests only. Full checks
-      # (PostgreSQL integration, race tests, proto tools and generation check,
-      # migrations) stay in `make check` / `make proto-check` for local runs.
       - name: Check out code
         uses: actions/checkout@v7
 
@@ -30,8 +44,14 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run fast checks
-        run: |
-          make lint
-          make vet
-          TRANCHE_TEST_DATABASE_URL= go test -count=1 ./...
+      - name: Install proto tools
+        run: make proto-tools
+
+      - name: Check proto drift
+        run: make proto-check
+
+      - name: Run checks
+        run: make check
+
+      - name: Apply migrations
+        run: make migrate

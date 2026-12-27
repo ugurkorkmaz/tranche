@@ -3,8 +3,8 @@
 `tranche` uses one protobuf source tree for gRPC, gRPC-Gateway, and OpenAPI
 documentation. The files live under `proto/tranche/<domain>/v1/` with matching
 packages such as `tranche.pool.v1`. Buf generates Go messages, gRPC server
-code, and gRPC-Gateway code into `gen/go/`, and a merged OpenAPI 2.0 document
-into `gen/openapi/`.
+code, and gRPC-Gateway code into `internal/contracts/`, and a merged
+OpenAPI 2.0 document into `internal/api/`.
 
 The `.proto` files are the primary API documentation. Every service, RPC,
 message, field, enum, and enum value has a simple English comment that explains
@@ -19,17 +19,21 @@ alongside `tranche migrate`. Configuration comes from environment variables:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TRANCHE_DATABASE_URL` | required | coordinator login connection URL |
-| `TRANCHE_GRPC_ADDR` | `:50051` | gRPC listen address |
-| `TRANCHE_HTTP_ADDR` | `:8080` | Gateway HTTP listen address |
+| `TRANCHE_GRPC_ADDR` | `127.0.0.1:50051` | gRPC listen address; must be loopback when auth is `disabled` |
+| `TRANCHE_HTTP_ADDR` | `127.0.0.1:8080` | Gateway HTTP listen address; must be loopback when auth is `disabled` |
 | `TRANCHE_REQUEST_TIMEOUT` | `15s` | per-request timeout |
-| `TRANCHE_DEMO_MODE` | `false` | enables demo-only endpoints such as clock advance and simulation studio |
-| `TRANCHE_SIM_DATABASE_URL` | empty | isolated simulation database used by the demo-gated campaign simulation studio; must differ from the main database |
+| `TRANCHE_DEMO_MODE` | `false` | enables demo-only endpoints such as clock advance |
 | `TRANCHE_CORS_ORIGINS` | empty | comma-separated browser origins allowed to call the Gateway; when unset no origin is allowed; `*` allows any origin for local experiments |
 | `TRANCHE_AUTH_MODE` | `disabled` | `disabled` for local development or `jwt` |
 | `TRANCHE_JWT_ISSUER` | required for `jwt` | expected `iss` claim |
 | `TRANCHE_JWT_AUDIENCE` | required for `jwt` | expected `aud` claim (string or array) |
 | `TRANCHE_JWT_HMAC_SECRET` | required for HS256 | shared secret, at least 16 bytes |
 | `TRANCHE_JWT_PUBLIC_KEY_PEM` | required for RS256 | RSA public key PEM; set exactly one of secret/PEM |
+
+When `TRANCHE_AUTH_MODE=disabled`, both listeners must bind loopback addresses
+(`127.0.0.1:...`, `localhost:...`, or `[::1]:...`); wildcard or external
+addresses fail configuration validation. With `TRANCHE_AUTH_MODE=jwt`, external
+listen addresses are allowed and TLS may be terminated in front of the server.
 
 Every non-health RPC runs inside a coordinator transaction created by the unary
 interceptor; the transaction is available to handlers through
@@ -40,7 +44,7 @@ on the Gateway listener.
 The Gateway listener also exposes public, unauthenticated utility routes:
 
 - `GET /openapi.json` returns the merged OpenAPI 2.0 document embedded from
-  `gen/openapi/tranche.swagger.json`.
+  `internal/api/tranche.swagger.json`.
 - `GET /docs` serves a Swagger UI page that loads `/openapi.json`. The viewer
   assets come from a pinned CDN package; the spec itself is served locally.
 
@@ -79,9 +83,21 @@ With `TRANCHE_AUTH_MODE=jwt`, every non-health RPC requires
 `authorization: Bearer <token>` metadata. The Gateway forwards the HTTP
 `Authorization` and `X-Request-Id` headers into gRPC metadata. Tokens are
 verified locally with HS256 or RS256, `iss`, `aud`, `exp`, `nbf`, and non-empty
-`sub`. Roles come from the `roles` array or singular `role` claim; unknown roles
-are ignored. Invalid or missing tokens return `Unauthenticated` with code
-`UNAUTHENTICATED`.
+`sub`. Every member token must include a signed UUID `participant_id` claim;
+missing or malformed member claims are rejected with `Unauthenticated` and code
+`UNAUTHENTICATED`. Operator and admin tokens may omit `participant_id`, but a
+supplied value must be a valid UUID. Operators and admins may access quotas and
+collateral across participants; member ownership checks use only the signed
+`participant_id` claim. Roles come from the `roles` array or singular `role`
+claim; unknown roles are ignored.
+
+Quota ownership is enforced per request against the persisted quota owner.
+Members can read or mutate only quotas whose `participant_id` matches their
+`participant_id` claim; list responses are scoped to their own quotas, and
+cross-participant access returns `PermissionDenied` with code
+`PERMISSION_DENIED`. Operators and admins may perform cross-participant
+operations. With auth disabled, ownership checks are bypassed for local
+development.
 
 Roles are hierarchical: `member < operator < admin`. Every proto method has an
 explicit minimum role:
@@ -90,21 +106,20 @@ explicit minimum role:
   request early exit; request quota transfer.
 - `operator`: pool lifecycle and delivery operations, liquidity operations,
   collateral, lien, and default operations, ledger operations, policy
-  evaluation, trace reads, and policy reads, virtual clock advance, branch
-  writes, simulation runs, audit log reads, and outbox reads and replay.
-- `admin`: policy signing keys, policy creation, policy versions, and
-  activation; admins satisfy every role.
+  evaluation, trace reads, policy reads, policy binding reads, virtual clock
+  advance, branch writes, audit log reads, and outbox reads and replay.
+- `admin`: policy signing keys, policy creation, policy versions, activation,
+  and policy binding writes; admins satisfy every role.
 
 Health, OpenAPI, and docs endpoints bypass auth. Unknown methods are denied. With
 `TRANCHE_DEMO_MODE=false`, the demo method
 `RuntimeService.AdvanceVirtualClock` returns `PermissionDenied` with code
 `DEMO_MODE_DISABLED` even for admins; setting demo mode to `true` allows
-operators and admins. The simulation run endpoints (`CreateSimRun`,
-`StartSimRun`, `FinishSimRun`, `GetSimRun`, and `RunCampaignStudio`) use the
-same demo-mode gate. Campaign reads require at least the member role; campaign
-writes and studio runs require the operator role.
+operators and admins. Campaign reads require at least the member role; campaign
+writes require the operator role.
 `TRANCHE_AUTH_MODE=disabled` explicitly bypasses token and role checks for local
-development.
+development and only accepts loopback listener addresses. Clients on other hosts
+cannot connect unless `TRANCHE_AUTH_MODE=jwt` is enabled.
 
 ## Implemented services
 
@@ -124,16 +139,46 @@ handling, and error mapping apply equally to gRPC and REST requests.
   create/get with the real collateral gate, and campaign catalog
   create/get/list/update/activate/archive.
 - Policy: signing keys (register/list), policies, versions, signed activation,
-  evaluation, and evaluation trace listing (`GET /v1/policy-eval-traces`).
-- Runtime: virtual clock (read/advance), branches (create/list), sim run
-  lifecycle (create/start/finish/get), demo-only campaign simulation studio
-  comparison (`POST /v1/simulation-studio/runs`), audit log listing
-  (`GET /v1/audit-logs`), and outbox get/replay.
+  evaluation, evaluation trace listing (`GET /v1/policy-eval-traces`), and
+  server-owned pool operation bindings (`POST /v1/policy-bindings`,
+  `GET /v1/policy-bindings/{pool_id}/{operation}`, `GET /v1/policy-bindings`).
+- Runtime: virtual clock (read/advance), branches (create/list), audit log
+  listing (`GET /v1/audit-logs`), and outbox get/replay.
 - Liquidity: liquidity position, reserve configuration, bridge facility
   create/list, tranche open/draw/repay, slip recording, and period-close
   waterfall with conservation report.
 - Collateral: collateral create/get/list/release, valuations, lien create/
   list/release, default opening/get/list, and audited default actions.
+
+### Policy bindings
+
+Policy bindings are server-owned and keyed by `(pool_id, operation)` for
+`ALLOCATION`, `REVISION`, and `TRANSFER`. Each binding pins one exact policy
+version. `SetPolicyBinding` (`POST /v1/policy-bindings`) is admin-only and
+accepts only an `ACTIVE` v2-schema policy version with a signed snapshot; it creates or
+rebinds the existing row and writes an audit row in the same transaction.
+Bindings are never deleted. `GetPolicyBinding`
+(`GET /v1/policy-bindings/{pool_id}/{operation}`) and `ListPolicyBindings`
+(`GET /v1/policy-bindings`) are operator reads.
+
+Allocation, revision, and transfer commands never accept a caller-selected
+policy, reason code, condition list, cash, liquidity, or clock as authority.
+The server resolves the binding for the pool and operation after the
+idempotency replay check and locked state read, before any mutation, and an
+unbound pool operation fails closed (`NOT_FOUND`; invalid or unavailable bound
+context returns `FAILED_PRECONDITION`; a rejected rule returns
+`POLICY_REJECTED`). Bound evaluation requires a v2 context with server-derived
+mutation and actor sections, honors a pinned `ACTIVE` or `SUPERSEDED` signed
+version, and rejects `DRAFT`, `RETIRED`, and v1 bound versions. Create
+allocation, revise quota, and transfer quota responses include
+`evaluation_trace_id`; allocation plans include a server-derived
+`POLICY_APPROVED` condition carrying that trace id. Successful revisions and
+transfers also write a same-transaction `runtime.audit_logs` row
+(`QUOTA_REVISED` / `QUOTA_TRANSFERRED`, entity id equal to the revision or
+transfer id) whose metadata contains operation, pool id, quota id, pinned
+policy version, and evaluation trace id, queryable through
+`ListAuditLogs`; rolled-back commands leave no success audit row. The existing
+`policy_version` request fields remain deprecated and ignored as authority.
 
 Background worker operations (outbox claim/complete/fail, lease administration),
 ledger reconciliation/snapshots, and payment adapters remain internal Go APIs
@@ -148,19 +193,21 @@ and are not exposed as public RPCs.
 | `tranche.pool.v1` | `PoolService` | pools, quotas, schedules, lottery draws, allocation plans, revisions, exits, transfers |
 | `tranche.liquidity.v1` | `LiquidityService` | liquidity position, reserves, bridge facilities and tranches, slips, period close |
 | `tranche.collateral.v1` | `CollateralService` | collateral, valuations, liens, defaults, default actions |
-| `tranche.policy.v1` | `PolicyService` | signing keys, policies, versions, signed activation, evaluation |
-| `tranche.runtime.v1` | `RuntimeService` | virtual clock, branches, simulation runs, outbox reads and replay |
+| `tranche.policy.v1` | `PolicyService` | signing keys, policies, versions, signed activation, evaluation, pool operation policy bindings |
+| `tranche.runtime.v1` | `RuntimeService` | virtual clock, branches, outbox reads and replay, audit logs |
 
-Generated files are checked in under `gen/`. Do not edit them by hand; edit
-the `.proto` source and run `make proto-generate`. `gen/openapi/embed.go` is a
-small hand-written wrapper that embeds the generated spec into the server
-binary; it does not change when the spec is regenerated.
+Generated Go files are checked in under `internal/contracts/`, and the
+generated OpenAPI document is checked in under `internal/api/`. Do not edit
+them by hand; edit the `.proto` source and run `make proto-generate`.
+`internal/api/embed.go` is a small hand-written wrapper that embeds the
+generated spec into the server binary; it does not change when the spec is
+regenerated.
 
 ## OpenAPI
 
 `make proto-generate` runs `protoc-gen-openapiv2` after the Go and Gateway
 plugins and writes one merged OpenAPI 2.0 (Swagger 2.0) document to
-`gen/openapi/tranche.swagger.json`. The plugin uses `strategy: all` so all six
+`internal/api/tranche.swagger.json`. The plugin uses `strategy: all` so all six
 services merge into one file.
 
 Generation settings live in `buf.gen.yaml` and `proto/openapi.yaml`:
@@ -180,8 +227,8 @@ becomes the operation summary, remaining paragraphs become its description,
 and message and field comments become schema descriptions. The build checks
 the spec in two ways:
 
-- `make proto-check` fails when regenerating produces a diff in `gen/go` or
-  `gen/openapi`.
+- `make proto-check` fails when regenerating produces a diff in
+  `internal/contracts` or `internal/api/tranche.swagger.json`.
 - `internal/contracts/openapi_test.go` checks that every proto HTTP rule has a
   matching OpenAPI operation with summary, description, success schema, error
   schema, and `idempotency_key` in mutation bodies. It also checks that every
@@ -213,7 +260,7 @@ plugin in grpc-gateway v2.35 is still marked alpha.
 make proto-tools    # install pinned Buf and protoc plugins into bin/
 make proto-lint     # Buf STANDARD lint
 make proto-generate # generate Go gRPC, Gateway, and OpenAPI files
-make proto-check    # regenerate and fail if gen/go or gen/openapi has a diff
+make proto-check    # regenerate and fail if generated contract outputs differ
 ```
 
 `buf.yaml` uses `STANDARD` lint rules and `FILE` breaking-change rules. The
@@ -234,7 +281,10 @@ part of `make check`, and runs `make proto-check`.
   handling follow the ledger idempotency service.
 - **Money:** Use `tranche.common.v1.Money` (`currency`, scaled integer `amount`,
   `scale`) or `CurrencySpec` when a record has no amount yet. Money never uses
-  floating-point fields.
+  floating-point fields. Every Money input must carry explicit currency and
+  scale matching the authoritative persisted pool, quota, or collateral unit;
+  mismatches or missing units return `InvalidArgument` (`INVALID_ARGUMENT`) and
+  are never reinterpreted in another currency.
 - **Dates:** Calendar dates without time use ISO `YYYY-MM-DD` strings. Event and
   audit times use `google.protobuf.Timestamp`.
 - **Policy expressions:** `expression` fields transport policy text that is

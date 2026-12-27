@@ -21,12 +21,12 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	ledgerv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
-	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/api"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	ledgerv1 "github.com/ugurkorkmaz/tranche/internal/contracts/ledger/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
 	"github.com/ugurkorkmaz/tranche/internal/pool"
@@ -34,9 +34,16 @@ import (
 
 func TestCoreServicesGRPC(t *testing.T) {
 	db, _ := openAPITestPool(t)
-	server, conn := startCoreAPIServer(t, db, api.Config{})
+	server, conn := startCoreAPIServer(t, db, api.Config{DemoMode: true})
 	_ = server
 	ctx := context.Background()
+	if _, err := db.Exec(ctx, `
+		INSERT INTO ledger.accounts (code, name, account_type, normal_balance, is_system)
+		VALUES
+			('api_asset', 'API asset', 'asset', 'debit', false),
+			('api_liability', 'API liability', 'liability', 'credit', false)`); err != nil {
+		t.Fatalf("insert api test accounts: %v", err)
+	}
 
 	t.Run("runtime service", func(t *testing.T) {
 		client := runtimev1.NewRuntimeServiceClient(conn)
@@ -96,8 +103,8 @@ func TestCoreServicesGRPC(t *testing.T) {
 			PolicyVersion:  "v1",
 			ReasonCode:     commonv1.ReasonCode_REASON_CODE_FUNDED_BY_RESERVE,
 			Postings: []*ledgerv1.PostingInput{
-				{AccountCode: "pool_cash", Debit: 1000},
-				{AccountCode: "org_fee_revenue", Credit: 1000},
+				{AccountCode: "api_asset", Debit: 1000},
+				{AccountCode: "api_liability", Credit: 1000},
 			},
 		}
 		posted, err := client.PostTransaction(ctx, req)
@@ -120,8 +127,8 @@ func TestCoreServicesGRPC(t *testing.T) {
 			PolicyVersion:  req.PolicyVersion,
 			ReasonCode:     req.ReasonCode,
 			Postings: []*ledgerv1.PostingInput{
-				{AccountCode: "pool_cash", Debit: 2000},
-				{AccountCode: "org_fee_revenue", Credit: 2000},
+				{AccountCode: "api_asset", Debit: 2000},
+				{AccountCode: "api_liability", Credit: 2000},
 			},
 		}
 		_, err = client.PostTransaction(ctx, conflicting)
@@ -132,7 +139,7 @@ func TestCoreServicesGRPC(t *testing.T) {
 			t.Fatalf("get transaction = %+v err=%v", got, err)
 		}
 		accounts, err := client.ListAccounts(ctx, &ledgerv1.ListAccountsRequest{})
-		if err != nil || len(accounts.Accounts) != 10 {
+		if err != nil || len(accounts.Accounts) != 14 {
 			t.Fatalf("list accounts len=%d err=%v", len(accounts.Accounts), err)
 		}
 	})
@@ -280,6 +287,8 @@ func TestCoreServicesGRPC(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("activate pool: %v", err)
 		}
+		bindTestPoolPolicy(t, ctx, conn, poolID,
+			policy.OperationAllocation, policy.OperationRevision, policy.OperationTransfer)
 
 		quotaIDs := make([]string, 0, 2)
 		for i, quotaNo := range []string{"Q-1", "Q-2"} {
@@ -351,15 +360,16 @@ func TestCoreServicesGRPC(t *testing.T) {
 		}
 		if allocation.Allocation.State != poolv1.AllocationState_ALLOCATION_STATE_DRAFT ||
 			allocation.Allocation.Plan.ReasonCode != commonv1.ReasonCode_REASON_CODE_SEQUENTIAL_DELIVERY ||
-			allocation.Allocation.Plan.FundingMix.Hold.Amount != 1000 {
-			t.Errorf("allocation = %+v", allocation.Allocation)
+			allocation.Allocation.Plan.FundingMix.Hold.Amount != 1000 ||
+			allocation.EvaluationTraceId == "" {
+			t.Errorf("allocation = %+v trace=%q", allocation.Allocation, allocation.EvaluationTraceId)
 		}
 
 		revision, err := client.ReviseQuota(ctx, &poolv1.ReviseQuotaRequest{
 			QuotaId:              quotaIDs[0],
 			IdempotencyKey:       "api-revision-1",
 			EffectivePeriod:      3,
-			NewTargetAmount:      &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 15000},
+			NewTargetAmount:      &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 14500},
 			NewInstallmentAmount: &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 1250},
 			NewTermMonths:        12,
 			PolicyVersion:        "v1",
@@ -368,29 +378,33 @@ func TestCoreServicesGRPC(t *testing.T) {
 			t.Fatalf("revise quota: %v", err)
 		}
 		if revision.Revision.OldTargetAmount.Amount != 12000 ||
-			revision.Revision.NewTargetAmount.Amount != 15000 ||
-			revision.Quota.TargetAmount.Amount != 15000 ||
-			revision.Quota.InstallmentAmount.Amount != 1250 {
-			t.Errorf("revision = %+v quota=%+v", revision.Revision, revision.Quota)
+			revision.Revision.NewTargetAmount.Amount != 14500 ||
+			revision.Quota.TargetAmount.Amount != 14500 ||
+			revision.Quota.InstallmentAmount.Amount != 1250 ||
+			revision.EvaluationTraceId == "" {
+			t.Errorf("revision = %+v quota=%+v trace=%q",
+				revision.Revision, revision.Quota, revision.EvaluationTraceId)
 		}
 
 		if _, err := db.Exec(ctx, `UPDATE pool.quotas SET paid_amount = 5000 WHERE id = $1::uuid`, quotaIDs[0]); err != nil {
 			t.Fatalf("set paid amount: %v", err)
 		}
 		exit, err := client.RequestExit(ctx, &poolv1.RequestExitRequest{
-			QuotaId:          quotaIDs[0],
-			IdempotencyKey:   "api-exit-1",
-			SettlementMode:   poolv1.SettlementMode_SETTLEMENT_MODE_LUMP_SUM,
-			PrincipalBase:    &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 5000},
-			WithheldAmount:   &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 0},
-			SettlementAmount: &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 5000},
-			PolicyVersion:    "v1",
+			QuotaId:            quotaIDs[0],
+			IdempotencyKey:     "api-exit-1",
+			SettlementMode:     poolv1.SettlementMode_SETTLEMENT_MODE_INSTALLMENTS,
+			InstallmentTrigger: poolv1.InstallmentTrigger_INSTALLMENT_TRIGGER_FIXED_DATE,
+			MaxMonths:          1,
+			PrincipalBase:      &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 5000},
+			WithheldAmount:     &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 0},
+			SettlementAmount:   &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 5000},
+			PolicyVersion:      "v1",
 		})
 		if err != nil {
 			t.Fatalf("request exit: %v", err)
 		}
 		if exit.Exit.State != poolv1.ExitState_EXIT_STATE_REQUESTED ||
-			exit.Exit.PrincipalBase.Amount != 5000 || len(exit.Exit.Installments) != 0 {
+			exit.Exit.PrincipalBase.Amount != 5000 || len(exit.Exit.Installments) != 1 {
 			t.Errorf("exit = %+v", exit.Exit)
 		}
 
@@ -408,8 +422,9 @@ func TestCoreServicesGRPC(t *testing.T) {
 		}
 		if transfer.Transfer.State != poolv1.TransferState_TRANSFER_STATE_COMPLETED ||
 			transfer.Transfer.ReasonCode != commonv1.ReasonCode_REASON_CODE_TRANSFER ||
-			transfer.Quota.ParticipantId != receiver {
-			t.Errorf("transfer = %+v quota=%+v", transfer.Transfer, transfer.Quota)
+			transfer.Quota.ParticipantId != receiver || transfer.EvaluationTraceId == "" {
+			t.Errorf("transfer = %+v quota=%+v trace=%q",
+				transfer.Transfer, transfer.Quota, transfer.EvaluationTraceId)
 		}
 	})
 }
@@ -480,7 +495,8 @@ func TestGatewayAuthHeaders(t *testing.T) {
 	baseURL := "http://" + server.HTTPAddr()
 	now := time.Now().Unix()
 	token := signHS256Token(t, testJWTSecret, "HS256", map[string]any{
-		"sub": "member-http", "iss": testJWTIssuer, "aud": testJWTAudience,
+		"sub": "member-http", "participant_id": "11111111-1111-1111-1111-111111111111",
+		"iss": testJWTIssuer, "aud": testJWTAudience,
 		"exp": now + 3600, "role": "member",
 	})
 

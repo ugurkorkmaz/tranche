@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
@@ -12,7 +13,6 @@ import (
 // Config controls the API server process.
 type Config struct {
 	DatabaseURL        string
-	SimDatabaseURL     string
 	GRPCAddr           string
 	HTTPAddr           string
 	RequestTimeout     time.Duration
@@ -29,9 +29,8 @@ type Config struct {
 func ConfigFromEnv() (Config, error) {
 	cfg := Config{
 		DatabaseURL:    strings.TrimSpace(os.Getenv("TRANCHE_DATABASE_URL")),
-		SimDatabaseURL: strings.TrimSpace(os.Getenv("TRANCHE_SIM_DATABASE_URL")),
-		GRPCAddr:       envOrDefault("TRANCHE_GRPC_ADDR", ":50051"),
-		HTTPAddr:       envOrDefault("TRANCHE_HTTP_ADDR", ":8080"),
+		GRPCAddr:       envOrDefault("TRANCHE_GRPC_ADDR", "127.0.0.1:50051"),
+		HTTPAddr:       envOrDefault("TRANCHE_HTTP_ADDR", "127.0.0.1:8080"),
 		RequestTimeout: 15 * time.Second,
 	}
 	if cfg.DatabaseURL == "" {
@@ -62,6 +61,9 @@ func ConfigFromEnv() (Config, error) {
 	if cfg.AuthMode != AuthModeDisabled && cfg.AuthMode != AuthModeJWT {
 		return Config{}, fmt.Errorf("api: invalid TRANCHE_AUTH_MODE %q", cfg.AuthMode)
 	}
+	if err := validateAuthListenerBinding(cfg); err != nil {
+		return Config{}, err
+	}
 	if cfg.AuthMode == AuthModeJWT {
 		cfg.JWTIssuer = strings.TrimSpace(os.Getenv("TRANCHE_JWT_ISSUER"))
 		cfg.JWTAudience = strings.TrimSpace(os.Getenv("TRANCHE_JWT_AUDIENCE"))
@@ -79,6 +81,37 @@ func ConfigFromEnv() (Config, error) {
 		}
 	}
 	return cfg, nil
+}
+
+func validateAuthListenerBinding(cfg Config) error {
+	mode := strings.ToLower(strings.TrimSpace(cfg.AuthMode))
+	if mode != "" && mode != AuthModeDisabled {
+		return nil
+	}
+	for _, listener := range []struct{ name, addr string }{
+		{"TRANCHE_GRPC_ADDR", cfg.GRPCAddr},
+		{"TRANCHE_HTTP_ADDR", cfg.HTTPAddr},
+	} {
+		if !isLoopbackAddr(strings.TrimSpace(listener.addr)) {
+			return fmt.Errorf(
+				"api: %s=%q must be a loopback address when auth is disabled; use 127.0.0.1:... or localhost:..., or enable TRANCHE_AUTH_MODE=jwt to bind an external address",
+				listener.name, listener.addr,
+			)
+		}
+	}
+	return nil
+}
+
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func envOrDefault(key, fallback string) string {

@@ -11,7 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
 )
 
 // BuildLotteryPlan builds a hold-funded plan for a selected lottery quota.
@@ -118,13 +120,7 @@ func validateAllocationPlan(plan AllocationPlan) (AllocationPlan, error) {
 		)
 	}
 	plan.PolicyVersion = strings.TrimSpace(plan.PolicyVersion)
-	if plan.PolicyVersion == "" {
-		return AllocationPlan{}, fmt.Errorf("%w: policy_version is required", ErrInvalidPlan)
-	}
 	plan.ReasonCode = strings.TrimSpace(plan.ReasonCode)
-	if plan.ReasonCode == "" {
-		return AllocationPlan{}, fmt.Errorf("%w: reason_code is required", ErrInvalidPlan)
-	}
 	if plan.Conditions == nil {
 		plan.Conditions = make([]AllocationCondition, 0)
 	}
@@ -152,16 +148,32 @@ func fundingMixTotal(mix FundingMix) (int64, error) {
 	return total, nil
 }
 
-// CreateAllocation persists one validated AllocationPlan.
-func CreateAllocation(ctx context.Context, tx *database.Tx, input CreateAllocationInput) (Allocation, error) {
+// CreateAllocation evaluates the pool ALLOCATION policy binding, applies the
+// collateral gate for accelerated and revised delivery, and persists one
+// validated AllocationPlan. The server derives the policy label, reason code,
+// approval condition, and trace id from its own evaluation.
+func CreateAllocation(
+	ctx context.Context,
+	tx *database.Tx,
+	engine *policy.Engine,
+	gate CollateralGate,
+	input CreateAllocationInput,
+) (Allocation, error) {
 	ledgerTx, poolTx, err := poolScopes(tx)
 	if err != nil {
 		return Allocation{}, err
+	}
+	if engine == nil {
+		return Allocation{}, fmt.Errorf("%w: policy engine is required", ErrInvalidInput)
 	}
 	key, err := validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
 		return Allocation{}, err
 	}
+	actor := normalizePolicyActor(input.Actor)
+	input.Plan.PolicyVersion = ""
+	input.Plan.ReasonCode = ""
+	input.Plan.Conditions = nil
 	plan, err := validateAllocationPlan(input.Plan)
 	if err != nil {
 		return Allocation{}, err
@@ -174,9 +186,22 @@ func CreateAllocation(ctx context.Context, tx *database.Tx, input CreateAllocati
 	}
 
 	claim, err := claimCommand(ctx, ledgerTx, ScopeCreateAllocation, key, struct {
-		Plan        AllocationPlan `json:"plan"`
-		DrawEntryID string         `json:"draw_entry_id,omitempty"`
-	}{Plan: plan, DrawEntryID: drawEntryID})
+		QuotaID     string     `json:"quota_id"`
+		Period      int32      `json:"period"`
+		Amount      int64      `json:"amount"`
+		Currency    string     `json:"currency"`
+		Scale       int32      `json:"scale"`
+		FundingMix  FundingMix `json:"funding_mix"`
+		DrawEntryID string     `json:"draw_entry_id,omitempty"`
+	}{
+		QuotaID:     plan.QuotaID,
+		Period:      plan.Period,
+		Amount:      plan.Amount,
+		Currency:    plan.Currency,
+		Scale:       plan.Scale,
+		FundingMix:  plan.FundingMix,
+		DrawEntryID: drawEntryID,
+	})
 	if err != nil {
 		return Allocation{}, err
 	}
@@ -189,9 +214,26 @@ func CreateAllocation(ctx context.Context, tx *database.Tx, input CreateAllocati
 		return result, nil
 	}
 
-	quota, err := loadQuota(ctx, poolTx, plan.QuotaID, false)
+	poolID, err := poolIDForQuota(ctx, poolTx, plan.QuotaID)
 	if err != nil {
 		return Allocation{}, err
+	}
+	parentPool, poolLedger, err := lockPoolForCommand(ctx, poolTx, ledgerTx, poolID)
+	if err != nil {
+		return Allocation{}, err
+	}
+	quota, err := loadQuota(ctx, poolTx, plan.QuotaID, true)
+	if err != nil {
+		return Allocation{}, err
+	}
+	if parentPool.Status != PoolStatusActive {
+		return Allocation{}, fmt.Errorf("%w: pool %s is %s", ErrPoolNotActive, parentPool.ID, parentPool.Status)
+	}
+	if plan.Period < poolLedger.OpenPeriod {
+		return Allocation{}, fmt.Errorf(
+			"%w: period %d is closed; pool %s open period is %d",
+			ErrInvalidPlan, plan.Period, parentPool.ID, poolLedger.OpenPeriod,
+		)
 	}
 	if quota.State != QuotaStateActive && quota.State != QuotaStateEligible {
 		return Allocation{}, fmt.Errorf(
@@ -215,15 +257,94 @@ func CreateAllocation(ctx context.Context, tx *database.Tx, input CreateAllocati
 			return Allocation{}, err
 		}
 	}
+	mutation := &policyv1.EvalMutationContext{
+		Operation:      policy.OperationAllocation,
+		Period:         plan.Period,
+		Amount:         poolMoney(plan.Currency, plan.Scale, plan.Amount),
+		FundingCash:    poolMoney(plan.Currency, plan.Scale, plan.FundingMix.Cash),
+		FundingReserve: poolMoney(plan.Currency, plan.Scale, plan.FundingMix.Reserve),
+		FundingBridge:  poolMoney(plan.Currency, plan.Scale, plan.FundingMix.Bridge),
+		FundingSlipped: poolMoney(plan.Currency, plan.Scale, plan.FundingMix.Slipped),
+		FundingHold:    poolMoney(plan.Currency, plan.Scale, plan.FundingMix.Hold),
+	}
+	evaluation, err := evaluateBoundMutation(
+		ctx, tx, engine, actor, policy.OperationAllocation, poolLedger.OpenPeriod, parentPool, quota, mutation,
+	)
+	if err != nil {
+		return Allocation{}, err
+	}
+	if !evaluation.Result {
+		return Allocation{}, fmt.Errorf("%w: %s", ErrPolicyRejected, evaluation.PolicyVersion)
+	}
+
+	plan.PolicyVersion = evaluation.PolicyVersion
+	plan.ReasonCode = allocationReasonCode(quota.DeliveryStrategy)
+	plan.Conditions = allocationConditions(quota.DeliveryStrategy, evaluation.TraceID)
+
+	if quota.DeliveryStrategy == DeliveryStrategyAccelerated ||
+		quota.DeliveryStrategy == DeliveryStrategyRevised {
+		if gate == nil {
+			return Allocation{}, fmt.Errorf("%w: collateral gate is required", ErrInvalidInput)
+		}
+		if err := gate.VerifyDeliveryCollateral(ctx, tx, DeliveryCollateralCheckInput{
+			Pool:   parentPool,
+			Quota:  quota,
+			Period: plan.Period,
+			Amount: plan.Amount,
+		}); err != nil {
+			return Allocation{}, fmt.Errorf("%w: %w", ErrCollateralNotVerified, err)
+		}
+	}
 
 	allocation, err := insertAllocationRow(ctx, poolTx, plan, quota.PoolID, drawEntryID)
 	if err != nil {
 		return Allocation{}, err
 	}
+	allocation.EvaluationTraceID = evaluation.TraceID
 	if err := completeCommand(ctx, ledgerTx, ScopeCreateAllocation, key, statusCreated, allocation); err != nil {
 		return Allocation{}, err
 	}
 	return allocation, nil
+}
+
+func allocationReasonCode(strategy string) string {
+	switch strategy {
+	case DeliveryStrategyLottery:
+		return ReasonCodeLotteryDraw
+	case DeliveryStrategySplit:
+		return ReasonCodeSplitDelivery
+	case DeliveryStrategyAccelerated:
+		return ReasonCodeAcceleratedDelivery
+	case DeliveryStrategyRevised:
+		return ReasonCodeRevision
+	default:
+		return ReasonCodeSequentialDelivery
+	}
+}
+
+func allocationConditions(strategy, traceID string) []AllocationCondition {
+	conditions := make([]AllocationCondition, 0, 2)
+	switch strategy {
+	case DeliveryStrategyLottery:
+		conditions = append(conditions, AllocationCondition{Code: "LOTTERY_SELECTED", Satisfied: true})
+	case DeliveryStrategySequential:
+		conditions = append(conditions, AllocationCondition{Code: "SEQUENTIAL_ORDER", Satisfied: true})
+	case DeliveryStrategySplit:
+		conditions = append(conditions, AllocationCondition{Code: "SPLIT_SLICE", Satisfied: true})
+	}
+	conditions = append(conditions, AllocationCondition{
+		Code:      ReasonCodePolicyApproved,
+		Satisfied: true,
+		Detail:    traceID,
+	})
+	return conditions
+}
+
+func normalizePolicyActor(actor policy.Actor) policy.Actor {
+	if strings.TrimSpace(actor.Subject) == "" {
+		actor.Subject = "system"
+	}
+	return actor
 }
 
 // GetAllocation loads one allocation by id.
@@ -346,7 +467,7 @@ func loadAllocation(ctx context.Context, poolTx *database.ModuleTx, allocationID
 	return allocation, nil
 }
 
-func scanAllocation(row rowScanner) (Allocation, error) {
+func scanAllocation(row pgx.Row) (Allocation, error) {
 	var (
 		allocation      Allocation
 		conditionsBytes []byte

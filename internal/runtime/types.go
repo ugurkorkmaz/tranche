@@ -2,15 +2,12 @@ package runtime
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
@@ -25,12 +22,6 @@ const (
 	ScopeTransitionState = "runtime.transition_state"
 	// ScopeReplayOutboxEvent is the idempotency scope for ReplayOutboxEvent.
 	ScopeReplayOutboxEvent = "runtime.replay_outbox_event"
-	// ScopeCreateSimRun is the idempotency scope for CreateSimRun.
-	ScopeCreateSimRun = "runtime.create_sim_run"
-	// ScopeStartSimRun is the idempotency scope for StartSimRun.
-	ScopeStartSimRun = "runtime.start_sim_run"
-	// ScopeFinishSimRun is the idempotency scope for FinishSimRun.
-	ScopeFinishSimRun = "runtime.finish_sim_run"
 
 	// OutboxStatusPending means the event is waiting to be claimed.
 	OutboxStatusPending = "PENDING"
@@ -38,15 +29,6 @@ const (
 	OutboxStatusPublished = "PUBLISHED"
 	// OutboxStatusFailed means retries were exhausted.
 	OutboxStatusFailed = "FAILED"
-
-	// SimRunStatusPending means the simulation run is queued.
-	SimRunStatusPending = "PENDING"
-	// SimRunStatusRunning means the simulation run is executing.
-	SimRunStatusRunning = "RUNNING"
-	// SimRunStatusCompleted means the simulation run finished successfully.
-	SimRunStatusCompleted = "COMPLETED"
-	// SimRunStatusFailed means the simulation run failed.
-	SimRunStatusFailed = "FAILED"
 
 	statusOK      = 200
 	statusCreated = 201
@@ -71,8 +53,6 @@ var (
 	ErrOutboxNotOwned = errors.New("runtime: outbox event is not owned by caller")
 	// ErrLeaseNotHeld means the caller does not hold an active lease.
 	ErrLeaseNotHeld = errors.New("runtime: lease not held by owner")
-	// ErrSimRunNotFound means the simulation run does not exist.
-	ErrSimRunNotFound = errors.New("runtime: sim run not found")
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -249,46 +229,6 @@ type LeaseRef struct {
 	Owner    string
 }
 
-// SimRun is one persisted simulation run record.
-type SimRun struct {
-	Replayed        bool            `json:"-"`
-	ID              string          `json:"id"`
-	Name            string          `json:"name"`
-	Seed            int64           `json:"seed"`
-	Scenario        string          `json:"scenario"`
-	Status          string          `json:"status"`
-	ClockAt         *time.Time      `json:"clock_at,omitempty"`
-	InvariantReport json.RawMessage `json:"invariant_report,omitempty"`
-	StartedAt       *time.Time      `json:"started_at,omitempty"`
-	FinishedAt      *time.Time      `json:"finished_at,omitempty"`
-	CreatedAt       time.Time       `json:"created_at"`
-	UpdatedAt       time.Time       `json:"updated_at"`
-}
-
-// CreateSimRunInput queues one simulation run.
-type CreateSimRunInput struct {
-	IdempotencyKey string
-	Name           string
-	Seed           int64
-	Scenario       string
-}
-
-// StartSimRunInput moves a queued simulation run to RUNNING.
-type StartSimRunInput struct {
-	IdempotencyKey string
-	SimRunID       string
-	ClockAt        *time.Time
-}
-
-// FinishSimRunInput finishes a running simulation run.
-type FinishSimRunInput struct {
-	IdempotencyKey  string
-	SimRunID        string
-	Status          string
-	InvariantReport json.RawMessage
-	ClockAt         *time.Time
-}
-
 func validateIdempotencyKey(key string) (string, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
@@ -341,38 +281,17 @@ func runtimeReadScope(tx *database.Tx) (*database.ModuleTx, error) {
 }
 
 func claimCommand(ctx context.Context, ledgerTx *database.ModuleTx, scope, key string, hashInput any) (ledger.IdempotencyClaim, error) {
-	raw, err := json.Marshal(hashInput)
-	if err != nil {
-		return ledger.IdempotencyClaim{}, fmt.Errorf("runtime: hash request: %w", err)
-	}
-	sum := sha256.Sum256(raw)
-	claim, err := ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, sum[:])
-	if err != nil {
-		return ledger.IdempotencyClaim{}, fmt.Errorf("runtime: claim %s: %w", scope, err)
-	}
-	return claim, nil
+	return ledger.ClaimCommand(ctx, ledgerTx, "runtime", scope, key, hashInput)
 }
 
 func completeCommand(ctx context.Context, ledgerTx *database.ModuleTx, scope, key string, status int, value any) error {
-	body, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Errorf("runtime: encode idempotent response: %w", err)
-	}
-	if err := ledger.CompleteIdempotency(ctx, ledgerTx, scope, key, status, body); err != nil {
-		return fmt.Errorf("runtime: complete %s: %w", scope, err)
-	}
-	return nil
+	return ledger.CompleteCommand(ctx, ledgerTx, "runtime", scope, key, status, value)
 }
 
 func replayResult[T any](claim ledger.IdempotencyClaim) (T, error) {
-	var result T
-	if err := json.Unmarshal(claim.Replay.Body, &result); err != nil {
-		return result, fmt.Errorf("runtime: decode idempotent response: %w", err)
-	}
-	return result, nil
+	return ledger.ReplayResult[T](claim, "runtime")
 }
 
 func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	return database.IsUniqueViolation(err)
 }

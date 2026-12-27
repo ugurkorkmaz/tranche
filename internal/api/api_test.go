@@ -8,13 +8,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	gatewayruntime "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -23,21 +21,21 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
-	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/api"
 	"github.com/ugurkorkmaz/tranche/internal/collateral"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
 	"github.com/ugurkorkmaz/tranche/internal/pool"
 	runtimepkg "github.com/ugurkorkmaz/tranche/internal/runtime"
+	"github.com/ugurkorkmaz/tranche/internal/testutil"
 )
 
 func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("TRANCHE_DATABASE_URL", "postgres://user:pass@localhost:5432/tranche")
-	t.Setenv("TRANCHE_SIM_DATABASE_URL", "")
 	t.Setenv("TRANCHE_GRPC_ADDR", "")
 	t.Setenv("TRANCHE_HTTP_ADDR", "")
 	t.Setenv("TRANCHE_REQUEST_TIMEOUT", "")
@@ -52,9 +50,8 @@ func TestConfigFromEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config from env: %v", err)
 	}
-	if cfg.GRPCAddr != ":50051" || cfg.HTTPAddr != ":8080" ||
+	if cfg.GRPCAddr != "127.0.0.1:50051" || cfg.HTTPAddr != "127.0.0.1:8080" ||
 		cfg.RequestTimeout != 15*time.Second || cfg.DemoMode ||
-		cfg.SimDatabaseURL != "" ||
 		cfg.AuthMode != api.AuthModeDisabled ||
 		len(cfg.CORSAllowedOrigins) != 0 {
 		t.Errorf("default config = %+v", cfg)
@@ -64,7 +61,6 @@ func TestConfigFromEnv(t *testing.T) {
 	t.Setenv("TRANCHE_HTTP_ADDR", "127.0.0.1:9001")
 	t.Setenv("TRANCHE_REQUEST_TIMEOUT", "3s")
 	t.Setenv("TRANCHE_DEMO_MODE", "true")
-	t.Setenv("TRANCHE_SIM_DATABASE_URL", "postgres://user:pass@localhost:5432/tranche_sim?sslmode=disable")
 	t.Setenv("TRANCHE_CORS_ORIGINS", "https://app.example.com, https://admin.example.com/")
 	cfg, err = api.ConfigFromEnv()
 	if err != nil {
@@ -72,7 +68,6 @@ func TestConfigFromEnv(t *testing.T) {
 	}
 	if cfg.GRPCAddr != "127.0.0.1:9000" || cfg.HTTPAddr != "127.0.0.1:9001" ||
 		cfg.RequestTimeout != 3*time.Second || !cfg.DemoMode ||
-		cfg.SimDatabaseURL != "postgres://user:pass@localhost:5432/tranche_sim?sslmode=disable" ||
 		len(cfg.CORSAllowedOrigins) != 2 ||
 		cfg.CORSAllowedOrigins[0] != "https://app.example.com" ||
 		cfg.CORSAllowedOrigins[1] != "https://admin.example.com" {
@@ -182,6 +177,86 @@ func TestErrorMapping(t *testing.T) {
 			errorCode: "NOT_FOUND",
 			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
 			message:   runtimepkg.ErrOutboxEventNotFound.Error(),
+		},
+		{
+			name:      "policy binding not found",
+			err:       fmt.Errorf("%w: pool/ALLOCATION", policy.ErrBindingNotFound),
+			code:      codes.NotFound,
+			errorCode: "NOT_FOUND",
+			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
+			message:   "policy: policy binding not found: pool/ALLOCATION",
+		},
+		{
+			name:      "policy binding pool not found",
+			err:       fmt.Errorf("%w: pool-id", policy.ErrBindingPoolNotFound),
+			code:      codes.NotFound,
+			errorCode: "NOT_FOUND",
+			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
+			message:   "policy: binding pool not found: pool-id",
+		},
+		{
+			name:      "policy version not bindable",
+			err:       fmt.Errorf("%w: draft", policy.ErrPolicyVersionNotBindable),
+			code:      codes.FailedPrecondition,
+			errorCode: "FAILED_PRECONDITION",
+			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
+			message:   "policy: policy version is not bindable: draft",
+		},
+		{
+			name:      "policy binding context unavailable",
+			err:       fmt.Errorf("%w: pool.available_pool_cash", policy.ErrPolicyContextUnavailable),
+			code:      codes.FailedPrecondition,
+			errorCode: "FAILED_PRECONDITION",
+			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
+			message:   "policy: required bound policy context is unavailable: pool.available_pool_cash",
+		},
+		{
+			name:      "invalid policy binding operation",
+			err:       fmt.Errorf("%w: %q", policy.ErrInvalidOperation, "BAD"),
+			code:      codes.InvalidArgument,
+			errorCode: "INVALID_ARGUMENT",
+			reason:    commonv1.ReasonCode_REASON_CODE_REQUEST_VALIDATION_FAILED,
+			message:   `policy: invalid binding operation: "BAD"`,
+		},
+		{
+			name:      "runtime outbox claim active",
+			err:       fmt.Errorf("%w: event-1 is claimed by \"worker-a\" until 2026-01-01T00:00:00Z; retry after the claim expires", runtimepkg.ErrOutboxClaimActive),
+			code:      codes.FailedPrecondition,
+			errorCode: "OUTBOX_CLAIM_ACTIVE",
+			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
+			message:   "runtime: outbox event has an active claim: event-1 is claimed by \"worker-a\" until 2026-01-01T00:00:00Z; retry after the claim expires",
+		},
+		{
+			name:      "invalid participation fee",
+			err:       fmt.Errorf("%w: participation_fee_bps must be between 0 and 10000", pool.ErrInvalidFee),
+			code:      codes.InvalidArgument,
+			errorCode: "INVALID_ARGUMENT",
+			reason:    commonv1.ReasonCode_REASON_CODE_REQUEST_VALIDATION_FAILED,
+			message:   "pool: invalid participation fee: participation_fee_bps must be between 0 and 10000",
+		},
+		{
+			name:      "no eligible quotas",
+			err:       pool.ErrNoEligibleQuotas,
+			code:      codes.FailedPrecondition,
+			errorCode: "FAILED_PRECONDITION",
+			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
+			message:   pool.ErrNoEligibleQuotas.Error(),
+		},
+		{
+			name:      "collateral not verified",
+			err:       fmt.Errorf("%w: gate rejected", pool.ErrCollateralNotVerified),
+			code:      codes.FailedPrecondition,
+			errorCode: "FAILED_PRECONDITION",
+			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
+			message:   "pool: transfer collateral not verified: gate rejected",
+		},
+		{
+			name:      "policy evaluation failed",
+			err:       fmt.Errorf("%w: result type int is not bool", policy.ErrEvaluationFailed),
+			code:      codes.FailedPrecondition,
+			errorCode: "FAILED_PRECONDITION",
+			reason:    commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
+			message:   "policy: evaluation failed: result type int is not bool",
 		},
 		{
 			name:      "internal hides details",
@@ -407,6 +482,61 @@ func TestGatewayHTTPErrorHandler(t *testing.T) {
 		body["request_id"] != "req-header" {
 		t.Errorf("validation body = %+v", body)
 	}
+
+	restCases := []struct {
+		name   string
+		err    error
+		code   string
+		status int
+	}{
+		{
+			name:   "outbox claim active",
+			err:    fmt.Errorf("%w: claimed", runtimepkg.ErrOutboxClaimActive),
+			code:   "OUTBOX_CLAIM_ACTIVE",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "invalid fee",
+			err:    fmt.Errorf("%w: bad", pool.ErrInvalidFee),
+			code:   "INVALID_ARGUMENT",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "no eligible quotas",
+			err:    pool.ErrNoEligibleQuotas,
+			code:   "FAILED_PRECONDITION",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "collateral not verified",
+			err:    fmt.Errorf("%w: bad", pool.ErrCollateralNotVerified),
+			code:   "FAILED_PRECONDITION",
+			status: http.StatusBadRequest,
+		},
+		{
+			name:   "policy evaluation failed",
+			err:    fmt.Errorf("%w: bad", policy.ErrEvaluationFailed),
+			code:   "FAILED_PRECONDITION",
+			status: http.StatusBadRequest,
+		},
+	}
+	for _, tc := range restCases {
+		t.Run("rest "+tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/fail", nil)
+			rec := httptest.NewRecorder()
+			api.HTTPErrorHandler(req.Context(), mux, nil, rec, req, api.MapError(tc.err, "req-rest", ""))
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tc.status, rec.Body.String())
+			}
+			var body map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode error body: %v", err)
+			}
+			if body["code"] != tc.code || body["message"] == "" {
+				t.Errorf("error body = %+v", body)
+			}
+		})
+	}
 }
 
 func TestServerHealthAndGracefulShutdown(t *testing.T) {
@@ -538,51 +668,8 @@ func errorDetail(t *testing.T, st *status.Status) *commonv1.Error {
 
 func openAPITestPool(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool) {
 	t.Helper()
-	dsn := os.Getenv("TRANCHE_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skipf("TRANCHE_TEST_DATABASE_URL is not set; skipping PostgreSQL integration tests")
-	}
+	db, adminPool := testutil.OpenTestDB(t, "tranche_api_test_")
 	ctx := context.Background()
-	adminPool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("create admin pool: %v", err)
-	}
-	t.Cleanup(adminPool.Close)
-	if err := adminPool.Ping(ctx); err != nil {
-		t.Fatalf("ping admin pool: %v", err)
-	}
-	dbName := fmt.Sprintf("tranche_api_test_%d", time.Now().UnixNano())
-	quotedDB := pgx.Identifier{dbName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDB); err != nil {
-		t.Fatalf("create test database: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := adminPool.Exec(cleanupCtx, `
-			SELECT pg_terminate_backend(pid)
-			FROM pg_stat_activity
-			WHERE datname = $1 AND pid <> pg_backend_pid()`, dbName); err != nil {
-			t.Errorf("terminate test database connections: %v", err)
-			return
-		}
-		if _, err := adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+quotedDB); err != nil {
-			t.Errorf("drop test database: %v", err)
-		}
-	})
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatalf("parse test database URL: %v", err)
-	}
-	cfg.ConnConfig.Database = dbName
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatalf("create test pool: %v", err)
-	}
-	t.Cleanup(db.Close)
-	if err := db.Ping(ctx); err != nil {
-		t.Fatalf("ping test pool: %v", err)
-	}
 	if _, err := database.Migrate(ctx, db); err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}

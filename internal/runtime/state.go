@@ -80,6 +80,14 @@ func TransitionState(ctx context.Context, tx *database.Tx, input StateTransition
 		return result, nil
 	}
 
+	// Serialize creation and transitions for one entity. SELECT ... FOR UPDATE
+	// cannot lock a row that does not yet exist, which lets concurrent first
+	// transitions all pass the empty-from check and append duplicate history.
+	if _, err := runtimeTx.Exec(ctx, `
+		SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2, 0))`,
+		machineKey, entityID); err != nil {
+		return StateTransition{}, fmt.Errorf("runtime: lock entity state: %w", err)
+	}
 	current := ""
 	var stored string
 	err = runtimeTx.QueryRow(ctx, `
@@ -213,11 +221,7 @@ func ListStateTransitions(ctx context.Context, tx *database.Tx, machineKey, enti
 	return transitions, nil
 }
 
-type rowScanner interface {
-	Scan(dest ...any) error
-}
-
-func scanTransition(row rowScanner) (StateTransition, error) {
+func scanTransition(row pgx.Row) (StateTransition, error) {
 	var transition StateTransition
 	err := row.Scan(
 		&transition.ID,

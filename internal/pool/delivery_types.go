@@ -4,7 +4,8 @@ import (
 	"errors"
 	"time"
 
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
 )
 
 const (
@@ -84,15 +85,16 @@ type AllocationPlan struct {
 
 // Allocation is one persisted allocation plan row.
 type Allocation struct {
-	Replayed    bool           `json:"-"`
-	ID          string         `json:"id"`
-	QuotaID     string         `json:"quota_id"`
-	PoolID      string         `json:"pool_id"`
-	Plan        AllocationPlan `json:"plan"`
-	State       string         `json:"state"`
-	DrawEntryID string         `json:"draw_entry_id,omitempty"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
+	Replayed          bool           `json:"-"`
+	EvaluationTraceID string         `json:"evaluation_trace_id,omitempty"`
+	ID                string         `json:"id"`
+	QuotaID           string         `json:"quota_id"`
+	PoolID            string         `json:"pool_id"`
+	Plan              AllocationPlan `json:"plan"`
+	State             string         `json:"state"`
+	DrawEntryID       string         `json:"draw_entry_id,omitempty"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
 }
 
 // CreateAllocationInput persists one AllocationPlan.
@@ -100,6 +102,7 @@ type CreateAllocationInput struct {
 	IdempotencyKey string
 	Plan           AllocationPlan
 	DrawEntryID    string
+	Actor          policy.Actor
 }
 
 // QuotaTransitionInput changes one quota state using the RFC state machine.
@@ -148,9 +151,12 @@ type DrawInput struct {
 
 // AcceleratedPlanInput evaluates a policy rule and creates an allocation when approved.
 type AcceleratedPlanInput struct {
-	IdempotencyKey     string
-	QuotaID            string
-	Period             int32
+	IdempotencyKey string
+	QuotaID        string
+	Period         int32
+	Actor          policy.Actor
+	// Deprecated and ignored: caller-selected policy, cash, liquidity, and
+	// clock fields are never authoritative.
 	PolicyKey          string
 	PolicyVersion      int32
 	InputSchemaVersion string

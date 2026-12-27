@@ -4,18 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/runtime"
+	"github.com/ugurkorkmaz/tranche/internal/testutil"
 )
 
 const (
@@ -486,53 +485,95 @@ func TestStateMachine(t *testing.T) {
 	requireRuntimePgCode(t, err, "55000")
 }
 
+func TestStateMachineConcurrentFirstTransition(t *testing.T) {
+	db, _ := openRuntimeTestPool(t)
+	ctx := context.Background()
+	const machine = "pool_delivery_concurrent"
+
+	type result struct {
+		transition runtime.StateTransition
+		err        error
+	}
+	firstTransitioned := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	var first result
+	var firstWG sync.WaitGroup
+	firstWG.Add(1)
+	go func() {
+		defer firstWG.Done()
+		first.err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+			transition, err := runtime.TransitionState(ctx, tx, runtime.StateTransitionInput{
+				IdempotencyKey: "concurrent-first-1",
+				MachineKey:     machine,
+				EntityID:       testEntityA,
+				FromState:      "",
+				ToState:        "DRAFT",
+			})
+			first.transition = transition
+			if err == nil {
+				close(firstTransitioned)
+				<-releaseFirst
+			}
+			return err
+		})
+	}()
+	<-firstTransitioned
+
+	secondCh := make(chan result, 1)
+	go func() {
+		var second result
+		second.err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+			transition, err := runtime.TransitionState(ctx, tx, runtime.StateTransitionInput{
+				IdempotencyKey: "concurrent-first-2",
+				MachineKey:     machine,
+				EntityID:       testEntityA,
+				FromState:      "",
+				ToState:        "ACTIVE",
+			})
+			second.transition = transition
+			return err
+		})
+		secondCh <- second
+	}()
+
+	// Let the second transition pass validation and contend for the entity lock
+	// while the first transaction still holds it.
+	time.Sleep(200 * time.Millisecond)
+	close(releaseFirst)
+	firstWG.Wait()
+	second := <-secondCh
+
+	if first.err != nil {
+		t.Fatalf("first transition: %v", first.err)
+	}
+	if !errors.Is(second.err, runtime.ErrInvalidTransition) {
+		t.Fatalf("second concurrent first transition error = %v, want ErrInvalidTransition", second.err)
+	}
+	assertRuntimeCount(t, ctx, db, "concurrent transition history rows", 1,
+		`SELECT count(*) FROM runtime.state_transitions
+		 WHERE machine_key = $1 AND entity_id = $2::uuid AND from_state = ''`,
+		machine, testEntityA)
+	assertRuntimeCount(t, ctx, db, "concurrent transition idempotency rows", 1,
+		`SELECT count(*) FROM ledger.idempotency_keys
+		 WHERE scope = $1 AND idempotency_key IN ('concurrent-first-1', 'concurrent-first-2')`,
+		runtime.ScopeTransitionState)
+	var state runtime.EntityState
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		state, err = runtime.GetEntityState(ctx, tx, machine, testEntityA)
+		return err
+	}); err != nil {
+		t.Fatalf("get entity state: %v", err)
+	}
+	if state.State != "DRAFT" {
+		t.Fatalf("entity state = %q, want first transition DRAFT", state.State)
+	}
+}
+
 func openRuntimeTestPool(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool) {
 	t.Helper()
-	dsn := os.Getenv("TRANCHE_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skipf("TRANCHE_TEST_DATABASE_URL is not set; skipping PostgreSQL integration tests")
-	}
+	db, adminPool := testutil.OpenTestDB(t, "tranche_runtime_test_")
 	ctx := context.Background()
-	adminPool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("create admin pool: %v", err)
-	}
-	t.Cleanup(adminPool.Close)
-	if err := adminPool.Ping(ctx); err != nil {
-		t.Fatalf("ping admin pool: %v", err)
-	}
-	dbName := fmt.Sprintf("tranche_runtime_test_%d", time.Now().UnixNano())
-	quotedDB := pgx.Identifier{dbName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDB); err != nil {
-		t.Fatalf("create test database: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := adminPool.Exec(cleanupCtx, `
-			SELECT pg_terminate_backend(pid)
-			FROM pg_stat_activity
-			WHERE datname = $1 AND pid <> pg_backend_pid()`, dbName); err != nil {
-			t.Errorf("terminate test database connections: %v", err)
-			return
-		}
-		if _, err := adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+quotedDB); err != nil {
-			t.Errorf("drop test database: %v", err)
-		}
-	})
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatalf("parse test database URL: %v", err)
-	}
-	cfg.ConnConfig.Database = dbName
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatalf("create test pool: %v", err)
-	}
-	t.Cleanup(db.Close)
-	if err := db.Ping(ctx); err != nil {
-		t.Fatalf("ping test pool: %v", err)
-	}
 	if _, err := database.Migrate(ctx, db); err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}

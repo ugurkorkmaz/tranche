@@ -10,7 +10,7 @@ syntax = "proto3";
 
 package tranche.liquidity.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1;liquidityv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/contracts/liquidity/v1;liquidityv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
@@ -453,7 +453,8 @@ message ConservationReport {
   int32 period = 2;
   // Currency and scale shared by all report amounts.
   tranche.common.v1.CurrencySpec currency = 3;
-  // Pool cash available at the start of the period, in minor units.
+  // Pool cash available at the start of the period, derived from the ledger,
+  // in minor units.
   int64 opening_cash = 4;
   // New pool cash received during the period, in minor units.
   int64 cash_in = 5;
@@ -479,6 +480,8 @@ message ConservationReport {
   int64 difference = 14;
   // True when difference is zero and the period is fully conserved.
   bool balanced = 15;
+  // Early-exit withheld amount retained into the reserve during the period.
+  int64 exit_withheld_to_reserve = 16;
 }
 
 // Request to draw an available bridge tranche.
@@ -518,13 +521,15 @@ message ClosePeriodRequest {
   // Policy version label written to every slip, hold, funding update, and
   // bridge repayment from this close. It must be non-empty.
   string policy_version = 5 [(google.api.field_behavior) = REQUIRED];
-  // Pool cash available at the start of the period, in minor units.
-  int64 opening_cash = 6;
-  // New pool cash received during the period, in minor units.
-  int64 cash_in = 7;
-  // Early-exit cash paid during the period, in minor units. It is subtracted
-  // from cash before bridge repayment and allocation funding.
-  int64 exits_paid = 8;
+  // Deprecated and rejected when non-zero. ClosePeriod derives opening cash
+  // from attributed ledger entries.
+  int64 opening_cash = 6 [deprecated = true];
+  // Deprecated and rejected when non-zero. ClosePeriod derives cash_in from
+  // tagged quota payment ledger entries.
+  int64 cash_in = 7 [deprecated = true];
+  // Deprecated and rejected when non-zero. ClosePeriod derives exits_paid
+  // from tagged early-exit settlement entries.
+  int64 exits_paid = 8 [deprecated = true];
   // Number of periods a slipped allocation moves forward. It must be positive.
   int32 slip_delta_periods = 9;
   // Maximum number of DRAFT allocations that may slip during this close. Zero
@@ -585,6 +590,14 @@ message ClosePeriodResponse {
   repeated string bridge_tranche_ids = 17;
   // Zero-tolerance cash conservation report for this close.
   ConservationReport conservation = 18;
+  // Ledger-derived cash available at the start of the period, in minor units.
+  int64 opening_cash = 19;
+  // Ledger-derived pool cash received during the period, in minor units.
+  int64 cash_in = 20;
+  // Ledger-derived early-exit cash paid during the period, in minor units.
+  int64 exits_paid = 21;
+  // Early-exit withheld amount retained into the reserve, in minor units.
+  int64 exit_withheld_to_reserve = 22;
 }
 
 // Request to list bridge facilities.

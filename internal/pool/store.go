@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/ledger"
 )
 
 const statusOK = 200
@@ -143,6 +144,9 @@ func CreatePool(ctx context.Context, tx *database.Tx, input CreatePoolInput) (Po
 		}
 		return Pool{}, fmt.Errorf("pool: insert pool: %w", err)
 	}
+	if err := ledger.InsertPoolLedger(ctx, ledgerTx, result.ID, result.Currency, result.Scale); err != nil {
+		return Pool{}, err
+	}
 	if err := completeCommand(ctx, ledgerTx, ScopeCreatePool, key, statusCreated, result); err != nil {
 		return Pool{}, err
 	}
@@ -211,6 +215,53 @@ func changePoolStatus(ctx context.Context, tx *database.Tx, input PoolActionInpu
 		return Pool{}, err
 	}
 	return result, nil
+}
+
+// LockPool locks a pool row for a coordinator transaction command and returns
+// the stored header. Callers use it first to keep the pool -> quota/exit ->
+// reserve/tranche -> allocation lock order.
+func LockPool(ctx context.Context, tx *database.Tx, poolID string) (Pool, error) {
+	if tx == nil {
+		return Pool{}, fmt.Errorf("%w: transaction is nil", ErrInvalidInput)
+	}
+	poolTx, err := tx.Scoped(database.Pool)
+	if err != nil {
+		return Pool{}, err
+	}
+	poolID = strings.TrimSpace(poolID)
+	if err := validateUUID("pool_id", poolID); err != nil {
+		return Pool{}, err
+	}
+	return loadPool(ctx, poolTx, poolID, true)
+}
+
+func lockPoolForCommand(
+	ctx context.Context,
+	poolTx, ledgerTx *database.ModuleTx,
+	poolID string,
+) (Pool, ledger.PoolLedger, error) {
+	parentPool, err := loadPool(ctx, poolTx, poolID, true)
+	if err != nil {
+		return Pool{}, ledger.PoolLedger{}, err
+	}
+	poolLedger, err := ledger.LockPoolLedger(ctx, ledgerTx, poolID)
+	if err != nil {
+		return Pool{}, ledger.PoolLedger{}, err
+	}
+	return parentPool, poolLedger, nil
+}
+
+func poolIDForQuota(ctx context.Context, poolTx *database.ModuleTx, quotaID string) (string, error) {
+	var poolID string
+	err := poolTx.QueryRow(ctx, `
+		SELECT pool_id::text FROM quotas WHERE id = $1::uuid`, quotaID).Scan(&poolID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", fmt.Errorf("%w", ErrQuotaNotFound)
+		}
+		return "", fmt.Errorf("pool: load quota pool: %w", err)
+	}
+	return poolID, nil
 }
 
 // GetPool loads one pool by id.
@@ -618,11 +669,7 @@ func loadPool(ctx context.Context, poolTx *database.ModuleTx, poolID string, for
 	return result, nil
 }
 
-type rowScanner interface {
-	Scan(dest ...any) error
-}
-
-func scanPool(row rowScanner, pool *Pool) error {
+func scanPool(row pgx.Row, pool *Pool) error {
 	return row.Scan(
 		&pool.ID,
 		&pool.Code,
@@ -640,7 +687,7 @@ func scanPool(row rowScanner, pool *Pool) error {
 	)
 }
 
-func scanPoolRow(row rowScanner) (Pool, error) {
+func scanPoolRow(row pgx.Row) (Pool, error) {
 	var result Pool
 	err := scanPool(row, &result)
 	return result, err

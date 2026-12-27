@@ -2,15 +2,11 @@ package liquidity
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
@@ -74,6 +70,11 @@ var (
 	ErrInvalidTransition = errors.New("liquidity: invalid state transition")
 	// ErrConservationDrift means period cash sources and uses do not balance.
 	ErrConservationDrift = errors.New("liquidity: conservation drift")
+	// ErrLedgerDrift means persisted pool/liquidity state does not match the
+	// attributed ledger balances.
+	ErrLedgerDrift = errors.New("liquidity: ledger state drift")
+	// ErrPeriodNotOpen means ClosePeriod did not target the current open period.
+	ErrPeriodNotOpen = errors.New("liquidity: period is not the open period")
 )
 
 var (
@@ -273,38 +274,17 @@ func liquidityScopes(tx *database.Tx) (*database.ModuleTx, *database.ModuleTx, e
 }
 
 func claimCommand(ctx context.Context, ledgerTx *database.ModuleTx, scope, key string, hashInput any) (ledger.IdempotencyClaim, error) {
-	raw, err := json.Marshal(hashInput)
-	if err != nil {
-		return ledger.IdempotencyClaim{}, fmt.Errorf("liquidity: hash request: %w", err)
-	}
-	sum := sha256.Sum256(raw)
-	claim, err := ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, sum[:])
-	if err != nil {
-		return ledger.IdempotencyClaim{}, fmt.Errorf("liquidity: claim %s: %w", scope, err)
-	}
-	return claim, nil
+	return ledger.ClaimCommand(ctx, ledgerTx, "liquidity", scope, key, hashInput)
 }
 
 func completeCommand(ctx context.Context, ledgerTx *database.ModuleTx, scope, key string, status int, value any) error {
-	body, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Errorf("liquidity: encode idempotent response: %w", err)
-	}
-	if err := ledger.CompleteIdempotency(ctx, ledgerTx, scope, key, status, body); err != nil {
-		return fmt.Errorf("liquidity: complete %s: %w", scope, err)
-	}
-	return nil
+	return ledger.CompleteCommand(ctx, ledgerTx, "liquidity", scope, key, status, value)
 }
 
 func replayResult[T any](claim ledger.IdempotencyClaim) (T, error) {
-	var result T
-	if err := json.Unmarshal(claim.Replay.Body, &result); err != nil {
-		return result, fmt.Errorf("liquidity: decode idempotent response: %w", err)
-	}
-	return result, nil
+	return ledger.ReplayResult[T](claim, "liquidity")
 }
 
 func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	return database.IsUniqueViolation(err)
 }

@@ -4,17 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/liquidity"
+	"github.com/ugurkorkmaz/tranche/internal/testutil"
 )
 
 const (
@@ -835,57 +833,30 @@ func TestSlipEvents(t *testing.T) {
 
 func openLiquidityTestPool(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool) {
 	t.Helper()
-
-	dsn := os.Getenv("TRANCHE_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skipf("TRANCHE_TEST_DATABASE_URL is not set; skipping PostgreSQL integration tests")
-	}
+	db, adminPool := testutil.OpenTestDB(t, "tranche_liquidity_test_")
 	ctx := context.Background()
-
-	adminPool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("create admin pool: %v", err)
-	}
-	t.Cleanup(adminPool.Close)
-	if err := adminPool.Ping(ctx); err != nil {
-		t.Fatalf("ping admin pool: %v", err)
-	}
-
-	dbName := fmt.Sprintf("tranche_liquidity_test_%d", time.Now().UnixNano())
-	quotedDB := pgx.Identifier{dbName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDB); err != nil {
-		t.Fatalf("create test database: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := adminPool.Exec(cleanupCtx, `
-			SELECT pg_terminate_backend(pid)
-			FROM pg_stat_activity
-			WHERE datname = $1 AND pid <> pg_backend_pid()`, dbName); err != nil {
-			t.Errorf("terminate test database connections: %v", err)
-			return
-		}
-		if _, err := adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+quotedDB); err != nil {
-			t.Errorf("drop test database: %v", err)
-		}
-	})
-
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatalf("parse test database URL: %v", err)
-	}
-	cfg.ConnConfig.Database = dbName
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatalf("create test pool: %v", err)
-	}
-	t.Cleanup(db.Close)
-	if err := db.Ping(ctx); err != nil {
-		t.Fatalf("ping test pool: %v", err)
-	}
 	if _, err := database.Migrate(ctx, db); err != nil {
 		t.Fatalf("run migrations: %v", err)
+	}
+	if _, err := db.Exec(ctx, `
+		INSERT INTO pool.pools (
+			id, code, name, currency, amount_scale, delivery_strategy, status, policy_version
+		)
+		VALUES
+			($1::uuid, 'LIQ-A', 'Liquidity test pool A', 'TRY', 2, 'SEQUENTIAL', 'ACTIVE', 'v1'),
+			($2::uuid, 'LIQ-B', 'Liquidity test pool B', 'TRY', 2, 'SEQUENTIAL', 'ACTIVE', 'v1'),
+			($3::uuid, 'LIQ-C', 'Liquidity test pool C', 'TRY', 2, 'SEQUENTIAL', 'ACTIVE', 'v1')`,
+		testPoolA, testPoolB, testPoolC); err != nil {
+		t.Fatalf("seed liquidity test pools: %v", err)
+	}
+	if _, err := db.Exec(ctx, `
+		INSERT INTO ledger.pool_ledgers (pool_id, currency, amount_scale, open_period)
+		VALUES
+			($1::uuid, 'TRY', 2, 1),
+			($2::uuid, 'TRY', 2, 1),
+			($3::uuid, 'TRY', 2, 1)`,
+		testPoolA, testPoolB, testPoolC); err != nil {
+		t.Fatalf("seed liquidity test pool ledgers: %v", err)
 	}
 	return db, adminPool
 }
