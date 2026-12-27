@@ -33,7 +33,7 @@ var expectedTables = map[database.Module][]string{
 	database.Liquidity:  {"bridge_facilities", "bridge_tranches", "reserves", "slip_events"},
 	database.Collateral: {"actions", "collaterals", "defaults", "liens", "valuations"},
 	database.Policy:     {"eval_traces", "policies", "policy_bindings", "policy_snapshots", "policy_versions", "signing_keys"},
-	database.Runtime:    {"audit_logs", "branches", "entity_states", "leases", "outbox_events", "sim_runs", "state_transitions", "virtual_clock"},
+	database.Runtime:    {"audit_logs", "branches", "entity_states", "leases", "outbox_events", "state_transitions", "virtual_clock"},
 }
 
 var appendOnlyTables = map[database.Module][]string{
@@ -114,8 +114,8 @@ func TestDatabaseFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}
-	if len(results) != 27 {
-		t.Fatalf("applied %d migrations, want 27", len(results))
+	if len(results) != 28 {
+		t.Fatalf("applied %d migrations, want 28", len(results))
 	}
 
 	results, err = database.Migrate(ctx, pool)
@@ -398,6 +398,40 @@ func TestLedgerPoolCashMigrationLegacyNoBackfill(t *testing.T) {
 	}
 	if accounts != 2 {
 		t.Errorf("new equity accounts = %d, want 2", accounts)
+	}
+}
+
+func TestDropSimRunsMigration(t *testing.T) {
+	dsn := os.Getenv(envTestDatabaseURL)
+	if dsn == "" {
+		t.Skipf("%s is not set; skipping PostgreSQL integration tests", envTestDatabaseURL)
+	}
+	ctx := context.Background()
+	pool := openFreshDatabasePool(t, ctx, dsn)
+
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer sqlDB.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
+	if err != nil {
+		t.Fatalf("create migration provider: %v", err)
+	}
+	if _, err := provider.UpTo(ctx, 27); err != nil {
+		t.Fatalf("migrate up to 27: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO runtime.sim_runs (name, seed, scenario)
+		VALUES ('legacy sim', 7, 'baseline')`); err != nil {
+		t.Fatalf("insert legacy sim run: %v", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("apply drop sim runs migration: %v", err)
+	}
+	var table any
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('runtime.sim_runs')`).Scan(&table); err != nil {
+		t.Fatalf("query sim_runs regclass: %v", err)
+	}
+	if table != nil {
+		t.Errorf("runtime.sim_runs exists after migration, want dropped")
 	}
 }
 

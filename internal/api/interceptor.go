@@ -54,7 +54,6 @@ var readOnlyMethods = map[string]bool{
 	"/tranche.policy.v1.PolicyService/ListEvalTraces":             true,
 	"/tranche.runtime.v1.RuntimeService/GetVirtualClock":          true,
 	"/tranche.runtime.v1.RuntimeService/ListBranches":             true,
-	"/tranche.runtime.v1.RuntimeService/GetSimRun":                true,
 	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":           true,
 	"/tranche.runtime.v1.RuntimeService/ListAuditLogs":            true,
 }

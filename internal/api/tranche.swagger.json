@@ -32,7 +32,7 @@
     },
     {
       "name": "RuntimeService",
-      "description": "RuntimeService manages the virtual clock, branches, simulation run records,\nand outbox replay.\n\nClock, branch, and simulation read methods require at least the member role.\nAudit log reads, outbox reads, and replay require the operator role. All\nmutations require an idempotency_key.\nAdvanceVirtualClock is a demo-only method and also requires demo mode to be\nenabled on the server."
+      "description": "RuntimeService manages the virtual clock, branches, and outbox replay.\n\nClock and branch read methods require at least the member role. Audit log\nreads, outbox reads, and replay require the operator role. All mutations\nrequire an idempotency_key.\nAdvanceVirtualClock is a demo-only method and also requires demo mode to be\nenabled on the server."
     }
   ],
   "consumes": [
@@ -560,7 +560,7 @@
         "parameters": [
           {
             "name": "status",
-            "description": "Optional status filter. UNSPECIFIED returns campaigns in every status.\n\n - CAMPAIGN_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored campaign.\n - CAMPAIGN_STATUS_DRAFT: The campaign is editable and not yet available for selection.\n - CAMPAIGN_STATUS_ACTIVE: The campaign is available for simulation and pool setup.\n - CAMPAIGN_STATUS_ARCHIVED: The campaign is kept for history and cannot be activated again.",
+            "description": "Optional status filter. UNSPECIFIED returns campaigns in every status.\n\n - CAMPAIGN_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored campaign.\n - CAMPAIGN_STATUS_DRAFT: The campaign is editable and not yet available for selection.\n - CAMPAIGN_STATUS_ACTIVE: The campaign is available for pool setup.\n - CAMPAIGN_STATUS_ARCHIVED: The campaign is kept for history and cannot be activated again.",
             "in": "query",
             "required": false,
             "type": "string",
@@ -2968,191 +2968,6 @@
         ]
       }
     },
-    "/v1/sim-runs": {
-      "post": {
-        "summary": "Queues a new simulation run in PENDING status.",
-        "description": "name and scenario must be non-empty. The seed is stored with the run so a\nlater scenario runner can reproduce the same random choices. The scenario\nengine itself is not part of this method.",
-        "operationId": "RuntimeService_CreateSimRun",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1CreateSimRunResponse"
-            }
-          },
-          "default": {
-            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
-            "schema": {
-              "$ref": "#/definitions/v1Error"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "body",
-            "description": "Request to queue a simulation run.",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/v1CreateSimRunRequest"
-            }
-          }
-        ],
-        "tags": [
-          "RuntimeService"
-        ]
-      }
-    },
-    "/v1/sim-runs/{sim_run_id}": {
-      "get": {
-        "summary": "Reads one simulation run by id.",
-        "description": "Returns NOT_FOUND when the simulation run id does not exist. The response\nincludes status, seed, scenario, clock time, timestamps, and invariant\nreport.",
-        "operationId": "RuntimeService_GetSimRun",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1GetSimRunResponse"
-            }
-          },
-          "default": {
-            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
-            "schema": {
-              "$ref": "#/definitions/v1Error"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "sim_run_id",
-            "description": "Identifier of the simulation run to read.",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "tags": [
-          "RuntimeService"
-        ]
-      }
-    },
-    "/v1/sim-runs/{sim_run_id}/finish": {
-      "post": {
-        "summary": "Finishes a RUNNING simulation run as COMPLETED or FAILED.",
-        "description": "Stores finished_at, the invariant report JSON, and an optional clock_at.\nWhen clock_at is empty, the run keeps the clock time captured at start.\ninvariant_report must be valid JSON and defaults to an empty object.\nStatuses other than COMPLETED or FAILED are rejected, and non-RUNNING runs\ncannot finish.",
-        "operationId": "RuntimeService_FinishSimRun",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1FinishSimRunResponse"
-            }
-          },
-          "default": {
-            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
-            "schema": {
-              "$ref": "#/definitions/v1Error"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "sim_run_id",
-            "description": "Identifier of the simulation run to finish.",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/RuntimeServiceFinishSimRunBody"
-            }
-          }
-        ],
-        "tags": [
-          "RuntimeService"
-        ]
-      }
-    },
-    "/v1/sim-runs/{sim_run_id}/start": {
-      "post": {
-        "summary": "Starts a PENDING simulation run.",
-        "description": "Moves the run to RUNNING and records started_at. clock_at is taken from\nthe request when supplied, or from the current virtual clock otherwise.\nNon-PENDING runs are rejected.",
-        "operationId": "RuntimeService_StartSimRun",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1StartSimRunResponse"
-            }
-          },
-          "default": {
-            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
-            "schema": {
-              "$ref": "#/definitions/v1Error"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "sim_run_id",
-            "description": "Identifier of the simulation run to start.",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/RuntimeServiceStartSimRunBody"
-            }
-          }
-        ],
-        "tags": [
-          "RuntimeService"
-        ]
-      }
-    },
-    "/v1/simulation-studio/runs": {
-      "post": {
-        "summary": "Runs the deterministic campaign simulation studio comparison.",
-        "description": "This demo-only operator method loads selected campaign templates from the\nmain database and runs each campaign under every requested scenario in the\nisolated simulation database configured by TRANCHE_SIM_DATABASE_URL. When\ncampaign_ids is empty all ACTIVE campaigns are used; when scenarios is\nempty the baseline scenario is used. Each result includes the deterministic\nreport JSON and invariant pass status. The method fails with\nFAILED_PRECONDITION when the simulation database is not configured.\nRequires demo mode, the operator role, and an idempotency_key.",
-        "operationId": "RuntimeService_RunCampaignStudio",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1RunCampaignStudioResponse"
-            }
-          },
-          "default": {
-            "description": "Error response. The HTTP status matches the gRPC status code. The body carries code, message, reason_code, field_violations, request_id, and idempotency_key.",
-            "schema": {
-              "$ref": "#/definitions/v1Error"
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "body",
-            "description": "Request to compare campaign templates in the simulation studio.",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "$ref": "#/definitions/v1RunCampaignStudioRequest"
-            }
-          }
-        ],
-        "tags": [
-          "RuntimeService"
-        ]
-      }
-    },
     "/v1/transfers/{transfer_id}": {
       "get": {
         "summary": "Reads one quota transfer record.",
@@ -4069,33 +3884,6 @@
         "policy_version"
       ]
     },
-    "RuntimeServiceFinishSimRunBody": {
-      "type": "object",
-      "properties": {
-        "idempotency_key": {
-          "type": "string",
-          "description": "Client-supplied idempotency key for this mutation. It must be non-empty."
-        },
-        "status": {
-          "$ref": "#/definitions/v1SimRunStatus",
-          "description": "Final status. It must be COMPLETED or FAILED."
-        },
-        "invariant_report": {
-          "type": "string",
-          "description": "Optional JSON object with invariant check results. When empty, the server\nstores an empty object. Invalid JSON is rejected."
-        },
-        "clock_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Optional virtual clock time at finish. When unset, the run keeps the\nclock_at value captured at start."
-        }
-      },
-      "description": "Request to finish a RUNNING simulation run.",
-      "required": [
-        "idempotency_key",
-        "status"
-      ]
-    },
     "RuntimeServiceReplayOutboxEventBody": {
       "type": "object",
       "properties": {
@@ -4105,24 +3893,6 @@
         }
       },
       "description": "Request to replay one outbox event.",
-      "required": [
-        "idempotency_key"
-      ]
-    },
-    "RuntimeServiceStartSimRunBody": {
-      "type": "object",
-      "properties": {
-        "idempotency_key": {
-          "type": "string",
-          "description": "Client-supplied idempotency key for this mutation. It must be non-empty."
-        },
-        "clock_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Optional virtual clock time to capture. When unset, the server uses the\ncurrent value of the persisted virtual clock."
-        }
-      },
-      "description": "Request to start a PENDING simulation run.",
       "required": [
         "idempotency_key"
       ]
@@ -4583,12 +4353,12 @@
         },
         "delivery_strategy": {
           "$ref": "#/definitions/v1DeliveryStrategy",
-          "description": "Delivery strategy used when this campaign is simulated or instantiated."
+          "description": "Delivery strategy used when this campaign is instantiated into a pool."
         },
         "split_count": {
           "type": "integer",
           "format": "int32",
-          "description": "Number of slices used by SPLIT strategy simulations, between 1 and 24."
+          "description": "Number of slices used by SPLIT strategy pools, between 1 and 24."
         },
         "early_exit_allowed": {
           "type": "boolean",
@@ -4604,11 +4374,11 @@
         },
         "reserve_target": {
           "$ref": "#/definitions/v1Money",
-          "description": "Reserve buffer target used for liquidity simulations."
+          "description": "Reserve buffer target used for pool liquidity setup."
         },
         "bridge_cap": {
           "$ref": "#/definitions/v1Money",
-          "description": "Bridge facility cap used for liquidity simulations."
+          "description": "Bridge facility cap used for pool liquidity setup."
         },
         "bridge_fee_bps": {
           "type": "integer",
@@ -4643,7 +4413,7 @@
           "description": "Total participation fee for one quota: fixed + target x bps / 10000."
         }
       },
-      "description": "Reusable savings campaign/product definition.\n\nA campaign stores the term, installment, delivery strategy, permissions,\nreserve target, and bridge assumptions used by the simulation studio and\nfuture pool templates."
+      "description": "Reusable savings campaign/product definition.\n\nA campaign stores the term, installment, delivery strategy, permissions,\nreserve target, and bridge assumptions used by pool templates."
     },
     "v1CampaignStatus": {
       "type": "string",
@@ -4654,45 +4424,7 @@
         "CAMPAIGN_STATUS_ARCHIVED"
       ],
       "default": "CAMPAIGN_STATUS_UNSPECIFIED",
-      "description": "Lifecycle status of a campaign template.\n\n - CAMPAIGN_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored campaign.\n - CAMPAIGN_STATUS_DRAFT: The campaign is editable and not yet available for selection.\n - CAMPAIGN_STATUS_ACTIVE: The campaign is available for simulation and pool setup.\n - CAMPAIGN_STATUS_ARCHIVED: The campaign is kept for history and cannot be activated again."
-    },
-    "v1CampaignStudioResult": {
-      "type": "object",
-      "properties": {
-        "campaign_id": {
-          "type": "string",
-          "description": "Campaign identifier that was simulated."
-        },
-        "campaign_code": {
-          "type": "string",
-          "description": "Campaign code snapshot."
-        },
-        "campaign_name": {
-          "type": "string",
-          "description": "Campaign name snapshot."
-        },
-        "scenario": {
-          "type": "string",
-          "description": "Scenario name that was run."
-        },
-        "passed": {
-          "type": "boolean",
-          "description": "True when every period invariant passed."
-        },
-        "fingerprint": {
-          "type": "string",
-          "description": "Stable deterministic report fingerprint."
-        },
-        "report_json": {
-          "type": "string",
-          "description": "Full simulator report as JSON text."
-        },
-        "error": {
-          "type": "string",
-          "description": "Failure detail when the run did not finish successfully."
-        }
-      },
-      "description": "Deterministic result for one campaign and scenario combination."
+      "description": "Lifecycle status of a campaign template.\n\n - CAMPAIGN_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored campaign.\n - CAMPAIGN_STATUS_DRAFT: The campaign is editable and not yet available for selection.\n - CAMPAIGN_STATUS_ACTIVE: The campaign is available for pool setup.\n - CAMPAIGN_STATUS_ARCHIVED: The campaign is kept for history and cannot be activated again."
     },
     "v1ClosePeriodResponse": {
       "type": "object",
@@ -5539,44 +5271,6 @@
       },
       "description": "Response with the created quota."
     },
-    "v1CreateSimRunRequest": {
-      "type": "object",
-      "properties": {
-        "idempotency_key": {
-          "type": "string",
-          "description": "Client-supplied idempotency key for this mutation. It must be non-empty."
-        },
-        "name": {
-          "type": "string",
-          "description": "Human-readable run name. It must be non-empty."
-        },
-        "seed": {
-          "type": "string",
-          "format": "int64",
-          "description": "Deterministic seed stored for the scenario runner. Zero is a valid seed."
-        },
-        "scenario": {
-          "type": "string",
-          "description": "Scenario name to run. It must be non-empty."
-        }
-      },
-      "description": "Request to queue a simulation run.",
-      "required": [
-        "idempotency_key",
-        "name",
-        "scenario"
-      ]
-    },
-    "v1CreateSimRunResponse": {
-      "type": "object",
-      "properties": {
-        "sim_run": {
-          "$ref": "#/definitions/v1SimRun",
-          "description": "Simulation run in PENDING status."
-        }
-      },
-      "description": "Response with the queued simulation run."
-    },
     "v1CurrencySpec": {
       "type": "object",
       "properties": {
@@ -5691,7 +5385,7 @@
       "properties": {
         "subject": {
           "type": "string",
-          "description": "Authenticated subject, or the server's system/simulator actor label."
+          "description": "Authenticated subject, or the server's system actor label."
         },
         "roles": {
           "type": "array",
@@ -6093,16 +5787,6 @@
         "description"
       ]
     },
-    "v1FinishSimRunResponse": {
-      "type": "object",
-      "properties": {
-        "sim_run": {
-          "$ref": "#/definitions/v1SimRun",
-          "description": "Simulation run in COMPLETED or FAILED status with finished_at and the\ninvariant report stored."
-        }
-      },
-      "description": "Response with the finished simulation run."
-    },
     "v1FundingMix": {
       "type": "object",
       "properties": {
@@ -6286,16 +5970,6 @@
         }
       },
       "description": "Response with one quota."
-    },
-    "v1GetSimRunResponse": {
-      "type": "object",
-      "properties": {
-        "sim_run": {
-          "$ref": "#/definitions/v1SimRun",
-          "description": "Requested simulation run."
-        }
-      },
-      "description": "Response with one simulation run."
     },
     "v1GetTransactionResponse": {
       "type": "object",
@@ -8077,62 +7751,6 @@
       },
       "description": "Response with the immutable revision and updated quota."
     },
-    "v1RunCampaignStudioRequest": {
-      "type": "object",
-      "properties": {
-        "idempotency_key": {
-          "type": "string",
-          "description": "Client-supplied idempotency key. It must be non-empty."
-        },
-        "campaign_ids": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Campaign ids to include. When empty, every ACTIVE campaign is included."
-        },
-        "scenarios": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Scenario names to run. When empty, baseline is used."
-        },
-        "seed": {
-          "type": "string",
-          "format": "int64",
-          "description": "Deterministic simulator seed."
-        },
-        "periods": {
-          "type": "integer",
-          "format": "int32",
-          "description": "Number of periods to close. Zero uses the simulator default of 6."
-        },
-        "participants": {
-          "type": "integer",
-          "format": "int32",
-          "description": "Number of synthetic participants per campaign. Zero uses 6."
-        }
-      },
-      "description": "Request to compare campaign templates in the simulation studio.",
-      "required": [
-        "idempotency_key"
-      ]
-    },
-    "v1RunCampaignStudioResponse": {
-      "type": "object",
-      "properties": {
-        "results": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "$ref": "#/definitions/v1CampaignStudioResult"
-          },
-          "description": "Results ordered by requested campaign and scenario order."
-        }
-      },
-      "description": "Response with campaign studio comparison results."
-    },
     "v1RunDrawResponse": {
       "type": "object",
       "properties": {
@@ -8326,74 +7944,6 @@
       "default": "SIGNING_KEY_STATUS_UNSPECIFIED",
       "description": "Lifecycle status of a policy signing key.\n\n - SIGNING_KEY_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored key.\n - SIGNING_KEY_STATUS_ACTIVE: The key can verify policy activation snapshots.\n - SIGNING_KEY_STATUS_RETIRED: The key was retired and can no longer verify new activations."
     },
-    "v1SimRun": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique simulation run identifier."
-        },
-        "name": {
-          "type": "string",
-          "description": "Human-readable run name."
-        },
-        "seed": {
-          "type": "string",
-          "format": "int64",
-          "description": "Deterministic seed stored for the scenario runner."
-        },
-        "scenario": {
-          "type": "string",
-          "description": "Scenario name that describes the simulation to run."
-        },
-        "status": {
-          "$ref": "#/definitions/v1SimRunStatus",
-          "description": "Current run status."
-        },
-        "clock_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Virtual clock time captured for the run. It is set when the run starts and\ncan be updated when the run finishes."
-        },
-        "invariant_report": {
-          "type": "string",
-          "description": "JSON object with invariant check results. It is an empty object until a\nreport is stored."
-        },
-        "started_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Time when the run moved to RUNNING."
-        },
-        "finished_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Time when the run moved to COMPLETED or FAILED."
-        },
-        "created_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Time when the run record was created."
-        },
-        "updated_at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Time when the run record last changed."
-        }
-      },
-      "description": "One simulation run record with status, clock time, and report."
-    },
-    "v1SimRunStatus": {
-      "type": "string",
-      "enum": [
-        "SIM_RUN_STATUS_UNSPECIFIED",
-        "SIM_RUN_STATUS_PENDING",
-        "SIM_RUN_STATUS_RUNNING",
-        "SIM_RUN_STATUS_COMPLETED",
-        "SIM_RUN_STATUS_FAILED"
-      ],
-      "default": "SIM_RUN_STATUS_UNSPECIFIED",
-      "description": "Status of one simulation run.\n\n - SIM_RUN_STATUS_UNSPECIFIED: Default zero value. It is never returned for a stored run.\n - SIM_RUN_STATUS_PENDING: The run is queued and has not started yet.\n - SIM_RUN_STATUS_RUNNING: The run is in progress and has a start time and clock time.\n - SIM_RUN_STATUS_COMPLETED: The run finished without an execution failure. Its invariant report is\nstored on the run.\n - SIM_RUN_STATUS_FAILED: The run finished with a failure. Its invariant report and clock time are\nstill stored for inspection."
-    },
     "v1SlipEvent": {
       "type": "object",
       "properties": {
@@ -8442,16 +7992,6 @@
         }
       },
       "description": "One immutable delivery slip event.\n\nA slip records that one allocation was moved from an earlier period to a\nlater period because liquidity was not enough. Slip events are append-only."
-    },
-    "v1StartSimRunResponse": {
-      "type": "object",
-      "properties": {
-        "sim_run": {
-          "$ref": "#/definitions/v1SimRun",
-          "description": "Simulation run in RUNNING status with started_at and clock_at set."
-        }
-      },
-      "description": "Response with the running simulation run."
     },
     "v1TransferFeePayer": {
       "type": "string",

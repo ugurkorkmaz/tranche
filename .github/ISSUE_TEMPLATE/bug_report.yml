@@ -40,7 +40,6 @@ body:
         - Collateral
         - Policy
         - Runtime
-        - Simulator
         - API
         - Database
         - RFC / Docs
@@ -59,7 +58,7 @@ body:
     attributes:
       label: Mode
       options:
-        - Demo / simulation
+        - Demo mode
         - Production
         - Local development
         - Not sure

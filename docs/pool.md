@@ -421,10 +421,9 @@ Validation rules:
 - `reserve_target` and `bridge_cap` are non-negative; `bridge_fee_bps` is
   between 0 and 100000.
 - `early_exit_allowed`, `transfer_allowed`, and `revision_allowed` control
-  which simulator events a campaign permits.
+  which operations a campaign permits.
 
-The public API exposes campaign CRUD/listing through `PoolService`; the
-simulation studio uses the full campaign as its deterministic input.
+The public API exposes campaign CRUD/listing through `PoolService`.
 
 ## Scope boundary
 

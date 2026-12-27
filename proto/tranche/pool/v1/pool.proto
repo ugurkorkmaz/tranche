@@ -1439,7 +1439,7 @@ enum CampaignStatus {
   CAMPAIGN_STATUS_UNSPECIFIED = 0;
   // The campaign is editable and not yet available for selection.
   CAMPAIGN_STATUS_DRAFT = 1;
-  // The campaign is available for simulation and pool setup.
+  // The campaign is available for pool setup.
   CAMPAIGN_STATUS_ACTIVE = 2;
   // The campaign is kept for history and cannot be activated again.
   CAMPAIGN_STATUS_ARCHIVED = 3;
@@ -1448,8 +1448,7 @@ enum CampaignStatus {
 // Reusable savings campaign/product definition.
 //
 // A campaign stores the term, installment, delivery strategy, permissions,
-// reserve target, and bridge assumptions used by the simulation studio and
-// future pool templates.
+// reserve target, and bridge assumptions used by pool templates.
 message Campaign {
   // Unique campaign identifier.
   string id = 1;
@@ -1474,9 +1473,9 @@ message Campaign {
   tranche.common.v1.Money target_amount = 10;
   // Target delivery period between 1 and term_months.
   int32 target_period = 11;
-  // Delivery strategy used when this campaign is simulated or instantiated.
+  // Delivery strategy used when this campaign is instantiated into a pool.
   DeliveryStrategy delivery_strategy = 12;
-  // Number of slices used by SPLIT strategy simulations, between 1 and 24.
+  // Number of slices used by SPLIT strategy pools, between 1 and 24.
   int32 split_count = 13;
   // Whether the campaign permits early exits.
   bool early_exit_allowed = 14;
@@ -1484,9 +1483,9 @@ message Campaign {
   bool transfer_allowed = 15;
   // Whether the campaign permits quota revisions.
   bool revision_allowed = 16;
-  // Reserve buffer target used for liquidity simulations.
+  // Reserve buffer target used for pool liquidity setup.
   tranche.common.v1.Money reserve_target = 17;
-  // Bridge facility cap used for liquidity simulations.
+  // Bridge facility cap used for pool liquidity setup.
   tranche.common.v1.Money bridge_cap = 18;
   // Bridge fee in basis points, between 0 and 100000.
   int32 bridge_fee_bps = 19;

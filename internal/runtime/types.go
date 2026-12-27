@@ -22,12 +22,6 @@ const (
 	ScopeTransitionState = "runtime.transition_state"
 	// ScopeReplayOutboxEvent is the idempotency scope for ReplayOutboxEvent.
 	ScopeReplayOutboxEvent = "runtime.replay_outbox_event"
-	// ScopeCreateSimRun is the idempotency scope for CreateSimRun.
-	ScopeCreateSimRun = "runtime.create_sim_run"
-	// ScopeStartSimRun is the idempotency scope for StartSimRun.
-	ScopeStartSimRun = "runtime.start_sim_run"
-	// ScopeFinishSimRun is the idempotency scope for FinishSimRun.
-	ScopeFinishSimRun = "runtime.finish_sim_run"
 
 	// OutboxStatusPending means the event is waiting to be claimed.
 	OutboxStatusPending = "PENDING"
@@ -35,15 +29,6 @@ const (
 	OutboxStatusPublished = "PUBLISHED"
 	// OutboxStatusFailed means retries were exhausted.
 	OutboxStatusFailed = "FAILED"
-
-	// SimRunStatusPending means the simulation run is queued.
-	SimRunStatusPending = "PENDING"
-	// SimRunStatusRunning means the simulation run is executing.
-	SimRunStatusRunning = "RUNNING"
-	// SimRunStatusCompleted means the simulation run finished successfully.
-	SimRunStatusCompleted = "COMPLETED"
-	// SimRunStatusFailed means the simulation run failed.
-	SimRunStatusFailed = "FAILED"
 
 	statusOK      = 200
 	statusCreated = 201
@@ -68,8 +53,6 @@ var (
 	ErrOutboxNotOwned = errors.New("runtime: outbox event is not owned by caller")
 	// ErrLeaseNotHeld means the caller does not hold an active lease.
 	ErrLeaseNotHeld = errors.New("runtime: lease not held by owner")
-	// ErrSimRunNotFound means the simulation run does not exist.
-	ErrSimRunNotFound = errors.New("runtime: sim run not found")
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -244,46 +227,6 @@ type LeaseInput struct {
 type LeaseRef struct {
 	LeaseKey string
 	Owner    string
-}
-
-// SimRun is one persisted simulation run record.
-type SimRun struct {
-	Replayed        bool            `json:"-"`
-	ID              string          `json:"id"`
-	Name            string          `json:"name"`
-	Seed            int64           `json:"seed"`
-	Scenario        string          `json:"scenario"`
-	Status          string          `json:"status"`
-	ClockAt         *time.Time      `json:"clock_at,omitempty"`
-	InvariantReport json.RawMessage `json:"invariant_report,omitempty"`
-	StartedAt       *time.Time      `json:"started_at,omitempty"`
-	FinishedAt      *time.Time      `json:"finished_at,omitempty"`
-	CreatedAt       time.Time       `json:"created_at"`
-	UpdatedAt       time.Time       `json:"updated_at"`
-}
-
-// CreateSimRunInput queues one simulation run.
-type CreateSimRunInput struct {
-	IdempotencyKey string
-	Name           string
-	Seed           int64
-	Scenario       string
-}
-
-// StartSimRunInput moves a queued simulation run to RUNNING.
-type StartSimRunInput struct {
-	IdempotencyKey string
-	SimRunID       string
-	ClockAt        *time.Time
-}
-
-// FinishSimRunInput finishes a running simulation run.
-type FinishSimRunInput struct {
-	IdempotencyKey  string
-	SimRunID        string
-	Status          string
-	InvariantReport json.RawMessage
-	ClockAt         *time.Time
 }
 
 func validateIdempotencyKey(key string) (string, error) {

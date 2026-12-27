@@ -103,7 +103,7 @@ Use **Squash and merge**. Merge commits and rebase merge are disabled on this re
 ## Labels
 
 - `type:*`: what the work is (`feature`, `bug`, `task`, `docs`, `refactor`, `chore`, `security`)
-- `area:*`: the module or layer (`ledger`, `pool`, `liquidity`, `collateral`, `policy`, `runtime`, `simulator`, `api`, `db`, `rfc`)
+- `area:*`: the module or layer (`ledger`, `pool`, `liquidity`, `collateral`, `policy`, `runtime`, `api`, `db`, `rfc`)
 - `priority:*`: `P0` (critical) to `P3` (low)
 - `status:*`: `needs-triage`, `in-discussion`, `blocked`
 - `governance`: for CI or process guard issues

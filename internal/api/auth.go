@@ -532,23 +532,13 @@ var methodPermissions = map[string]Role{
 	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/CreateBranch":        RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ListBranches":        RoleMember,
-	"/tranche.runtime.v1.RuntimeService/CreateSimRun":        RoleOperator,
-	"/tranche.runtime.v1.RuntimeService/StartSimRun":         RoleOperator,
-	"/tranche.runtime.v1.RuntimeService/FinishSimRun":        RoleOperator,
-	"/tranche.runtime.v1.RuntimeService/GetSimRun":           RoleMember,
 	"/tranche.runtime.v1.RuntimeService/GetOutboxEvent":      RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ListAuditLogs":       RoleOperator,
 	"/tranche.runtime.v1.RuntimeService/ReplayOutboxEvent":   RoleOperator,
-	"/tranche.runtime.v1.RuntimeService/RunCampaignStudio":   RoleOperator,
 }
 
 var demoMethods = map[string]bool{
 	"/tranche.runtime.v1.RuntimeService/AdvanceVirtualClock": true,
-	"/tranche.runtime.v1.RuntimeService/CreateSimRun":        true,
-	"/tranche.runtime.v1.RuntimeService/StartSimRun":         true,
-	"/tranche.runtime.v1.RuntimeService/FinishSimRun":        true,
-	"/tranche.runtime.v1.RuntimeService/GetSimRun":           true,
-	"/tranche.runtime.v1.RuntimeService/RunCampaignStudio":   true,
 }
 
 // RequiredRoleForMethod returns the minimum role for a proto method.

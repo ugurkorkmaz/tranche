@@ -1195,7 +1195,7 @@ func (x *EvalMutationContext) GetFeePayer() string {
 // Server-derived actor exposed to v2 policy expressions under actor.
 type EvalActorContext struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Authenticated subject, or the server's system/simulator actor label.
+	// Authenticated subject, or the server's system actor label.
 	Subject string `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
 	// Expanded role names held by the actor.
 	Roles []string `protobuf:"bytes,2,rep,name=roles,proto3" json:"roles,omitempty"`

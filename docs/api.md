@@ -22,8 +22,7 @@ alongside `tranche migrate`. Configuration comes from environment variables:
 | `TRANCHE_GRPC_ADDR` | `127.0.0.1:50051` | gRPC listen address; must be loopback when auth is `disabled` |
 | `TRANCHE_HTTP_ADDR` | `127.0.0.1:8080` | Gateway HTTP listen address; must be loopback when auth is `disabled` |
 | `TRANCHE_REQUEST_TIMEOUT` | `15s` | per-request timeout |
-| `TRANCHE_DEMO_MODE` | `false` | enables demo-only endpoints such as clock advance and simulation studio |
-| `TRANCHE_SIM_DATABASE_URL` | empty | isolated simulation database used by the demo-gated campaign simulation studio; must differ from the main database |
+| `TRANCHE_DEMO_MODE` | `false` | enables demo-only endpoints such as clock advance |
 | `TRANCHE_CORS_ORIGINS` | empty | comma-separated browser origins allowed to call the Gateway; when unset no origin is allowed; `*` allows any origin for local experiments |
 | `TRANCHE_AUTH_MODE` | `disabled` | `disabled` for local development or `jwt` |
 | `TRANCHE_JWT_ISSUER` | required for `jwt` | expected `iss` claim |
@@ -108,8 +107,7 @@ explicit minimum role:
 - `operator`: pool lifecycle and delivery operations, liquidity operations,
   collateral, lien, and default operations, ledger operations, policy
   evaluation, trace reads, policy reads, policy binding reads, virtual clock
-  advance, branch writes, simulation runs, audit log reads, and outbox reads
-  and replay.
+  advance, branch writes, audit log reads, and outbox reads and replay.
 - `admin`: policy signing keys, policy creation, policy versions, activation,
   and policy binding writes; admins satisfy every role.
 
@@ -117,10 +115,8 @@ Health, OpenAPI, and docs endpoints bypass auth. Unknown methods are denied. Wit
 `TRANCHE_DEMO_MODE=false`, the demo method
 `RuntimeService.AdvanceVirtualClock` returns `PermissionDenied` with code
 `DEMO_MODE_DISABLED` even for admins; setting demo mode to `true` allows
-operators and admins. The simulation run endpoints (`CreateSimRun`,
-`StartSimRun`, `FinishSimRun`, `GetSimRun`, and `RunCampaignStudio`) use the
-same demo-mode gate. Campaign reads require at least the member role; campaign
-writes and studio runs require the operator role.
+operators and admins. Campaign reads require at least the member role; campaign
+writes require the operator role.
 `TRANCHE_AUTH_MODE=disabled` explicitly bypasses token and role checks for local
 development and only accepts loopback listener addresses. Clients on other hosts
 cannot connect unless `TRANCHE_AUTH_MODE=jwt` is enabled.
@@ -146,10 +142,8 @@ handling, and error mapping apply equally to gRPC and REST requests.
   evaluation, evaluation trace listing (`GET /v1/policy-eval-traces`), and
   server-owned pool operation bindings (`POST /v1/policy-bindings`,
   `GET /v1/policy-bindings/{pool_id}/{operation}`, `GET /v1/policy-bindings`).
-- Runtime: virtual clock (read/advance), branches (create/list), sim run
-  lifecycle (create/start/finish/get), demo-only campaign simulation studio
-  comparison (`POST /v1/simulation-studio/runs`), audit log listing
-  (`GET /v1/audit-logs`), and outbox get/replay.
+- Runtime: virtual clock (read/advance), branches (create/list), audit log
+  listing (`GET /v1/audit-logs`), and outbox get/replay.
 - Liquidity: liquidity position, reserve configuration, bridge facility
   create/list, tranche open/draw/repay, slip recording, and period-close
   waterfall with conservation report.
@@ -200,7 +194,7 @@ and are not exposed as public RPCs.
 | `tranche.liquidity.v1` | `LiquidityService` | liquidity position, reserves, bridge facilities and tranches, slips, period close |
 | `tranche.collateral.v1` | `CollateralService` | collateral, valuations, liens, defaults, default actions |
 | `tranche.policy.v1` | `PolicyService` | signing keys, policies, versions, signed activation, evaluation, pool operation policy bindings |
-| `tranche.runtime.v1` | `RuntimeService` | virtual clock, branches, simulation runs, outbox reads and replay |
+| `tranche.runtime.v1` | `RuntimeService` | virtual clock, branches, outbox reads and replay, audit logs |
 
 Generated Go files are checked in under `internal/contracts/`, and the
 generated OpenAPI document is checked in under `internal/api/`. Do not edit

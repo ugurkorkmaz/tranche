@@ -3,7 +3,7 @@
 `internal/runtime` owns the `runtime` schema. M3-4 covers the virtual clock,
 branches, audit log writes, and a PostgreSQL-backed state machine. M3-5 adds
 transactional outbox events, lease-based claims, the outbox worker, retry and
-replay commands, plus basic `sim_runs` lifecycle commands.
+replay commands.
 
 ## Virtual clock
 
@@ -119,24 +119,6 @@ records either `CompleteOutboxEvent` or `FailOutboxEvent` in separate
 transactions. Zero values default to batch size 10, lease TTL 30 seconds, and
 max attempts 5; owner and handler are required.
 
-## Simulation runs
-
-`CreateSimRun` queues a `PENDING` run with name, seed, and scenario
-(idempotency scope `runtime.create_sim_run`). `StartSimRun` moves `PENDING` to
-`RUNNING`, stamps `started_at`, and records the caller clock or current virtual
-clock as `clock_at`. `FinishSimRun` moves `RUNNING` to `COMPLETED` or `FAILED`,
-stamps `finished_at`, stores the invariant report JSON, and preserves or
-updates `clock_at`. `GetSimRun` reads one run. The public RPCs for simulation
-run lifecycle require demo mode; outside demo mode they fail with
-`PERMISSION_DENIED` and code `DEMO_MODE_DISABLED`.
-
-The deterministic scenario engine lives in `internal/simulator` and runs through
-`tranche simulate` or the demo-gated `RunCampaignStudio` API against the
-isolated simulation database, never writing simulator rows to the main API
-database. See [docs/simulator.md](./simulator.md) for scenarios, campaign
-parameters, invariants, and the isolated database gate.
-
 ## Scope boundary
 
-This slice does not implement automatic outbox emission from domain commands
-or the simulation scenario engine.
+This slice does not implement automatic outbox emission from domain commands.

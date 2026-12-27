@@ -412,7 +412,7 @@ message EvalMutationContext {
 
 // Server-derived actor exposed to v2 policy expressions under actor.
 message EvalActorContext {
-  // Authenticated subject, or the server's system/simulator actor label.
+  // Authenticated subject, or the server's system actor label.
   string subject = 1;
   // Expanded role names held by the actor.
   repeated string roles = 2;

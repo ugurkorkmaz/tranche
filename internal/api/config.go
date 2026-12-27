@@ -13,7 +13,6 @@ import (
 // Config controls the API server process.
 type Config struct {
 	DatabaseURL        string
-	SimDatabaseURL     string
 	GRPCAddr           string
 	HTTPAddr           string
 	RequestTimeout     time.Duration
@@ -30,7 +29,6 @@ type Config struct {
 func ConfigFromEnv() (Config, error) {
 	cfg := Config{
 		DatabaseURL:    strings.TrimSpace(os.Getenv("TRANCHE_DATABASE_URL")),
-		SimDatabaseURL: strings.TrimSpace(os.Getenv("TRANCHE_SIM_DATABASE_URL")),
 		GRPCAddr:       envOrDefault("TRANCHE_GRPC_ADDR", "127.0.0.1:50051"),
 		HTTPAddr:       envOrDefault("TRANCHE_HTTP_ADDR", "127.0.0.1:8080"),
 		RequestTimeout: 15 * time.Second,

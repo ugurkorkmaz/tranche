@@ -13,7 +13,7 @@ cross-schema SQL or joins.
 | `liquidity` | `tranche_liquidity` | `reserves`, `bridge_facilities`, `bridge_tranches`, `slip_events` |
 | `collateral` | `tranche_collateral` | `collaterals`, `liens`, `valuations`, `defaults`, `actions` |
 | `policy` | `tranche_policy` | `policies`, `policy_versions`, `signing_keys`, `policy_snapshots`, `eval_traces` |
-| `runtime` | `tranche_runtime` | `virtual_clock`, `outbox_events`, `audit_logs`, `branches`, `leases`, `sim_runs` |
+| `runtime` | `tranche_runtime` | `virtual_clock`, `outbox_events`, `audit_logs`, `branches`, `leases`, `entity_states`, `state_transitions` |
 
 The migration creates one `NOLOGIN` capability role per module. Each role:
 
@@ -91,8 +91,7 @@ and `runtime.state_transitions` keeps the immutable transition history.
 for worker leases. A claim sets both `claimed_by` and `claimed_until`; completion
 or failure clears both. Delivery is at-least-once, so consumers must be
 idempotent by event id or dedupe key. `runtime.leases` stores expiring leases for
-periodic and singleton worker tasks. `runtime.sim_runs` stores queued, running,
-completed, or failed simulation runs with clock time and invariant reports.
+periodic and singleton worker tasks.
 
 ## Migrations
 
@@ -201,7 +200,7 @@ participant table and stores no personal data.
 - Do not put names, emails, phone numbers, or identity numbers in `description`,
   `note`, `metadata`, `payload`, `input_summary`, `response_body`, or
   `audit_logs.actor_ref`. Use opaque ids or hashes.
-- Demo and simulation runs use synthetic UUIDs and a separate database.
+- Demo fixtures use synthetic UUIDs and must not write to the production database.
 
 ## Tests
 

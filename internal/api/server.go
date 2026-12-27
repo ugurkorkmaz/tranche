@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -25,9 +24,7 @@ import (
 	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
 	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
 	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
-	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
-	"github.com/ugurkorkmaz/tranche/internal/simulator"
 )
 
 // Server runs the gRPC server and gRPC-Gateway HTTP server in one process.
@@ -41,7 +38,6 @@ type Server struct {
 	grpcListener net.Listener
 	httpListener net.Listener
 	gatewayConn  *grpc.ClientConn
-	simDB        *pgxpool.Pool
 	errorCh      chan error
 	started      bool
 }
@@ -112,47 +108,10 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("api: create policy engine: %w", err)
 	}
-	var simDB *pgxpool.Pool
-	if cfg.DemoMode && strings.TrimSpace(cfg.SimDatabaseURL) != "" {
-		mainURLs := []struct {
-			name string
-			url  string
-		}{
-			{"TRANCHE_DATABASE_URL", cfg.DatabaseURL},
-			{simulator.EnvMigrationDatabase, os.Getenv(simulator.EnvMigrationDatabase)},
-		}
-		for _, main := range mainURLs {
-			if strings.TrimSpace(main.url) == "" {
-				continue
-			}
-			same, err := simulator.SameDatabase(cfg.SimDatabaseURL, main.url)
-			if err != nil {
-				return nil, fmt.Errorf("api: parse %s: %w", main.name, err)
-			}
-			if same {
-				return nil, fmt.Errorf(
-					"api: TRANCHE_SIM_DATABASE_URL must differ from %s", main.name,
-				)
-			}
-		}
-		simPool, err := pgxpool.New(context.Background(), cfg.SimDatabaseURL)
-		if err != nil {
-			return nil, fmt.Errorf("api: connect simulation database: %w", err)
-		}
-		if err := simPool.Ping(context.Background()); err != nil {
-			simPool.Close()
-			return nil, fmt.Errorf("api: ping simulation database: %w", err)
-		}
-		if _, err := database.Migrate(context.Background(), simPool); err != nil {
-			simPool.Close()
-			return nil, fmt.Errorf("api: migrate simulation database: %w", err)
-		}
-		simDB = simPool
-	}
 	ledgerHandler := &LedgerHandler{}
 	poolHandler := NewPoolHandler(engine, collateral.NewGate())
 	policyHandler := NewPolicyHandler(engine)
-	runtimeHandler := &RuntimeHandler{simDB: simDB, demoMode: cfg.DemoMode}
+	runtimeHandler := &RuntimeHandler{}
 	liquidityHandler := &LiquidityHandler{}
 	collateralHandler := &CollateralHandler{}
 
@@ -169,7 +128,6 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 		grpcServer:   grpcServer,
 		gatewayMux:   gatewayMux,
 		healthServer: healthServer,
-		simDB:        simDB,
 		errorCh:      make(chan error, 2),
 	}, nil
 }
@@ -293,10 +251,6 @@ func (s *Server) Serve(ctx context.Context) error {
 // Shutdown gracefully stops HTTP and gRPC servers, forcing gRPC stop if ctx expires.
 func (s *Server) Shutdown(ctx context.Context) error {
 	if !s.started {
-		if s.simDB != nil {
-			s.simDB.Close()
-			s.simDB = nil
-		}
 		return nil
 	}
 	s.healthServer.Shutdown()
@@ -323,10 +277,6 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		if err := s.gatewayConn.Close(); err != nil && firstErr == nil {
 			firstErr = err
 		}
-	}
-	if s.simDB != nil {
-		s.simDB.Close()
-		s.simDB = nil
 	}
 	s.started = false
 	return firstErr

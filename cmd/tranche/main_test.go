@@ -12,11 +12,10 @@ func TestRunDispatch(t *testing.T) {
 		args []string
 		want string
 	}{
-		{name: "no command", want: "usage: tranche <migrate|serve|simulate|verify-ledger|verify-snapshots>"},
-		{name: "unknown command", args: []string{"nope"}, want: "usage: tranche <migrate|serve|simulate|verify-ledger|verify-snapshots>"},
+		{name: "no command", want: "usage: tranche <migrate|serve|verify-ledger|verify-snapshots>"},
+		{name: "unknown command", args: []string{"nope"}, want: "usage: tranche <migrate|serve|verify-ledger|verify-snapshots>"},
 		{name: "migrate extra argument", args: []string{"migrate", "extra"}, want: "usage: tranche migrate"},
 		{name: "serve extra argument", args: []string{"serve", "extra"}, want: "usage: tranche serve"},
-		{name: "simulate extra argument", args: []string{"simulate", "extra"}, want: "simulate: unexpected arguments: [extra]"},
 		{name: "verify-ledger extra argument", args: []string{"verify-ledger", "extra"}, want: "verify-ledger: unexpected arguments: [extra]"},
 		{name: "verify-snapshots extra argument", args: []string{"verify-snapshots", "extra"}, want: "verify-snapshots: unexpected arguments: [extra]"},
 	}

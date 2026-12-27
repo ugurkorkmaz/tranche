@@ -1,11 +1,24 @@
 package api_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/ugurkorkmaz/tranche/internal/api"
 )
+
+func openDummyAPIPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, err := pgxpool.New(context.Background(), "postgres://postgres:postgres@127.0.0.1:1/tranche")
+	if err != nil {
+		t.Fatalf("create dummy pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
 
 func TestNewServerEnforcesAuthDisabledLoopback(t *testing.T) {
 	db := openDummyAPIPool(t)

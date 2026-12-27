@@ -725,7 +725,7 @@ const (
 	CampaignStatus_CAMPAIGN_STATUS_UNSPECIFIED CampaignStatus = 0
 	// The campaign is editable and not yet available for selection.
 	CampaignStatus_CAMPAIGN_STATUS_DRAFT CampaignStatus = 1
-	// The campaign is available for simulation and pool setup.
+	// The campaign is available for pool setup.
 	CampaignStatus_CAMPAIGN_STATUS_ACTIVE CampaignStatus = 2
 	// The campaign is kept for history and cannot be activated again.
 	CampaignStatus_CAMPAIGN_STATUS_ARCHIVED CampaignStatus = 3
@@ -5303,8 +5303,7 @@ func (x *ListAllocationsResponse) GetPage() *v1.PageResponse {
 // Reusable savings campaign/product definition.
 //
 // A campaign stores the term, installment, delivery strategy, permissions,
-// reserve target, and bridge assumptions used by the simulation studio and
-// future pool templates.
+// reserve target, and bridge assumptions used by pool templates.
 type Campaign struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Unique campaign identifier.
@@ -5330,9 +5329,9 @@ type Campaign struct {
 	TargetAmount *v1.Money `protobuf:"bytes,10,opt,name=target_amount,json=targetAmount,proto3" json:"target_amount,omitempty"`
 	// Target delivery period between 1 and term_months.
 	TargetPeriod int32 `protobuf:"varint,11,opt,name=target_period,json=targetPeriod,proto3" json:"target_period,omitempty"`
-	// Delivery strategy used when this campaign is simulated or instantiated.
+	// Delivery strategy used when this campaign is instantiated into a pool.
 	DeliveryStrategy DeliveryStrategy `protobuf:"varint,12,opt,name=delivery_strategy,json=deliveryStrategy,proto3,enum=tranche.pool.v1.DeliveryStrategy" json:"delivery_strategy,omitempty"`
-	// Number of slices used by SPLIT strategy simulations, between 1 and 24.
+	// Number of slices used by SPLIT strategy pools, between 1 and 24.
 	SplitCount int32 `protobuf:"varint,13,opt,name=split_count,json=splitCount,proto3" json:"split_count,omitempty"`
 	// Whether the campaign permits early exits.
 	EarlyExitAllowed bool `protobuf:"varint,14,opt,name=early_exit_allowed,json=earlyExitAllowed,proto3" json:"early_exit_allowed,omitempty"`
@@ -5340,9 +5339,9 @@ type Campaign struct {
 	TransferAllowed bool `protobuf:"varint,15,opt,name=transfer_allowed,json=transferAllowed,proto3" json:"transfer_allowed,omitempty"`
 	// Whether the campaign permits quota revisions.
 	RevisionAllowed bool `protobuf:"varint,16,opt,name=revision_allowed,json=revisionAllowed,proto3" json:"revision_allowed,omitempty"`
-	// Reserve buffer target used for liquidity simulations.
+	// Reserve buffer target used for pool liquidity setup.
 	ReserveTarget *v1.Money `protobuf:"bytes,17,opt,name=reserve_target,json=reserveTarget,proto3" json:"reserve_target,omitempty"`
-	// Bridge facility cap used for liquidity simulations.
+	// Bridge facility cap used for pool liquidity setup.
 	BridgeCap *v1.Money `protobuf:"bytes,18,opt,name=bridge_cap,json=bridgeCap,proto3" json:"bridge_cap,omitempty"`
 	// Bridge fee in basis points, between 0 and 100000.
 	BridgeFeeBps int32 `protobuf:"varint,19,opt,name=bridge_fee_bps,json=bridgeFeeBps,proto3" json:"bridge_fee_bps,omitempty"`

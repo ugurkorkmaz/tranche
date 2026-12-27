@@ -274,29 +274,6 @@ func TestCompleteAPISurface(t *testing.T) {
 	}
 
 	runtimeClient := runtimev1.NewRuntimeServiceClient(conn)
-	simRun, err := runtimeClient.CreateSimRun(ctx, &runtimev1.CreateSimRunRequest{
-		IdempotencyKey: "full-sim-1", Name: "API Sim", Seed: 42, Scenario: "regular",
-	})
-	if err != nil {
-		t.Fatalf("create sim run: %v", err)
-	}
-	if _, err := runtimeClient.StartSimRun(ctx, &runtimev1.StartSimRunRequest{
-		SimRunId: simRun.SimRun.Id, IdempotencyKey: "full-sim-start",
-	}); err != nil {
-		t.Fatalf("start sim run: %v", err)
-	}
-	finished, err := runtimeClient.FinishSimRun(ctx, &runtimev1.FinishSimRunRequest{
-		SimRunId: simRun.SimRun.Id, IdempotencyKey: "full-sim-finish",
-		Status: runtimev1.SimRunStatus_SIM_RUN_STATUS_COMPLETED, InvariantReport: `{"ok":true}`,
-	})
-	if err != nil || finished.SimRun.Status != runtimev1.SimRunStatus_SIM_RUN_STATUS_COMPLETED {
-		t.Fatalf("finish sim run = %+v err=%v", finished, err)
-	}
-	gotSim, err := runtimeClient.GetSimRun(ctx, &runtimev1.GetSimRunRequest{SimRunId: simRun.SimRun.Id})
-	if err != nil || gotSim.SimRun.Id != simRun.SimRun.Id {
-		t.Fatalf("get sim run = %+v err=%v", gotSim, err)
-	}
-
 	var outboxEvent runtimepkg.OutboxEvent
 	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
 		var err error
