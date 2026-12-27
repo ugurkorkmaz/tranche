@@ -9,30 +9,35 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/database/migrations"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
+	"github.com/ugurkorkmaz/tranche/internal/testutil"
 )
 
 const envTestDatabaseURL = "TRANCHE_TEST_DATABASE_URL"
 
 var expectedTables = map[database.Module][]string{
-	database.Ledger:     {"accounts", "entries", "idempotency_keys", "snapshots", "transactions"},
+	database.Ledger:     {"accounts", "entries", "idempotency_keys", "pool_ledgers", "reversal_links", "snapshots", "transaction_attributions", "transactions"},
 	database.Pool:       {"allocations", "campaigns", "draw_entries", "draws", "exit_installments", "exits", "payments", "pools", "quotas", "revisions", "schedules", "transfers"},
 	database.Liquidity:  {"bridge_facilities", "bridge_tranches", "reserves", "slip_events"},
 	database.Collateral: {"actions", "collaterals", "defaults", "liens", "valuations"},
-	database.Policy:     {"eval_traces", "policies", "policy_snapshots", "policy_versions", "signing_keys"},
+	database.Policy:     {"eval_traces", "policies", "policy_bindings", "policy_snapshots", "policy_versions", "signing_keys"},
 	database.Runtime:    {"audit_logs", "branches", "entity_states", "leases", "outbox_events", "sim_runs", "state_transitions", "virtual_clock"},
 }
 
 var appendOnlyTables = map[database.Module][]string{
-	database.Ledger:     {"accounts", "entries", "idempotency_keys", "snapshots", "transactions"},
+	database.Ledger:     {"accounts", "entries", "idempotency_keys", "reversal_links", "snapshots", "transaction_attributions", "transactions"},
 	database.Pool:       {"draw_entries", "draws", "payments", "revisions"},
 	database.Liquidity:  {"slip_events"},
 	database.Collateral: {"valuations"},
@@ -46,10 +51,12 @@ var expectedAccountCodes = []string{
 	"bridge_payable",
 	"escrow_collateral",
 	"exit_settlement",
+	"opening_balance_equity",
 	"org_fee_receivable",
 	"org_fee_revenue",
 	"participant_savings",
 	"pool_cash",
+	"pool_retained_surplus",
 	"reserve_buffer",
 }
 
@@ -107,8 +114,8 @@ func TestDatabaseFoundation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}
-	if len(results) != 24 {
-		t.Fatalf("applied %d migrations, want 24", len(results))
+	if len(results) != 27 {
+		t.Fatalf("applied %d migrations, want 27", len(results))
 	}
 
 	results, err = database.Migrate(ctx, pool)
@@ -143,12 +150,261 @@ func TestDatabaseFoundation(t *testing.T) {
 	t.Run("policy snapshots", func(t *testing.T) {
 		checkPolicySnapshots(t, ctx, pool)
 	})
+	t.Run("policy bindings", func(t *testing.T) {
+		checkPolicyBindings(t, ctx, pool)
+	})
 	t.Run("runtime leases", func(t *testing.T) {
 		checkRuntimeLeases(t, ctx, pool)
 	})
 	t.Run("runtime writes", func(t *testing.T) {
 		checkRuntimeWrites(t, ctx, pool)
 	})
+}
+
+func TestLedgerReversalLinksMigration(t *testing.T) {
+	dsn := os.Getenv(envTestDatabaseURL)
+	if dsn == "" {
+		t.Skipf("%s is not set; skipping PostgreSQL integration tests", envTestDatabaseURL)
+	}
+	ctx := context.Background()
+
+	insertFixture := func(t *testing.T, pool *pgxpool.Pool, scope, key string, reference any) string {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO ledger.idempotency_keys (scope, idempotency_key, request_hash)
+			VALUES ($1, $2, $3)`, scope, key, []byte("fixture-hash-"+key)); err != nil {
+			t.Fatalf("insert fixture idempotency key %s: %v", key, err)
+		}
+		var id string
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO ledger.transactions (
+				idempotency_scope, idempotency_key, reference, description,
+				currency, amount_scale, reason_code
+			)
+			VALUES ($1, $2, $3, 'legacy fixture transaction', 'TRY', 2, 'TEST')
+			RETURNING id::text`, scope, key, reference).Scan(&id); err != nil {
+			t.Fatalf("insert fixture transaction %s: %v", key, err)
+		}
+		return id
+	}
+
+	runMigration := func(t *testing.T, pool *pgxpool.Pool, upTo int64) error {
+		t.Helper()
+		sqlDB := stdlib.OpenDBFromPool(pool)
+		defer sqlDB.Close()
+		provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
+		if err != nil {
+			t.Fatalf("create migration provider: %v", err)
+		}
+		if upTo > 0 {
+			if _, err := provider.UpTo(ctx, upTo); err != nil {
+				t.Fatalf("migrate up to %d: %v", upTo, err)
+			}
+			return nil
+		}
+		_, err = provider.Up(ctx)
+		return err
+	}
+
+	t.Run("backfills exact canonical references only", func(t *testing.T) {
+		pool := openFreshDatabasePool(t, ctx, dsn)
+		runMigration(t, pool, 25)
+
+		originalID := insertFixture(t, pool, ledger.ScopePostTransaction, "legacy-original", "INV-LEGACY-1")
+		insertFixture(t, pool, ledger.ScopePostTransaction, "legacy-spoof-canonical", "reversal:"+originalID)
+		insertFixture(t, pool, ledger.ScopePostTransaction, "legacy-spoof-custom", "custom-reversal-ref")
+		canonicalReversalID := insertFixture(t, pool, ledger.ScopeReverseTransaction, "legacy-canonical", "reversal:"+originalID)
+
+		if err := runMigration(t, pool, 0); err != nil {
+			t.Fatalf("apply reversal links migration: %v", err)
+		}
+		rows, err := pool.Query(ctx, `
+			SELECT original_transaction_id::text, reversal_transaction_id::text
+			FROM ledger.reversal_links`)
+		if err != nil {
+			t.Fatalf("query reversal links: %v", err)
+		}
+		type link struct{ original, reversal string }
+		links, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (link, error) {
+			var item link
+			err := row.Scan(&item.original, &item.reversal)
+			return item, err
+		})
+		if err != nil {
+			t.Fatalf("collect reversal links: %v", err)
+		}
+		if len(links) != 1 || links[0].original != originalID || links[0].reversal != canonicalReversalID {
+			t.Errorf("reversal links = %+v, want only %s -> %s", links, originalID, canonicalReversalID)
+		}
+		var reference string
+		if err := pool.QueryRow(ctx, `
+			SELECT COALESCE(reference, '') FROM ledger.transactions WHERE id = $1::uuid`,
+			originalID).Scan(&reference); err != nil {
+			t.Fatalf("read original transaction: %v", err)
+		}
+		if reference != "INV-LEGACY-1" {
+			t.Errorf("original reference = %q, want INV-LEGACY-1 unchanged", reference)
+		}
+	})
+
+	t.Run("fails on custom-reference legacy reversal", func(t *testing.T) {
+		pool := openFreshDatabasePool(t, ctx, dsn)
+		runMigration(t, pool, 25)
+
+		originalID := insertFixture(t, pool, ledger.ScopePostTransaction, "legacy-custom-original", "INV-CUSTOM")
+		insertFixture(t, pool, ledger.ScopeReverseTransaction, "legacy-custom-reversal", "custom-reversal-ref")
+		_ = originalID
+
+		err := runMigration(t, pool, 0)
+		if err == nil || !strings.Contains(err.Error(), "manual reconciliation is required") {
+			t.Fatalf("migration error = %v, want manual reconciliation failure", err)
+		}
+		var linksTable any
+		if err := pool.QueryRow(ctx, `SELECT to_regclass('ledger.reversal_links')`).Scan(&linksTable); err != nil {
+			t.Fatalf("query reversal_links regclass: %v", err)
+		}
+		if linksTable != nil {
+			t.Errorf("ledger.reversal_links exists after failed migration, want rollback")
+		}
+	})
+
+	t.Run("fails on duplicate legacy reversals", func(t *testing.T) {
+		pool := openFreshDatabasePool(t, ctx, dsn)
+		runMigration(t, pool, 25)
+
+		originalID := insertFixture(t, pool, ledger.ScopePostTransaction, "legacy-dup-original", "INV-DUP")
+		insertFixture(t, pool, ledger.ScopeReverseTransaction, "legacy-dup-1", "reversal:"+originalID)
+		insertFixture(t, pool, ledger.ScopeReverseTransaction, "legacy-dup-2", "reversal:"+originalID)
+
+		err := runMigration(t, pool, 0)
+		if err == nil || !strings.Contains(err.Error(), "duplicate legacy reversals") {
+			t.Fatalf("migration error = %v, want duplicate legacy reversals", err)
+		}
+		var linksTable any
+		if err := pool.QueryRow(ctx, `SELECT to_regclass('ledger.reversal_links')`).Scan(&linksTable); err != nil {
+			t.Fatalf("query reversal_links regclass: %v", err)
+		}
+		if linksTable != nil {
+			t.Errorf("ledger.reversal_links exists after failed migration, want rollback")
+		}
+	})
+
+	t.Run("fails on dangling canonical reference", func(t *testing.T) {
+		pool := openFreshDatabasePool(t, ctx, dsn)
+		runMigration(t, pool, 25)
+
+		insertFixture(t, pool, ledger.ScopeReverseTransaction, "legacy-dangling",
+			"reversal:00000000-0000-0000-0000-000000000000")
+
+		err := runMigration(t, pool, 0)
+		if err == nil || !strings.Contains(err.Error(), "no matching original transaction") {
+			t.Fatalf("migration error = %v, want no matching original transaction", err)
+		}
+	})
+}
+
+func TestLedgerPoolCashMigrationLegacyNoBackfill(t *testing.T) {
+	dsn := os.Getenv(envTestDatabaseURL)
+	if dsn == "" {
+		t.Skipf("%s is not set; skipping PostgreSQL integration tests", envTestDatabaseURL)
+	}
+	ctx := context.Background()
+	pool := openFreshDatabasePool(t, ctx, dsn)
+
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer sqlDB.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
+	if err != nil {
+		t.Fatalf("create migration provider: %v", err)
+	}
+	if _, err := provider.UpTo(ctx, 26); err != nil {
+		t.Fatalf("migrate up to 26: %v", err)
+	}
+
+	var legacyPoolID, legacyTxID string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO pool.pools (
+			code, name, currency, amount_scale, delivery_strategy, status, policy_version
+		)
+		VALUES ('LEGACY-MIG', 'Legacy migration pool', 'TRY', 2, 'SEQUENTIAL', 'ACTIVE', 'v1')
+		RETURNING id::text`).Scan(&legacyPoolID); err != nil {
+		t.Fatalf("insert legacy pool: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO ledger.idempotency_keys (scope, idempotency_key, request_hash)
+		VALUES ('pool.record_payment', 'legacy-payment-1', $1)`, []byte("legacy-hash")); err != nil {
+		t.Fatalf("insert legacy idempotency key: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO ledger.transactions (
+			idempotency_scope, idempotency_key, description, currency, amount_scale, reason_code
+		)
+		VALUES ('pool.record_payment', 'legacy-payment-1', 'legacy payment', 'TRY', 2, 'QUOTA_PAYMENT')
+		RETURNING id::text`).Scan(&legacyTxID); err != nil {
+		t.Fatalf("insert legacy transaction: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO ledger.entries (
+			transaction_id, account_id, entry_no, debit, credit, currency, amount_scale
+		)
+		SELECT $1::uuid, a.id, CASE WHEN a.code = 'pool_cash' THEN 1 ELSE 2 END,
+		       CASE WHEN a.code = 'pool_cash' THEN 900 ELSE 0 END,
+		       CASE WHEN a.code = 'org_fee_revenue' THEN 900 ELSE 0 END,
+		       'TRY', 2
+		FROM ledger.accounts a
+		WHERE a.code IN ('pool_cash', 'org_fee_revenue')`, legacyTxID); err != nil {
+		t.Fatalf("insert legacy entries: %v", err)
+	}
+	var entriesBefore int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM ledger.entries`).Scan(&entriesBefore); err != nil {
+		t.Fatalf("count legacy entries: %v", err)
+	}
+
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("apply pool cash migration: %v", err)
+	}
+	var poolLedgers, attributions, entriesAfter int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM ledger.pool_ledgers`).Scan(&poolLedgers); err != nil {
+		t.Fatalf("count pool ledgers: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM ledger.transaction_attributions`).Scan(&attributions); err != nil {
+		t.Fatalf("count attributions: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM ledger.entries`).Scan(&entriesAfter); err != nil {
+		t.Fatalf("count entries after migration: %v", err)
+	}
+	if poolLedgers != 0 || attributions != 0 {
+		t.Errorf("backfilled pool_ledgers=%d attributions=%d, want 0/0", poolLedgers, attributions)
+	}
+	if entriesAfter != entriesBefore {
+		t.Errorf("entries after migration = %d, want %d immutable rows", entriesAfter, entriesBefore)
+	}
+	var legacyDebit int64
+	if err := pool.QueryRow(ctx, `
+		SELECT e.debit::bigint
+		FROM ledger.entries e
+		JOIN ledger.accounts a ON a.id = e.account_id
+		WHERE e.transaction_id = $1::uuid AND a.code = 'pool_cash'`, legacyTxID).Scan(&legacyDebit); err != nil {
+		t.Fatalf("read legacy entry: %v", err)
+	}
+	if legacyDebit != 900 {
+		t.Errorf("legacy pool_cash debit = %d, want 900 unchanged", legacyDebit)
+	}
+	var accounts int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM ledger.accounts
+		WHERE code IN ('opening_balance_equity', 'pool_retained_surplus')`).Scan(&accounts); err != nil {
+		t.Fatalf("query new accounts: %v", err)
+	}
+	if accounts != 2 {
+		t.Errorf("new equity accounts = %d, want 2", accounts)
+	}
+}
+
+func openFreshDatabasePool(t *testing.T, ctx context.Context, dsn string) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := testutil.OpenTestDBWithDSN(t, ctx, "tranche_migration_test_", dsn)
+	return pool
 }
 
 func checkSchemasAndTables(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
@@ -1401,6 +1657,78 @@ func checkPolicySnapshots(t *testing.T, ctx context.Context, pool *pgxpool.Pool)
 		SET status = 'ACTIVE', retired_at = NULL
 		WHERE id = 'test-key-1'`)
 	requirePgCode(t, err, "55000")
+}
+
+func checkPolicyBindings(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+
+	var versionID string
+	err := database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		var policyID string
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO policies (policy_key, name, status)
+			VALUES ('test.binding.policy', 'Binding policy', 'ACTIVE')
+			RETURNING id::text`).Scan(&policyID); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			INSERT INTO policy_versions (
+				policy_id, version, expression, input_schema_version, checksum, status
+			)
+			VALUES ($1::uuid, 1, 'true', 'v1', $2, 'DRAFT')
+			RETURNING id::text`, policyID, []byte("binding-checksum")).Scan(&versionID)
+	})
+	if err != nil {
+		t.Fatalf("create policy version for binding: %v", err)
+	}
+
+	const poolID = "11111111-1111-1111-1111-111111111111"
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO policy_bindings (pool_id, operation, policy_version_id, bound_by)
+			VALUES ($1::uuid, 'ALLOCATION', $2::uuid, 'admin-1')`, poolID, versionID); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("insert policy binding: %v", err)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE policy_bindings
+			SET bound_by = 'admin-2', updated_at = now()
+			WHERE pool_id = $1::uuid AND operation = 'ALLOCATION'`, poolID)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("rebind policy binding: %v", err)
+	}
+
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			UPDATE policy_bindings SET operation = 'TRANSFER'
+			WHERE pool_id = $1::uuid AND operation = 'ALLOCATION'`, poolID)
+		return err
+	})
+	requirePgCode(t, err, "55000")
+
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			INSERT INTO policy_bindings (pool_id, operation, policy_version_id, bound_by)
+			VALUES ($1::uuid, 'UNKNOWN', $2::uuid, 'admin-1')`, poolID, versionID)
+		return err
+	})
+	requirePgCode(t, err, "23514")
+
+	err = database.WithModuleTx(ctx, pool, database.Policy, func(tx *database.ModuleTx) error {
+		_, err := tx.Exec(ctx, `
+			DELETE FROM policy_bindings
+			WHERE pool_id = $1::uuid AND operation = 'ALLOCATION'`, poolID)
+		return err
+	})
+	requirePgCode(t, err, "42501")
 }
 
 func checkRuntimeLeases(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {

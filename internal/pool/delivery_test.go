@@ -2,19 +2,13 @@ package pool_test
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
@@ -126,6 +120,10 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 	lotteryPool := createActivePool(t, ctx, db, "pool-lottery", pool.DeliveryStrategyLottery)
 	sequentialPool := createActivePool(t, ctx, db, "pool-sequential", pool.DeliveryStrategySequential)
 	acceleratedPool := createActivePool(t, ctx, db, "pool-accelerated", pool.DeliveryStrategyAccelerated)
+	lotteryPolicyLabel := bindPoolTestPolicy(t, ctx, db, engine, lotteryPool.ID, "pool.delivery.lottery",
+		`actor.subject != "" && mutation.operation == "ALLOCATION"`, policy.OperationAllocation)
+	bindPoolTestPolicy(t, ctx, db, engine, sequentialPool.ID, "pool.delivery.sequential",
+		`actor.subject != "" && mutation.operation == "ALLOCATION"`, policy.OperationAllocation)
 
 	// Create lottery quotas out of quota_no order to test deterministic candidate ordering.
 	quota3 := createActiveQuota(t, ctx, db, lotteryPool.ID, "Q-3")
@@ -323,11 +321,12 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 			IdempotencyKey: "lottery-allocation-1",
 			Plan:           plan,
 			DrawEntryID:    selectedEntryID,
+			Actor:          testPoolActor,
 		}
 		var allocation pool.Allocation
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			allocation, err = pool.CreateAllocation(ctx, tx, createInput)
+			allocation, err = pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, createInput)
 			return err
 		})
 		if err != nil {
@@ -335,15 +334,18 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 		}
 		if allocation.ID == "" || allocation.State != "DRAFT" || allocation.DrawEntryID != selectedEntryID ||
 			allocation.Plan.ReasonCode != pool.ReasonCodeLotteryDraw ||
-			allocation.Plan.PolicyVersion != "v1" || allocation.Plan.Amount != 12000 ||
-			allocation.Plan.FundingMix.Hold != 12000 || len(allocation.Plan.Conditions) != 1 {
+			allocation.Plan.PolicyVersion != lotteryPolicyLabel || allocation.Plan.Amount != 12000 ||
+			allocation.Plan.FundingMix.Hold != 12000 || len(allocation.Plan.Conditions) != 2 ||
+			allocation.Plan.Conditions[1].Code != pool.ReasonCodePolicyApproved ||
+			allocation.Plan.Conditions[1].Detail != allocation.EvaluationTraceID ||
+			allocation.EvaluationTraceID == "" {
 			t.Fatalf("lottery allocation = %+v", allocation)
 		}
 
 		var allocationReplay pool.Allocation
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			allocationReplay, err = pool.CreateAllocation(ctx, tx, createInput)
+			allocationReplay, err = pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, createInput)
 			return err
 		})
 		if err != nil {
@@ -364,9 +366,11 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 		if err != nil {
 			t.Fatalf("get allocation: %v", err)
 		}
-		if loadedAllocation.Plan.ReasonCode != plan.ReasonCode ||
-			len(loadedAllocation.Plan.Conditions) != 1 ||
-			loadedAllocation.Plan.Conditions[0].Code != "LOTTERY_SELECTED" {
+		if loadedAllocation.Plan.ReasonCode != pool.ReasonCodeLotteryDraw ||
+			loadedAllocation.Plan.PolicyVersion != lotteryPolicyLabel ||
+			len(loadedAllocation.Plan.Conditions) != 2 ||
+			loadedAllocation.Plan.Conditions[0].Code != "LOTTERY_SELECTED" ||
+			loadedAllocation.Plan.Conditions[1].Code != pool.ReasonCodePolicyApproved {
 			t.Errorf("loaded allocation = %+v, want persisted plan conditions", loadedAllocation)
 		}
 
@@ -383,7 +387,7 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 		badEntryInput.DrawEntryID = nonSelectedEntryID
 		badEntryInput.Plan.QuotaID = selectedQuota.ID
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
-			_, err := pool.CreateAllocation(ctx, tx, badEntryInput)
+			_, err := pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, badEntryInput)
 			return err
 		})
 		if !errors.Is(err, pool.ErrInvalidDrawEntry) {
@@ -393,7 +397,7 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 		duplicateAllocation := createInput
 		duplicateAllocation.IdempotencyKey = "lottery-allocation-duplicate"
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
-			_, err := pool.CreateAllocation(ctx, tx, duplicateAllocation)
+			_, err := pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, duplicateAllocation)
 			return err
 		})
 		if !errors.Is(err, pool.ErrAllocationExists) {
@@ -418,9 +422,10 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 			createInput := pool.CreateAllocationInput{
 				IdempotencyKey: fmt.Sprintf("split-allocation-%d", plan.Period),
 				Plan:           plan,
+				Actor:          testPoolActor,
 			}
 			err = database.WithTx(ctx, db, func(tx *database.Tx) error {
-				_, err := pool.CreateAllocation(ctx, tx, createInput)
+				_, err := pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, createInput)
 				return err
 			})
 			if err != nil {
@@ -435,62 +440,9 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 
 	t.Run("accelerated policy delivery and rejection", func(t *testing.T) {
 		const policyKey = "pool.delivery.accelerated"
-		signingKeyID := "pool-signing-key"
-		publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
-			t.Fatalf("generate signing key: %v", err)
-		}
-		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
-			if _, err := policy.RegisterSigningKey(ctx, tx, policy.RegisterSigningKeyInput{
-				IdempotencyKey: "register-pool-key",
-				ID:             signingKeyID,
-				Algorithm:      "ed25519",
-				PublicKey:      publicKey,
-			}); err != nil {
-				return err
-			}
-			if _, err := policy.CreatePolicy(ctx, tx, policy.CreatePolicyInput{
-				IdempotencyKey: "create-accelerated-policy",
-				PolicyKey:      policyKey,
-				Name:           "Accelerated delivery eligibility",
-			}); err != nil {
-				return err
-			}
-			version, err := policy.CreatePolicyVersion(ctx, tx, engine, policy.CreatePolicyVersionInput{
-				IdempotencyKey:     "create-accelerated-version",
-				PolicyKey:          policyKey,
-				Expression:         `quota.paid_amount.amount * 2 >= quota.target_amount.amount && quota.state == "ACTIVE"`,
-				InputSchemaVersion: policy.ContextSchemaVersion,
-			})
-			if err != nil {
-				return err
-			}
-			payload, err := policy.CanonicalSnapshotPayload(
-				policyKey, version.Version, version.Expression,
-				version.InputSchemaVersion, version.Checksum,
-			)
-			if err != nil {
-				return err
-			}
-			digest := sha256.Sum256(payload)
-			_, err = policy.ActivatePolicyVersion(ctx, tx, policy.ActivatePolicyVersionInput{
-				IdempotencyKey: "activate-accelerated-version",
-				PolicyKey:      policyKey,
-				Version:        version.Version,
-				Snapshot: policy.SignedSnapshot{
-					Payload:            payload,
-					PayloadChecksum:    digest[:],
-					SignatureAlgorithm: "ed25519",
-					SigningKeyID:       signingKeyID,
-					Signature:          ed25519.Sign(privateKey, payload),
-					SignedAt:           time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC),
-				},
-			})
-			return err
-		})
-		if err != nil {
-			t.Fatalf("seed accelerated policy: %v", err)
-		}
+		acceleratedLabel := bindPoolTestPolicy(t, ctx, db, engine, acceleratedPool.ID, policyKey,
+			`quota.paid_amount.amount * 2 >= quota.target_amount.amount && quota.state == "ACTIVE" && mutation.operation == "ALLOCATION" && actor.subject == "test-actor"`,
+			policy.OperationAllocation)
 
 		qualifiedQuota := createActiveQuota(t, ctx, db, acceleratedPool.ID, "A-1")
 		unqualifiedQuota := createActiveQuota(t, ctx, db, acceleratedPool.ID, "A-2")
@@ -499,19 +451,11 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 			t.Fatalf("set qualified quota paid amount: %v", err)
 		}
 
-		clock := &policyv1.EvalClockContext{
-			Now:    timestamppb.New(time.Date(2030, 4, 1, 0, 0, 0, 0, time.UTC)),
-			Period: 3,
-		}
 		input := pool.AcceleratedPlanInput{
-			IdempotencyKey:     "accelerated-1",
-			QuotaID:            qualifiedQuota.ID,
-			Period:             4,
-			PolicyKey:          policyKey,
-			PolicyVersion:      1,
-			InputSchemaVersion: policy.ContextSchemaVersion,
-			AvailablePoolCash:  40000,
-			Clock:              clock,
+			IdempotencyKey: "accelerated-1",
+			QuotaID:        qualifiedQuota.ID,
+			Period:         4,
+			Actor:          testPoolActor,
 		}
 		var result pool.AcceleratedPlanResult
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
@@ -523,12 +467,12 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 			t.Fatalf("plan accelerated delivery: %v", err)
 		}
 		if !result.Approved || result.ReasonCode != pool.ReasonCodeAcceleratedDelivery ||
-			result.PolicyVersion != "pool.delivery.accelerated@1" ||
+			result.PolicyVersion != acceleratedLabel ||
 			result.EvaluationTraceID == "" || result.Allocation == nil {
 			t.Fatalf("accelerated result = %+v", result)
 		}
 		if result.Allocation.Plan.ReasonCode != pool.ReasonCodeAcceleratedDelivery ||
-			result.Allocation.Plan.PolicyVersion != "pool.delivery.accelerated@1" ||
+			result.Allocation.Plan.PolicyVersion != acceleratedLabel ||
 			result.Allocation.Plan.FundingMix.Hold != 12000 ||
 			len(result.Allocation.Plan.Conditions) != 1 ||
 			result.Allocation.Plan.Conditions[0].Code != pool.ReasonCodePolicyApproved ||
@@ -605,7 +549,7 @@ func TestPoolDeliveryStrategies(t *testing.T) {
 			pool.ScopePlanAccelerated, gateInput.IdempotencyKey)
 
 		conflicting := input
-		conflicting.AvailablePoolCash = 50000
+		conflicting.Period = 7
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 			_, err := pool.PlanAccelerated(ctx, tx, engine, pool.StubCollateralGate{}, conflicting)
 			return err
@@ -745,4 +689,166 @@ func createActiveQuota(t *testing.T, ctx context.Context, db *pgxpool.Pool, pool
 		t.Fatalf("activate quota %s: %v", quotaNo, err)
 	}
 	return active
+}
+
+func TestCreateAllocationBoundPolicyGate(t *testing.T) {
+	db, _ := openPoolTestPool(t)
+	ctx := context.Background()
+	engine, err := policy.NewEngine(policy.DefaultLimits())
+	if err != nil {
+		t.Fatalf("create policy engine: %v", err)
+	}
+	parentPool := createActivePool(t, ctx, db, "pool-alloc-bound", pool.DeliveryStrategySequential)
+
+	t.Run("unbound allocation fails closed", func(t *testing.T) {
+		quota := createActiveQuota(t, ctx, db, parentPool.ID, "BP-UNBOUND")
+		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			_, err := pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, pool.CreateAllocationInput{
+				IdempotencyKey: "alloc-unbound",
+				Plan: pool.AllocationPlan{
+					QuotaID: quota.ID, Period: 4, Currency: quota.Currency, Scale: quota.Scale,
+					Amount: 1000, FundingMix: pool.FundingMix{Hold: 1000},
+				},
+				Actor: testPoolActor,
+			})
+			return err
+		})
+		if !errors.Is(err, policy.ErrBindingNotFound) {
+			t.Fatalf("unbound allocation error = %v, want ErrBindingNotFound", err)
+		}
+		assertPoolCount(t, ctx, db, "allocations after unbound deny", 0,
+			`SELECT count(*) FROM pool.allocations WHERE quota_id = $1::uuid`, quota.ID)
+		assertPoolCount(t, ctx, db, "idempotency after unbound deny", 0,
+			`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = 'alloc-unbound'`,
+			pool.ScopeCreateAllocation)
+	})
+
+	t.Run("bound policy sees server mutation context and ignores caller labels", func(t *testing.T) {
+		quota := createActiveQuota(t, ctx, db, parentPool.ID, "BP-BOUND")
+		policyKey := "pool.delivery.bound.mutation"
+		label := bindPoolTestPolicy(t, ctx, db, engine, parentPool.ID, policyKey,
+			`actor.subject == "test-actor" && mutation.operation == "ALLOCATION" && mutation.period == 4 && mutation.amount.amount == 1000 && mutation.funding_hold.amount == 1000`,
+			policy.OperationAllocation)
+		var allocation pool.Allocation
+		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			var err error
+			allocation, err = pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, pool.CreateAllocationInput{
+				IdempotencyKey: "alloc-bound-ignored-labels",
+				Plan: pool.AllocationPlan{
+					QuotaID: quota.ID, Period: 4, Currency: quota.Currency, Scale: quota.Scale,
+					Amount: 1000, FundingMix: pool.FundingMix{Hold: 1000},
+					PolicyVersion: "client.policy@99",
+					ReasonCode:    pool.ReasonCodeLotteryDraw,
+					Conditions:    []pool.AllocationCondition{{Code: "CLIENT_CLAIM", Satisfied: true}},
+				},
+				Actor: testPoolActor,
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("bound allocation: %v", err)
+		}
+		if allocation.Plan.PolicyVersion != label ||
+			allocation.Plan.ReasonCode != pool.ReasonCodeSequentialDelivery ||
+			allocation.EvaluationTraceID == "" ||
+			len(allocation.Plan.Conditions) != 2 ||
+			allocation.Plan.Conditions[0].Code != "SEQUENTIAL_ORDER" ||
+			allocation.Plan.Conditions[1].Code != pool.ReasonCodePolicyApproved ||
+			allocation.Plan.Conditions[1].Detail != allocation.EvaluationTraceID {
+			t.Fatalf("bound allocation plan = %+v", allocation)
+		}
+		var trace int
+		if err := db.QueryRow(ctx, `
+			SELECT count(*) FROM policy.eval_traces
+			WHERE id = $1::uuid AND reason_code = 'POLICY_APPROVED' AND input_summary->>'operation' = 'ALLOCATION'
+			  AND input_summary->>'actor_subject' = 'test-actor'`,
+			allocation.EvaluationTraceID).Scan(&trace); err != nil {
+			t.Fatalf("query allocation policy trace: %v", err)
+		}
+		if trace != 1 {
+			t.Fatalf("matching mutation trace count = %d, want 1", trace)
+		}
+
+		// Different proposed period is rejected by the same bound policy and
+		// leaves no allocation, trace, or idempotency claim behind.
+		traceBefore := countPoolEvalTraces(t, ctx, db, policyKey)
+		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+			_, err := pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, pool.CreateAllocationInput{
+				IdempotencyKey: "alloc-bound-reject",
+				Plan: pool.AllocationPlan{
+					QuotaID: quota.ID, Period: 5, Currency: quota.Currency, Scale: quota.Scale,
+					Amount: 1000, FundingMix: pool.FundingMix{Hold: 1000},
+				},
+				Actor: testPoolActor,
+			})
+			return err
+		})
+		if !errors.Is(err, pool.ErrPolicyRejected) {
+			t.Fatalf("rejected allocation error = %v, want ErrPolicyRejected", err)
+		}
+		assertPoolCount(t, ctx, db, "allocations for rejected period", 0,
+			`SELECT count(*) FROM pool.allocations WHERE quota_id = $1::uuid AND period = 5`, quota.ID)
+		assertPoolCount(t, ctx, db, "eval traces after rejected allocation rollback", traceBefore,
+			`SELECT count(*) FROM policy.eval_traces WHERE policy_key = $1`, policyKey)
+		assertPoolCount(t, ctx, db, "claim after rejected allocation rollback", 0,
+			`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = 'alloc-bound-reject'`,
+			pool.ScopeCreateAllocation)
+	})
+
+	t.Run("unavailable authoritative cash fails closed when policy needs it", func(t *testing.T) {
+		otherPool := createActivePool(t, ctx, db, "pool-alloc-cash", pool.DeliveryStrategySequential)
+		quota := createActiveQuota(t, ctx, db, otherPool.ID, "BP-CASH")
+		bindPoolTestPolicy(t, ctx, db, engine, otherPool.ID, "pool.delivery.cash",
+			`pool.available_pool_cash.amount >= 0`, policy.OperationAllocation)
+		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			_, err := pool.CreateAllocation(ctx, tx, engine, pool.StubCollateralGate{}, pool.CreateAllocationInput{
+				IdempotencyKey: "alloc-needs-cash",
+				Plan: pool.AllocationPlan{
+					QuotaID: quota.ID, Period: 4, Currency: quota.Currency, Scale: quota.Scale,
+					Amount: 1000, FundingMix: pool.FundingMix{Hold: 1000},
+				},
+				Actor: testPoolActor,
+			})
+			return err
+		})
+		if !errors.Is(err, policy.ErrPolicyContextUnavailable) {
+			t.Fatalf("unavailable cash error = %v, want ErrPolicyContextUnavailable", err)
+		}
+		assertPoolCount(t, ctx, db, "allocations needing unavailable cash", 0,
+			`SELECT count(*) FROM pool.allocations WHERE quota_id = $1::uuid`, quota.ID)
+	})
+
+	t.Run("accelerated delivery keeps collateral gate", func(t *testing.T) {
+		accelPool := createActivePool(t, ctx, db, "pool-alloc-accel", pool.DeliveryStrategyAccelerated)
+		bindPoolTestPolicy(t, ctx, db, engine, accelPool.ID, "pool.delivery.accel.gate",
+			`mutation.operation == "ALLOCATION"`, policy.OperationAllocation)
+		quota := createActiveQuota(t, ctx, db, accelPool.ID, "BP-ACCEL")
+		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+			_, err := pool.CreateAllocation(ctx, tx, engine,
+				rejectingDeliveryCollateralGate{err: errors.New("no collateral")},
+				pool.CreateAllocationInput{
+					IdempotencyKey: "alloc-accel-gate",
+					Plan: pool.AllocationPlan{
+						QuotaID: quota.ID, Period: 4, Currency: quota.Currency, Scale: quota.Scale,
+						Amount: quota.TargetAmount, FundingMix: pool.FundingMix{Hold: quota.TargetAmount},
+					},
+					Actor: testPoolActor,
+				})
+			return err
+		})
+		if !errors.Is(err, pool.ErrCollateralNotVerified) {
+			t.Fatalf("accelerated gate error = %v, want ErrCollateralNotVerified", err)
+		}
+		assertPoolCount(t, ctx, db, "accelerated allocations after gate deny", 0,
+			`SELECT count(*) FROM pool.allocations WHERE quota_id = $1::uuid`, quota.ID)
+	})
+}
+
+func countPoolEvalTraces(t *testing.T, ctx context.Context, db *pgxpool.Pool, policyKey string) int {
+	t.Helper()
+	var count int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM policy.eval_traces WHERE policy_key = $1`, policyKey).Scan(&count); err != nil {
+		t.Fatalf("count policy eval traces: %v", err)
+	}
+	return count
 }

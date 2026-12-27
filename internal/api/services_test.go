@@ -11,11 +11,11 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	collateralv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1"
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	liquidityv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1"
 	"github.com/ugurkorkmaz/tranche/internal/api"
 	"github.com/ugurkorkmaz/tranche/internal/collateral"
+	collateralv1 "github.com/ugurkorkmaz/tranche/internal/contracts/collateral/v1"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	liquidityv1 "github.com/ugurkorkmaz/tranche/internal/contracts/liquidity/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/liquidity"
 )
@@ -31,6 +31,19 @@ func TestLiquidityAndCollateralHandlers(t *testing.T) {
 		participant  = "dddddddd-0000-0000-0000-000000000004"
 	)
 
+	if _, err := db.Exec(ctx, `
+		INSERT INTO pool.pools (
+			id, code, name, currency, amount_scale, delivery_strategy, status, policy_version
+		)
+		VALUES ($1::uuid, 'API-LIQ', 'API liquidity pool', 'TRY', 2, 'SEQUENTIAL', 'ACTIVE', 'v1')`,
+		poolID); err != nil {
+		t.Fatalf("seed api liquidity pool: %v", err)
+	}
+	if _, err := db.Exec(ctx, `
+		INSERT INTO ledger.pool_ledgers (pool_id, currency, amount_scale, open_period)
+		VALUES ($1::uuid, 'TRY', 2, 1)`, poolID); err != nil {
+		t.Fatalf("seed api liquidity pool ledger: %v", err)
+	}
 	liquidityClient := liquidityv1.NewLiquidityServiceClient(conn)
 	reserve, err := liquidityClient.ConfigureReserve(ctx, &liquidityv1.ConfigureReserveRequest{
 		PoolId:         poolID,

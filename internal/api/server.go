@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -17,15 +18,16 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/protobuf/encoding/protojson"
 
-	collateralv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1"
-	ledgerv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
-	liquidityv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1"
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
-	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/collateral"
+	collateralv1 "github.com/ugurkorkmaz/tranche/internal/contracts/collateral/v1"
+	ledgerv1 "github.com/ugurkorkmaz/tranche/internal/contracts/ledger/v1"
+	liquidityv1 "github.com/ugurkorkmaz/tranche/internal/contracts/liquidity/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
+	"github.com/ugurkorkmaz/tranche/internal/simulator"
 )
 
 // Server runs the gRPC server and gRPC-Gateway HTTP server in one process.
@@ -52,6 +54,9 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 	}
 	if strings.TrimSpace(cfg.GRPCAddr) == "" || strings.TrimSpace(cfg.HTTPAddr) == "" {
 		return nil, fmt.Errorf("api: grpc and http addresses are required")
+	}
+	if err := validateAuthListenerBinding(cfg); err != nil {
+		return nil, err
 	}
 	if cfg.RequestTimeout <= 0 {
 		cfg.RequestTimeout = 15 * time.Second
@@ -109,8 +114,26 @@ func NewServer(cfg Config, db *pgxpool.Pool) (*Server, error) {
 	}
 	var simDB *pgxpool.Pool
 	if cfg.DemoMode && strings.TrimSpace(cfg.SimDatabaseURL) != "" {
-		if strings.TrimSpace(cfg.SimDatabaseURL) == strings.TrimSpace(cfg.DatabaseURL) {
-			return nil, fmt.Errorf("api: TRANCHE_SIM_DATABASE_URL must differ from TRANCHE_DATABASE_URL")
+		mainURLs := []struct {
+			name string
+			url  string
+		}{
+			{"TRANCHE_DATABASE_URL", cfg.DatabaseURL},
+			{simulator.EnvMigrationDatabase, os.Getenv(simulator.EnvMigrationDatabase)},
+		}
+		for _, main := range mainURLs {
+			if strings.TrimSpace(main.url) == "" {
+				continue
+			}
+			same, err := simulator.SameDatabase(cfg.SimDatabaseURL, main.url)
+			if err != nil {
+				return nil, fmt.Errorf("api: parse %s: %w", main.name, err)
+			}
+			if same {
+				return nil, fmt.Errorf(
+					"api: TRANCHE_SIM_DATABASE_URL must differ from %s", main.name,
+				)
+			}
 		}
 		simPool, err := pgxpool.New(context.Background(), cfg.SimDatabaseURL)
 		if err != nil {

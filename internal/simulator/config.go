@@ -3,6 +3,7 @@ package simulator
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -79,7 +80,7 @@ func DatabaseURLFromEnv(getenv func(string) string) (string, error) {
 		if other == "" {
 			continue
 		}
-		same, err := sameDatabase(simURL, other)
+		same, err := SameDatabase(simURL, other)
 		if err != nil {
 			return "", fmt.Errorf("%w: parse %s: %v", ErrSimulatorDatabaseNotIsolated, name, err)
 		}
@@ -95,8 +96,13 @@ func DatabaseURLFromEnv(getenv func(string) string) (string, error) {
 	return simURL, nil
 }
 
-func sameDatabase(left, right string) (bool, error) {
-	if strings.TrimSpace(left) == strings.TrimSpace(right) {
+// SameDatabase reports whether two PostgreSQL URLs address the same database,
+// ignoring spelling differences such as default ports, query parameters, and
+// loopback host aliases.
+func SameDatabase(left, right string) (bool, error) {
+	left = strings.TrimSpace(left)
+	right = strings.TrimSpace(right)
+	if left == right {
 		return true, nil
 	}
 	leftURL, err := url.Parse(left)
@@ -107,8 +113,8 @@ func sameDatabase(left, right string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	leftHost := strings.ToLower(leftURL.Hostname())
-	rightHost := strings.ToLower(rightURL.Hostname())
+	leftHost := normalizeDatabaseHost(leftURL.Hostname())
+	rightHost := normalizeDatabaseHost(rightURL.Hostname())
 	leftPort := leftURL.Port()
 	rightPort := rightURL.Port()
 	if leftPort == "" {
@@ -120,4 +126,15 @@ func sameDatabase(left, right string) (bool, error) {
 	leftDatabase := strings.TrimPrefix(leftURL.Path, "/")
 	rightDatabase := strings.TrimPrefix(rightURL.Path, "/")
 	return leftHost == rightHost && leftPort == rightPort && leftDatabase == rightDatabase, nil
+}
+
+func normalizeDatabaseHost(host string) string {
+	host = strings.ToLower(host)
+	if host == "localhost" {
+		return "loopback"
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return "loopback"
+	}
+	return host
 }

@@ -230,7 +230,7 @@ func loadSimRun(ctx context.Context, runtimeTx *database.ModuleTx, simRunID stri
 	return run, nil
 }
 
-func scanSimRun(row rowScanner) (SimRun, error) {
+func scanSimRun(row pgx.Row) (SimRun, error) {
 	var (
 		run        SimRun
 		clockAt    sql.NullTime

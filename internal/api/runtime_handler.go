@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/pool"

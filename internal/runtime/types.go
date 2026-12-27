@@ -2,15 +2,12 @@ package runtime
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
@@ -341,38 +338,17 @@ func runtimeReadScope(tx *database.Tx) (*database.ModuleTx, error) {
 }
 
 func claimCommand(ctx context.Context, ledgerTx *database.ModuleTx, scope, key string, hashInput any) (ledger.IdempotencyClaim, error) {
-	raw, err := json.Marshal(hashInput)
-	if err != nil {
-		return ledger.IdempotencyClaim{}, fmt.Errorf("runtime: hash request: %w", err)
-	}
-	sum := sha256.Sum256(raw)
-	claim, err := ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, sum[:])
-	if err != nil {
-		return ledger.IdempotencyClaim{}, fmt.Errorf("runtime: claim %s: %w", scope, err)
-	}
-	return claim, nil
+	return ledger.ClaimCommand(ctx, ledgerTx, "runtime", scope, key, hashInput)
 }
 
 func completeCommand(ctx context.Context, ledgerTx *database.ModuleTx, scope, key string, status int, value any) error {
-	body, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Errorf("runtime: encode idempotent response: %w", err)
-	}
-	if err := ledger.CompleteIdempotency(ctx, ledgerTx, scope, key, status, body); err != nil {
-		return fmt.Errorf("runtime: complete %s: %w", scope, err)
-	}
-	return nil
+	return ledger.CompleteCommand(ctx, ledgerTx, "runtime", scope, key, status, value)
 }
 
 func replayResult[T any](claim ledger.IdempotencyClaim) (T, error) {
-	var result T
-	if err := json.Unmarshal(claim.Replay.Body, &result); err != nil {
-		return result, fmt.Errorf("runtime: decode idempotent response: %w", err)
-	}
-	return result, nil
+	return ledger.ReplayResult[T](claim, "runtime")
 }
 
 func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	return database.IsUniqueViolation(err)
 }

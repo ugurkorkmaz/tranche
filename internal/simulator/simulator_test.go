@@ -4,69 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/simulator"
+	"github.com/ugurkorkmaz/tranche/internal/testutil"
 )
-
-var testDBSequence atomic.Int64
 
 func openSimulatorTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	dsn := os.Getenv("TRANCHE_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skipf("TRANCHE_TEST_DATABASE_URL is not set; skipping PostgreSQL integration tests")
-	}
+	pool, _ := testutil.OpenTestDB(t, "tranche_sim_test_")
 	ctx := context.Background()
-	adminPool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("create admin pool: %v", err)
-	}
-	t.Cleanup(adminPool.Close)
-	if err := adminPool.Ping(ctx); err != nil {
-		t.Fatalf("ping admin pool: %v", err)
-	}
-	dbName := fmt.Sprintf(
-		"tranche_sim_test_%d_%d", time.Now().UnixNano(), testDBSequence.Add(1),
-	)
-	quoted := pgx.Identifier{dbName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		t.Fatalf("create test database: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_, _ = adminPool.Exec(cleanupCtx, `
-			SELECT pg_terminate_backend(pid)
-			FROM pg_stat_activity
-			WHERE datname = $1 AND pid <> pg_backend_pid()`, dbName)
-		if _, err := adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+quoted); err != nil {
-			t.Errorf("drop test database: %v", err)
-		}
-	})
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatalf("parse test database URL: %v", err)
-	}
-	cfg.ConnConfig.Database = dbName
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatalf("create test pool: %v", err)
-	}
-	t.Cleanup(pool.Close)
-	if err := pool.Ping(ctx); err != nil {
-		t.Fatalf("ping test pool: %v", err)
-	}
 	if _, err := database.Migrate(ctx, pool); err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}

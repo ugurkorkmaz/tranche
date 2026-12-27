@@ -207,6 +207,20 @@ func ReleaseLien(ctx context.Context, tx *database.Tx, input ReleaseLienInput) (
 			"%w: lien %s is %s and cannot be released", ErrInvalidTransition, lien.ID, lien.Status,
 		)
 	}
+	collateral, err := loadCollateral(ctx, collateralTx, lien.CollateralID, true)
+	if err != nil {
+		return Lien{}, err
+	}
+	openDefault, err := hasUnresolvedDefault(ctx, collateralTx, collateral.QuotaID)
+	if err != nil {
+		return Lien{}, err
+	}
+	if openDefault {
+		return Lien{}, fmt.Errorf(
+			"%w: lien %s collateral %s quota %s has an unresolved default",
+			ErrCollateralBlocked, lien.ID, collateral.ID, collateral.QuotaID,
+		)
+	}
 	updated, err := scanLien(collateralTx.QueryRow(ctx, `
 		UPDATE liens
 		SET status = $2, released_at = now()
@@ -240,7 +254,7 @@ func loadLien(ctx context.Context, collateralTx *database.ModuleTx, lienID strin
 	return lien, nil
 }
 
-func scanLien(row rowScanner) (Lien, error) {
+func scanLien(row pgx.Row) (Lien, error) {
 	var (
 		lien       Lien
 		releasedAt sql.NullTime

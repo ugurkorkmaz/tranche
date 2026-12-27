@@ -9,10 +9,10 @@ import (
 
 	"google.golang.org/grpc/codes"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	ledgerv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
 	"github.com/ugurkorkmaz/tranche/internal/api"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	ledgerv1 "github.com/ugurkorkmaz/tranche/internal/contracts/ledger/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
 )
 
 func TestParticipationFeeAPI(t *testing.T) {

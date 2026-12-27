@@ -1,9 +1,9 @@
 package api
 
 import (
-	collateralv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1"
-	liquidityv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1"
 	"github.com/ugurkorkmaz/tranche/internal/collateral"
+	collateralv1 "github.com/ugurkorkmaz/tranche/internal/contracts/collateral/v1"
+	liquidityv1 "github.com/ugurkorkmaz/tranche/internal/contracts/liquidity/v1"
 	"github.com/ugurkorkmaz/tranche/internal/liquidity"
 )
 

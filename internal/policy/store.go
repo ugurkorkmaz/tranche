@@ -13,9 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 )
@@ -281,7 +280,7 @@ func CreatePolicyVersion(ctx context.Context, tx *database.Tx, engine *Engine, i
 		return PolicyVersion{}, fmt.Errorf("%w: policy_key is required", ErrInvalidInput)
 	}
 	inputSchemaVersion := strings.TrimSpace(input.InputSchemaVersion)
-	if inputSchemaVersion != ContextSchemaVersion {
+	if !SupportedContextSchemaVersion(inputSchemaVersion) {
 		return PolicyVersion{}, fmt.Errorf(
 			"%w: input_schema_version %q is not supported",
 			ErrInvalidInput, inputSchemaVersion,
@@ -808,35 +807,15 @@ func validateIdempotencyKey(key string) (string, error) {
 }
 
 func claimCommand(ctx context.Context, ledgerTx *database.ModuleTx, scope, key string, hashInput any) (ledger.IdempotencyClaim, error) {
-	raw, err := json.Marshal(hashInput)
-	if err != nil {
-		return ledger.IdempotencyClaim{}, fmt.Errorf("policy: hash request: %w", err)
-	}
-	sum := sha256.Sum256(raw)
-	claim, err := ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, sum[:])
-	if err != nil {
-		return ledger.IdempotencyClaim{}, fmt.Errorf("policy: claim %s: %w", scope, err)
-	}
-	return claim, nil
+	return ledger.ClaimCommand(ctx, ledgerTx, "policy", scope, key, hashInput)
 }
 
 func completeCommand(ctx context.Context, ledgerTx *database.ModuleTx, scope, key string, status int, value any) error {
-	body, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Errorf("policy: encode idempotent response: %w", err)
-	}
-	if err := ledger.CompleteIdempotency(ctx, ledgerTx, scope, key, status, body); err != nil {
-		return fmt.Errorf("policy: complete %s: %w", scope, err)
-	}
-	return nil
+	return ledger.CompleteCommand(ctx, ledgerTx, "policy", scope, key, status, value)
 }
 
 func replayResult[T any](claim ledger.IdempotencyClaim) (T, error) {
-	var result T
-	if err := json.Unmarshal(claim.Replay.Body, &result); err != nil {
-		return result, fmt.Errorf("policy: decode idempotent response: %w", err)
-	}
-	return result, nil
+	return ledger.ReplayResult[T](claim, "policy")
 }
 
 func loadPolicyVersion(ctx context.Context, policyTx *database.ModuleTx, policyKey string, version int32, lock bool) (PolicyVersion, error) {
@@ -902,6 +881,5 @@ func loadPolicySnapshot(ctx context.Context, policyTx *database.ModuleTx, policy
 }
 
 func isUniqueViolation(err error) bool {
-	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+	return database.IsUniqueViolation(err)
 }

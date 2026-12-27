@@ -2,6 +2,8 @@ package liquidity
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -10,8 +12,13 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/pool"
 )
+
+// scopeClosePeriodPeriod keys the durable per-(pool, period) close claim so
+// different caller idempotency keys cannot close the same period twice.
+const scopeClosePeriodPeriod = "liquidity.close_period.period"
 
 // ClosePeriodInput closes one pool period and applies the liquidity waterfall.
 type ClosePeriodInput struct {
@@ -34,68 +41,71 @@ type ClosePeriodInput struct {
 // ConservationInput contains the period cash flow components checked for
 // zero-tolerance conservation.
 type ConservationInput struct {
-	PoolID          string
-	Period          int32
-	Currency        string
-	Scale           int32
-	OpeningCash     int64
-	CashIn          int64
-	ReserveUsed     int64
-	BridgeDrawn     int64
-	ExitsPaid       int64
-	Payouts         int64
-	BridgeRepaid    int64
-	BridgeFeesPaid  int64
-	ReserveRefilled int64
-	ClosingCash     int64
+	PoolID                string
+	Period                int32
+	Currency              string
+	Scale                 int32
+	OpeningCash           int64
+	CashIn                int64
+	ReserveUsed           int64
+	BridgeDrawn           int64
+	ExitsPaid             int64
+	ExitWithheldToReserve int64
+	Payouts               int64
+	BridgeRepaid          int64
+	BridgeFeesPaid        int64
+	ReserveRefilled       int64
+	ClosingCash           int64
 }
 
 // ConservationReport is the zero-tolerance period cash conservation report.
 type ConservationReport struct {
-	PoolID          string `json:"pool_id"`
-	Period          int32  `json:"period"`
-	Currency        string `json:"currency"`
-	Scale           int32  `json:"scale"`
-	OpeningCash     int64  `json:"opening_cash"`
-	CashIn          int64  `json:"cash_in"`
-	ReserveUsed     int64  `json:"reserve_used"`
-	BridgeDrawn     int64  `json:"bridge_drawn"`
-	ExitsPaid       int64  `json:"exits_paid"`
-	Payouts         int64  `json:"payouts"`
-	BridgeRepaid    int64  `json:"bridge_repaid"`
-	BridgeFeesPaid  int64  `json:"bridge_fees_paid"`
-	ReserveRefilled int64  `json:"reserve_refilled"`
-	ClosingCash     int64  `json:"closing_cash"`
-	Difference      int64  `json:"difference"`
-	Balanced        bool   `json:"balanced"`
+	PoolID                string `json:"pool_id"`
+	Period                int32  `json:"period"`
+	Currency              string `json:"currency"`
+	Scale                 int32  `json:"scale"`
+	OpeningCash           int64  `json:"opening_cash"`
+	CashIn                int64  `json:"cash_in"`
+	ReserveUsed           int64  `json:"reserve_used"`
+	BridgeDrawn           int64  `json:"bridge_drawn"`
+	ExitsPaid             int64  `json:"exits_paid"`
+	ExitWithheldToReserve int64  `json:"exit_withheld_to_reserve"`
+	Payouts               int64  `json:"payouts"`
+	BridgeRepaid          int64  `json:"bridge_repaid"`
+	BridgeFeesPaid        int64  `json:"bridge_fees_paid"`
+	ReserveRefilled       int64  `json:"reserve_refilled"`
+	ClosingCash           int64  `json:"closing_cash"`
+	Difference            int64  `json:"difference"`
+	Balanced              bool   `json:"balanced"`
 }
 
 // ClosePeriodResult reports allocations, slips, tranches, and conservation for
 // one closed period.
 type ClosePeriodResult struct {
-	Replayed        bool               `json:"-"`
-	PoolID          string             `json:"pool_id"`
-	Period          int32              `json:"period"`
-	Currency        string             `json:"currency"`
-	Scale           int32              `json:"scale"`
-	PolicyVersion   string             `json:"policy_version"`
-	OpeningCash     int64              `json:"opening_cash"`
-	CashIn          int64              `json:"cash_in"`
-	ExitsPaid       int64              `json:"exits_paid"`
-	ReserveUsed     int64              `json:"reserve_used"`
-	ReserveRefilled int64              `json:"reserve_refilled"`
-	BridgeDrawn     int64              `json:"bridge_drawn"`
-	BridgeRepaid    int64              `json:"bridge_repaid"`
-	BridgeFeesPaid  int64              `json:"bridge_fees_paid"`
-	Payouts         int64              `json:"payouts"`
-	ClosingCash     int64              `json:"closing_cash"`
-	Funded          []pool.Allocation  `json:"funded_allocations"`
-	Rebalanced      []pool.Allocation  `json:"rebalanced_allocations"`
-	Slipped         []pool.Allocation  `json:"slipped_allocations"`
-	Held            []pool.Allocation  `json:"held_allocations"`
-	SlipEvents      []SlipEvent        `json:"slip_events"`
-	BridgeTranches  []BridgeTranche    `json:"bridge_tranches"`
-	Conservation    ConservationReport `json:"conservation"`
+	Replayed              bool               `json:"-"`
+	PoolID                string             `json:"pool_id"`
+	Period                int32              `json:"period"`
+	Currency              string             `json:"currency"`
+	Scale                 int32              `json:"scale"`
+	PolicyVersion         string             `json:"policy_version"`
+	OpeningCash           int64              `json:"opening_cash"`
+	CashIn                int64              `json:"cash_in"`
+	ExitsPaid             int64              `json:"exits_paid"`
+	ExitWithheldToReserve int64              `json:"exit_withheld_to_reserve"`
+	ReserveUsed           int64              `json:"reserve_used"`
+	ReserveRefilled       int64              `json:"reserve_refilled"`
+	BridgeDrawn           int64              `json:"bridge_drawn"`
+	BridgeRepaid          int64              `json:"bridge_repaid"`
+	BridgeFeesPaid        int64              `json:"bridge_fees_paid"`
+	Payouts               int64              `json:"payouts"`
+	ClosingCash           int64              `json:"closing_cash"`
+	Funded                []pool.Allocation  `json:"funded_allocations"`
+	Rebalanced            []pool.Allocation  `json:"rebalanced_allocations"`
+	Slipped               []pool.Allocation  `json:"slipped_allocations"`
+	Held                  []pool.Allocation  `json:"held_allocations"`
+	SlipEvents            []SlipEvent        `json:"slip_events"`
+	BridgeTranches        []BridgeTranche    `json:"bridge_tranches"`
+	Conservation          ConservationReport `json:"conservation"`
 }
 
 // CheckConservation compares period cash sources and uses with zero tolerance.
@@ -112,6 +122,7 @@ func CheckConservation(input ConservationInput) (ConservationReport, error) {
 		{"reserve_used", input.ReserveUsed},
 		{"bridge_drawn", input.BridgeDrawn},
 		{"exits_paid", input.ExitsPaid},
+		{"exit_withheld_to_reserve", input.ExitWithheldToReserve},
 		{"payouts", input.Payouts},
 		{"bridge_repaid", input.BridgeRepaid},
 		{"bridge_fees_paid", input.BridgeFeesPaid},
@@ -132,7 +143,7 @@ func CheckConservation(input ConservationInput) (ConservationReport, error) {
 		}
 	}
 	for _, value := range []int64{
-		input.ExitsPaid, input.Payouts, input.BridgeRepaid,
+		input.ExitsPaid, input.ExitWithheldToReserve, input.Payouts, input.BridgeRepaid,
 		input.BridgeFeesPaid, input.ReserveRefilled, input.ClosingCash,
 	} {
 		var err error
@@ -142,22 +153,23 @@ func CheckConservation(input ConservationInput) (ConservationReport, error) {
 		}
 	}
 	report := ConservationReport{
-		PoolID:          input.PoolID,
-		Period:          input.Period,
-		Currency:        input.Currency,
-		Scale:           input.Scale,
-		OpeningCash:     input.OpeningCash,
-		CashIn:          input.CashIn,
-		ReserveUsed:     input.ReserveUsed,
-		BridgeDrawn:     input.BridgeDrawn,
-		ExitsPaid:       input.ExitsPaid,
-		Payouts:         input.Payouts,
-		BridgeRepaid:    input.BridgeRepaid,
-		BridgeFeesPaid:  input.BridgeFeesPaid,
-		ReserveRefilled: input.ReserveRefilled,
-		ClosingCash:     input.ClosingCash,
-		Difference:      sources - uses,
-		Balanced:        sources == uses,
+		PoolID:                input.PoolID,
+		Period:                input.Period,
+		Currency:              input.Currency,
+		Scale:                 input.Scale,
+		OpeningCash:           input.OpeningCash,
+		CashIn:                input.CashIn,
+		ReserveUsed:           input.ReserveUsed,
+		BridgeDrawn:           input.BridgeDrawn,
+		ExitsPaid:             input.ExitsPaid,
+		ExitWithheldToReserve: input.ExitWithheldToReserve,
+		Payouts:               input.Payouts,
+		BridgeRepaid:          input.BridgeRepaid,
+		BridgeFeesPaid:        input.BridgeFeesPaid,
+		ReserveRefilled:       input.ReserveRefilled,
+		ClosingCash:           input.ClosingCash,
+		Difference:            sources - uses,
+		Balanced:              sources == uses,
 	}
 	if !report.Balanced {
 		return report, fmt.Errorf(
@@ -196,19 +208,10 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 	if policyVersion == "" {
 		return ClosePeriodResult{}, fmt.Errorf("%w: policy_version is required", ErrInvalidInput)
 	}
-	if input.OpeningCash < 0 || input.CashIn < 0 || input.ExitsPaid < 0 {
+	if input.OpeningCash != 0 || input.CashIn != 0 || input.ExitsPaid != 0 {
 		return ClosePeriodResult{}, fmt.Errorf(
-			"%w: opening_cash, cash_in, and exits_paid must not be negative", ErrInvalidInput,
-		)
-	}
-	totalIn, err := safeAdd("opening_cash + cash_in", input.OpeningCash, input.CashIn)
-	if err != nil {
-		return ClosePeriodResult{}, err
-	}
-	if input.ExitsPaid > totalIn {
-		return ClosePeriodResult{}, fmt.Errorf(
-			"%w: exits_paid %d exceeds opening_cash plus cash_in %d",
-			ErrInvalidInput, input.ExitsPaid, totalIn,
+			"%w: opening_cash, cash_in, and exits_paid are deprecated and must be zero; close derives cash from the ledger",
+			ErrInvalidInput,
 		)
 	}
 	if input.SlipDeltaPeriods <= 0 {
@@ -234,7 +237,7 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 		return ClosePeriodResult{}, err
 	}
 
-	claim, err := claimCommand(ctx, ledgerTx, ScopeClosePeriod, key, struct {
+	hashInput := struct {
 		PoolID           string `json:"pool_id"`
 		Period           int32  `json:"period"`
 		Currency         string `json:"currency"`
@@ -262,7 +265,8 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 		FacilityID:       facilityID,
 		MaxBridgeFeeBps:  input.MaxBridgeFeeBps,
 		BridgeDueOn:      bridgeDueOn,
-	})
+	}
+	claim, err := claimCommand(ctx, ledgerTx, ScopeClosePeriod, key, hashInput)
 	if err != nil {
 		return ClosePeriodResult{}, err
 	}
@@ -273,6 +277,49 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 		}
 		result.Replayed = true
 		return result, nil
+	}
+	periodKey := fmt.Sprintf("%s:%d", strings.ToLower(poolID), input.Period)
+	periodClaim, err := claimCommand(ctx, ledgerTx, scopeClosePeriodPeriod, periodKey, hashInput)
+	if err != nil {
+		return ClosePeriodResult{}, err
+	}
+	if periodClaim.Replay != nil {
+		if err := ledger.CompleteIdempotency(ctx, ledgerTx, ScopeClosePeriod, key, periodClaim.Replay.Status, periodClaim.Replay.Body); err != nil {
+			return ClosePeriodResult{}, fmt.Errorf("liquidity: complete %s: %w", ScopeClosePeriod, err)
+		}
+		result, err := replayResult[ClosePeriodResult](periodClaim)
+		if err != nil {
+			return ClosePeriodResult{}, err
+		}
+		result.Replayed = true
+		return result, nil
+	}
+
+	parentPool, err := pool.LockPool(ctx, tx, poolID)
+	if err != nil {
+		return ClosePeriodResult{}, err
+	}
+	if parentPool.Currency != currency || parentPool.Scale != input.Scale {
+		return ClosePeriodResult{}, fmt.Errorf(
+			"%w: pool currency/scale %s/%d does not match %s/%d",
+			ErrInvalidInput, parentPool.Currency, parentPool.Scale, currency, input.Scale,
+		)
+	}
+	poolLedger, err := ledger.LockPoolLedger(ctx, ledgerTx, poolID)
+	if err != nil {
+		return ClosePeriodResult{}, err
+	}
+	if poolLedger.OpenPeriod != input.Period {
+		return ClosePeriodResult{}, fmt.Errorf(
+			"%w: pool %s open period is %d, cannot close %d",
+			ErrPeriodNotOpen, poolID, poolLedger.OpenPeriod, input.Period,
+		)
+	}
+	if poolLedger.Currency != currency || poolLedger.Scale != input.Scale {
+		return ClosePeriodResult{}, fmt.Errorf(
+			"%w: ledger pool unit %s/%d does not match %s/%d",
+			ErrInvalidInput, poolLedger.Currency, poolLedger.Scale, currency, input.Scale,
+		)
 	}
 
 	var reserve Reserve
@@ -296,6 +343,42 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 		}
 	}
 
+	summary, err := ledger.PoolPeriodSummary(ctx, ledgerTx, poolID, input.Period)
+	if err != nil {
+		return ClosePeriodResult{}, err
+	}
+	balances, err := ledger.PoolLedgerBalances(ctx, ledgerTx, poolID)
+	if err != nil {
+		return ClosePeriodResult{}, err
+	}
+	var persistedBridgeOutstanding int64
+	if err := liquidityTx.QueryRow(ctx, `
+		SELECT COALESCE(SUM(outstanding_amount), 0)::bigint
+		FROM bridge_tranches
+		WHERE pool_id = $1::uuid
+		  AND state IN ('DRAWN', 'PARTIALLY_REPAID', 'OVERDUE_ESCALATED')`, poolID).Scan(
+		&persistedBridgeOutstanding,
+	); err != nil {
+		return ClosePeriodResult{}, fmt.Errorf("liquidity: sum bridge outstanding: %w", err)
+	}
+	persistedReserve := int64(0)
+	if hasReserve {
+		persistedReserve = reserve.AvailableAmount
+	}
+	preClosingCash := summary.OpeningCash + summary.CashIn + summary.BridgeDrawn -
+		summary.ExitsPaid - summary.ExitWithheldToReserve - summary.BridgeRepaid - summary.BridgeFeesPaid
+	if balances.PoolCash != preClosingCash ||
+		balances.ReserveBuffer != persistedReserve ||
+		balances.BridgePayable != persistedBridgeOutstanding {
+		return ClosePeriodResult{}, fmt.Errorf(
+			"%w: pool_cash ledger %d want %d, reserve ledger %d want %d, bridge ledger %d want %d",
+			ErrLedgerDrift,
+			balances.PoolCash, preClosingCash,
+			balances.ReserveBuffer, persistedReserve,
+			balances.BridgePayable, persistedBridgeOutstanding,
+		)
+	}
+
 	allocations, err := pool.ListPeriodAllocations(ctx, tx, poolID, input.Period)
 	if err != nil {
 		return ClosePeriodResult{}, err
@@ -316,28 +399,29 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 	}
 
 	result := ClosePeriodResult{
-		PoolID:         poolID,
-		Period:         input.Period,
-		Currency:       currency,
-		Scale:          input.Scale,
-		PolicyVersion:  policyVersion,
-		OpeningCash:    input.OpeningCash,
-		CashIn:         input.CashIn,
-		ExitsPaid:      input.ExitsPaid,
-		Funded:         make([]pool.Allocation, 0),
-		Rebalanced:     make([]pool.Allocation, 0),
-		Slipped:        make([]pool.Allocation, 0),
-		Held:           make([]pool.Allocation, 0),
-		SlipEvents:     make([]SlipEvent, 0),
-		BridgeTranches: make([]BridgeTranche, 0),
+		PoolID:                poolID,
+		Period:                input.Period,
+		Currency:              currency,
+		Scale:                 input.Scale,
+		PolicyVersion:         policyVersion,
+		OpeningCash:           summary.OpeningCash,
+		CashIn:                summary.CashIn,
+		ExitsPaid:             summary.ExitsPaid,
+		ExitWithheldToReserve: summary.ExitWithheldToReserve,
+		Funded:                make([]pool.Allocation, 0),
+		Rebalanced:            make([]pool.Allocation, 0),
+		Slipped:               make([]pool.Allocation, 0),
+		Held:                  make([]pool.Allocation, 0),
+		SlipEvents:            make([]SlipEvent, 0),
+		BridgeTranches:        make([]BridgeTranche, 0),
 	}
-	cash := totalIn - input.ExitsPaid
+	cash := preClosingCash
 	var (
 		reserveUsed     int64
 		reserveRefilled int64
-		bridgeDrawn     int64
-		bridgeRepaid    int64
-		bridgeFeesPaid  int64
+		bridgeDrawn     = summary.BridgeDrawn
+		bridgeRepaid    = summary.BridgeRepaid
+		bridgeFeesPaid  = summary.BridgeFeesPaid
 		payouts         int64
 	)
 
@@ -357,6 +441,15 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 			if err != nil {
 				return ClosePeriodResult{}, err
 			}
+			if err := postCloseLedger(ctx, ledgerTx, key, "fee:"+updated.ID, poolID,
+				ledger.KindBridgeFee, ReasonCodeBridgeRepayment,
+				"Bridge fee payment "+updated.ID,
+				[]ledger.PostingInput{
+					{AccountCode: "bridge_fee_expense", Debit: pay},
+					{AccountCode: "pool_cash", Credit: pay},
+				}); err != nil {
+				return ClosePeriodResult{}, err
+			}
 			cash -= pay
 			bridgeFeesPaid, err = safeAdd("bridge_fees_paid", bridgeFeesPaid, pay)
 			if err != nil {
@@ -368,6 +461,15 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 			repay := minInt64(cash, updated.OutstandingAmount)
 			updated, err = applyTrancheRepayment(ctx, liquidityTx, updated, repay, policyVersion)
 			if err != nil {
+				return ClosePeriodResult{}, err
+			}
+			if err := postCloseLedger(ctx, ledgerTx, key, "repay:"+updated.ID, poolID,
+				ledger.KindBridgeRepayment, ReasonCodeBridgeRepayment,
+				"Bridge principal repayment "+updated.ID,
+				[]ledger.PostingInput{
+					{AccountCode: "bridge_payable", Debit: repay},
+					{AccountCode: "pool_cash", Credit: repay},
+				}); err != nil {
 				return ClosePeriodResult{}, err
 			}
 			cash -= repay
@@ -405,6 +507,15 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 			),
 		})
 		if err != nil {
+			return ClosePeriodResult{}, err
+		}
+		if err := postCloseLedger(ctx, ledgerTx, key, "payout:"+allocation.ID, poolID,
+			ledger.KindAllocationPayout, ReasonCodeFundedByReserve,
+			"Allocation payout "+allocation.ID,
+			[]ledger.PostingInput{
+				{AccountCode: "participant_savings", Debit: amount},
+				{AccountCode: "pool_cash", Credit: amount},
+			}); err != nil {
 			return ClosePeriodResult{}, err
 		}
 		cash -= amount
@@ -445,6 +556,15 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 				}
 				drawn, err := drawTrancheCore(ctx, liquidityTx, tranche.ID)
 				if err != nil {
+					return ClosePeriodResult{}, err
+				}
+				if err := postCloseLedger(ctx, ledgerTx, key, "draw:"+drawn.ID, poolID,
+					ledger.KindBridgeDraw, ReasonCodeFundedByHybridBridge,
+					"Bridge tranche draw "+drawn.ID,
+					[]ledger.PostingInput{
+						{AccountCode: "pool_cash", Debit: remaining},
+						{AccountCode: "bridge_payable", Credit: remaining},
+					}); err != nil {
 					return ClosePeriodResult{}, err
 				}
 				bridgeUse = remaining
@@ -489,6 +609,15 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 				Conditions:    appendAllocationCondition(allocation.Plan.Conditions, reason, true, detail),
 			})
 			if err != nil {
+				return ClosePeriodResult{}, err
+			}
+			if err := postCloseLedger(ctx, ledgerTx, key, "payout:"+allocation.ID, poolID,
+				ledger.KindAllocationPayout, reason,
+				"Allocation payout "+allocation.ID,
+				[]ledger.PostingInput{
+					{AccountCode: "participant_savings", Debit: amount},
+					{AccountCode: "pool_cash", Credit: amount},
+				}); err != nil {
 				return ClosePeriodResult{}, err
 			}
 			payouts, err = safeAdd("payouts", payouts, amount)
@@ -575,24 +704,79 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 			return ClosePeriodResult{}, fmt.Errorf("liquidity: update reserve balance: %w", err)
 		}
 	}
+	if reserveUsed > 0 {
+		if err := postCloseLedger(ctx, ledgerTx, key, "reserve-use", poolID,
+			ledger.KindReserveUse, ReasonCodeFundedByReserve,
+			"Reserve buffer used in period close",
+			[]ledger.PostingInput{
+				{AccountCode: "pool_cash", Debit: reserveUsed},
+				{AccountCode: "reserve_buffer", Credit: reserveUsed},
+			}); err != nil {
+			return ClosePeriodResult{}, err
+		}
+	}
+	if reserveRefilled > 0 {
+		if err := postCloseLedger(ctx, ledgerTx, key, "reserve-refill", poolID,
+			ledger.KindReserveRefill, ReasonCodeFundedByReserve,
+			"Reserve buffer refill in period close",
+			[]ledger.PostingInput{
+				{AccountCode: "reserve_buffer", Debit: reserveRefilled},
+				{AccountCode: "pool_cash", Credit: reserveRefilled},
+			}); err != nil {
+			return ClosePeriodResult{}, err
+		}
+	}
 
 	report, err := CheckConservation(ConservationInput{
-		PoolID:          poolID,
-		Period:          input.Period,
-		Currency:        currency,
-		Scale:           input.Scale,
-		OpeningCash:     input.OpeningCash,
-		CashIn:          input.CashIn,
-		ReserveUsed:     reserveUsed,
-		BridgeDrawn:     bridgeDrawn,
-		ExitsPaid:       input.ExitsPaid,
-		Payouts:         payouts,
-		BridgeRepaid:    bridgeRepaid,
-		BridgeFeesPaid:  bridgeFeesPaid,
-		ReserveRefilled: reserveRefilled,
-		ClosingCash:     cash,
+		PoolID:                poolID,
+		Period:                input.Period,
+		Currency:              currency,
+		Scale:                 input.Scale,
+		OpeningCash:           summary.OpeningCash,
+		CashIn:                summary.CashIn,
+		ReserveUsed:           reserveUsed,
+		BridgeDrawn:           bridgeDrawn,
+		ExitsPaid:             summary.ExitsPaid,
+		ExitWithheldToReserve: summary.ExitWithheldToReserve,
+		Payouts:               payouts,
+		BridgeRepaid:          bridgeRepaid,
+		BridgeFeesPaid:        bridgeFeesPaid,
+		ReserveRefilled:       reserveRefilled,
+		ClosingCash:           cash,
 	})
 	if err != nil {
+		return ClosePeriodResult{}, err
+	}
+	postBalances, err := ledger.PoolLedgerBalances(ctx, ledgerTx, poolID)
+	if err != nil {
+		return ClosePeriodResult{}, err
+	}
+	var postBridgeOutstanding int64
+	if err := liquidityTx.QueryRow(ctx, `
+		SELECT COALESCE(SUM(outstanding_amount), 0)::bigint
+		FROM bridge_tranches
+		WHERE pool_id = $1::uuid
+		  AND state IN ('DRAWN', 'PARTIALLY_REPAID', 'OVERDUE_ESCALATED')`, poolID).Scan(
+		&postBridgeOutstanding,
+	); err != nil {
+		return ClosePeriodResult{}, fmt.Errorf("liquidity: sum bridge outstanding: %w", err)
+	}
+	postReserve := int64(0)
+	if hasReserve {
+		postReserve = reserve.AvailableAmount
+	}
+	if postBalances.PoolCash != cash ||
+		postBalances.ReserveBuffer != postReserve ||
+		postBalances.BridgePayable != postBridgeOutstanding {
+		return ClosePeriodResult{}, fmt.Errorf(
+			"%w: after close pool_cash ledger %d want %d, reserve ledger %d want %d, bridge ledger %d want %d",
+			ErrLedgerDrift,
+			postBalances.PoolCash, cash,
+			postBalances.ReserveBuffer, postReserve,
+			postBalances.BridgePayable, postBridgeOutstanding,
+		)
+	}
+	if err := ledger.AdvancePoolPeriod(ctx, ledgerTx, poolID, input.Period); err != nil {
 		return ClosePeriodResult{}, err
 	}
 	result.ReserveUsed = reserveUsed
@@ -606,7 +790,50 @@ func ClosePeriod(ctx context.Context, tx *database.Tx, input ClosePeriodInput) (
 	if err := completeCommand(ctx, ledgerTx, ScopeClosePeriod, key, statusOK, result); err != nil {
 		return ClosePeriodResult{}, err
 	}
+	if err := completeCommand(ctx, ledgerTx, scopeClosePeriodPeriod, periodKey, statusOK, result); err != nil {
+		return ClosePeriodResult{}, err
+	}
 	return result, nil
+}
+
+func postCloseLedger(
+	ctx context.Context,
+	ledgerTx *database.ModuleTx,
+	outerKey, suffix, poolID, kind, reasonCode, description string,
+	postings []ledger.PostingInput,
+) error {
+	scope := "liquidity.close_period.ledger"
+	key := outerKey + ":" + suffix
+	sum := sha256.Sum256([]byte(scope + ":" + key))
+	claim, err := ledger.ClaimIdempotency(ctx, ledgerTx, scope, key, sum[:])
+	if err != nil {
+		return fmt.Errorf("liquidity: claim close ledger posting %s: %w", suffix, err)
+	}
+	if claim.Replay != nil {
+		return fmt.Errorf("liquidity: unexpected replayed close ledger posting %s", suffix)
+	}
+	poolLedger, err := ledger.LockPoolLedger(ctx, ledgerTx, poolID)
+	if err != nil {
+		return err
+	}
+	posted, err := ledger.PostPoolTransactionInCommand(ctx, ledgerTx, scope, key, poolID, kind, ledger.TransactionInput{
+		Description: description,
+		Currency:    poolLedger.Currency,
+		Scale:       poolLedger.Scale,
+		ReasonCode:  reasonCode,
+		Postings:    postings,
+	})
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(posted)
+	if err != nil {
+		return fmt.Errorf("liquidity: encode close ledger posting: %w", err)
+	}
+	if err := ledger.CompleteIdempotency(ctx, ledgerTx, scope, key, 201, body); err != nil {
+		return fmt.Errorf("liquidity: complete close ledger posting: %w", err)
+	}
+	return nil
 }
 
 func listRepayableTranches(ctx context.Context, liquidityTx *database.ModuleTx, poolID string) ([]BridgeTranche, error) {

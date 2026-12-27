@@ -311,7 +311,7 @@ func normalizeUpdateCampaignInput(input UpdateCampaignInput) (string, string, ca
 	return key, campaignID, fields, nil
 }
 
-func scanCampaign(row rowScanner) (Campaign, error) {
+func scanCampaign(row pgx.Row) (Campaign, error) {
 	var item Campaign
 	err := row.Scan(
 		&item.ID,

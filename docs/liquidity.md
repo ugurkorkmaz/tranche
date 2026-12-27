@@ -103,16 +103,22 @@ ids, `from_period > 0`, `to_period > from_period`, non-negative
 
 `ClosePeriod` closes one pool period in a single idempotent command
 (scope `liquidity.close_period`). Inputs include `pool_id`, `period`,
-currency/scale, `policy_version`, `opening_cash`, `cash_in`, `exits_paid`,
-`slip_delta_periods`, `max_slip_count`, optional `facility_id`,
-`max_bridge_fee_bps`, and optional `bridge_due_on`.
+currency/scale, `policy_version`, `slip_delta_periods`, `max_slip_count`,
+optional `facility_id`, `max_bridge_fee_bps`, and optional `bridge_due_on`.
+The legacy `opening_cash`, `cash_in`, and `exits_paid` request fields remain for
+wire compatibility but are deprecated and must be zero; the close derives
+opening cash, gross quota-payment cash in (including fees), early-exit cash
+paid, bridge activity, and reserve balances from attributed ledger entries.
+The pool must already be initialized and `period` must equal the current open
+period, so periods close sequentially. A legacy pool initialized with an
+explicit opening period starts directly at that period without replaying
+earlier closes.
 
 Order of operations:
 
-1. **Bridge repayment priority:** cash (`opening_cash + cash_in -
-   exits_paid`) first pays unpaid bridge fees and outstanding principal for the
-   pool's tranches ordered by overdue first, then opened time, creation time,
-   and id. This happens before funding new deliveries. Principal repayment uses
+1. **Bridge repayment priority:** ledger-derived period cash first pays unpaid
+   bridge fees and outstanding principal for the pool's tranches ordered by
+   overdue first, then opened time, creation time, and id. This happens before funding new deliveries. Principal repayment uses
    the same lifecycle rules as `RepayBridgeTranche`.
 2. **Deferred commitments:** earlier-period `ON_HOLD` allocations are funded
    from remaining cash in period/creation order when the full amount is
@@ -139,11 +145,42 @@ Order of operations:
      `hold = amount`, reason `ON_HOLD`, the close `policy_version`, and no cash
      movement or ledger inconsistency.
 4. **Reserve refill:** leftover cash tops up the reserve available balance up
-   to the configured reserve target. Remaining cash stays as closing cash.
+   to the configured reserve target unless it is already at or above target
+   (early-exit withheld amounts may raise it above target). Remaining cash
+   stays as closing cash.
 
 Every slip, hold, and funding update keeps `policy_version` and a non-empty
-`reason_code`. Replaying the same close key returns the stored result with
-`Replayed: true`; changed inputs conflict with `ledger.ErrIdempotencyConflict`.
+`reason_code`. A pool period can be closed at most once: replaying with the same
+caller key, or with a different key and the same business payload, returns the
+stored result with `Replayed: true` and applies no cash again. Changed inputs
+conflict with `ledger.ErrIdempotencyConflict`, whether the caller key is reused
+or a different key targets an already-closed `(pool_id, period)`. A successful
+close advances `ledger.pool_ledgers.open_period`; drift between attributed
+ledger balances and persisted pool/reserve/bridge state fails and rolls back
+the whole close.
+
+## Ledger cash posting map
+
+All cash-impacting commands post balanced ledger transactions in the same
+coordinator transaction with server-assigned pool/period attribution:
+
+- Quota payment: debit `pool_cash` for installment plus fee, credit
+  `participant_savings` and `org_fee_revenue`.
+- Early-exit installment: debit `participant_savings` for settlement, credit
+  `pool_cash`; on the final installment the withheld amount moves to reserve
+  with debit `reserve_buffer` and debit `participant_savings`, credit
+  `pool_cash` and `pool_retained_surplus`. Reserve availability increases by
+  the withheld amount and may exceed its target.
+- Bridge draw: debit `pool_cash`, credit `bridge_payable`. Allocation payout
+  debits `participant_savings` and credits `pool_cash` once; bridge cash is
+  never credited to `bridge_payable` a second time.
+- Bridge repayment and fee: debit `bridge_payable` and `bridge_fee_expense`,
+  credit `pool_cash`.
+- Allocation payout: debit `participant_savings`, credit `pool_cash`.
+- Reserve use/refill moves between `pool_cash` and `reserve_buffer`.
+
+Lump-sum exit requests are rejected until a real lump-sum settlement path
+exists.
 
 ## Conservation
 
@@ -151,8 +188,8 @@ Every slip, hold, and funding update keeps `policy_version` and a non-empty
 
 ```text
 opening_cash + cash_in + reserve_used + bridge_drawn
-  = exits_paid + payouts + bridge_repaid + bridge_fees_paid
-    + reserve_refilled + closing_cash
+  = exits_paid + exit_withheld_to_reserve + payouts + bridge_repaid
+    + bridge_fees_paid + reserve_refilled + closing_cash
 ```
 
 The report includes every component, `difference`, and `balanced`. Any
@@ -168,7 +205,7 @@ metadata unset for now. Pool-specific bridge tranches are already returned by
 
 ## Scope boundary
 
-M2-6 does not post ledger cash entries or outbox events, and does not implement
-external bridge contracts, collateral rules (#9), or API/runtime layers.
-Bridge fees are tracked on tranche rows and repaid from pool cash; ledger
-postings for cash movement remain in a later slice.
+The close and cash-impacting liquidity commands post attributed ledger entries
+and reconcile ledger `pool_cash`, `reserve_buffer`, and `bridge_payable`
+balances with persisted pool/liquidity state. External bridge contracts,
+collateral rules (#9), and outbox events remain out of scope.

@@ -14,10 +14,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
-	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/api"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
 	runtimepkg "github.com/ugurkorkmaz/tranche/internal/runtime"

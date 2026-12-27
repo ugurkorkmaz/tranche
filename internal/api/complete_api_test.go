@@ -3,19 +3,21 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	collateralv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1"
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	ledgerv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
-	liquidityv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
-	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/api"
+	collateralv1 "github.com/ugurkorkmaz/tranche/internal/contracts/collateral/v1"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	ledgerv1 "github.com/ugurkorkmaz/tranche/internal/contracts/ledger/v1"
+	liquidityv1 "github.com/ugurkorkmaz/tranche/internal/contracts/liquidity/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
 	runtimepkg "github.com/ugurkorkmaz/tranche/internal/runtime"
 )
 
@@ -45,6 +47,18 @@ func TestCompleteAPISurface(t *testing.T) {
 	if err != nil || activated.Pool.Status != poolv1.PoolStatus_POOL_STATUS_ACTIVE {
 		t.Fatalf("activate pool = %+v err=%v", activated, err)
 	}
+	liquidityClient := liquidityv1.NewLiquidityServiceClient(conn)
+	for period := int32(1); period < 4; period++ {
+		if _, err := liquidityClient.ClosePeriod(ctx, &liquidityv1.ClosePeriodRequest{
+			PoolId: poolID, IdempotencyKey: fmt.Sprintf("full-prep-close-%d", period),
+			Period: period, Currency: &commonv1.CurrencySpec{Currency: "TRY", Scale: 2},
+			PolicyVersion: "prep", SlipDeltaPeriods: 1,
+		}); err != nil {
+			t.Fatalf("prepare close period %d: %v", period, err)
+		}
+	}
+	bindTestPoolPolicy(t, ctx, conn, poolID,
+		policy.OperationAllocation, policy.OperationRevision, policy.OperationTransfer)
 	quotaIDs := make([]string, 0, 2)
 	for _, quotaNo := range []string{"FQ-1", "FQ-2"} {
 		quota, err := poolClient.CreateQuota(ctx, &poolv1.CreateQuotaRequest{
@@ -105,8 +119,8 @@ func TestCompleteAPISurface(t *testing.T) {
 		t.Fatalf("get allocation = %+v err=%v", gotAlloc, err)
 	}
 	if _, err := poolClient.ReviseQuota(ctx, &poolv1.ReviseQuotaRequest{
-		QuotaId: quotaIDs[0], IdempotencyKey: "full-revise-1", EffectivePeriod: 3,
-		NewTargetAmount:      &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 15000},
+		QuotaId: quotaIDs[0], IdempotencyKey: "full-revise-1", EffectivePeriod: 4,
+		NewTargetAmount:      &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 14250},
 		NewInstallmentAmount: &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 1250},
 		NewTermMonths:        12, PolicyVersion: "v1",
 	}); err != nil {
@@ -117,11 +131,13 @@ func TestCompleteAPISurface(t *testing.T) {
 	}
 	exit, err := poolClient.RequestExit(ctx, &poolv1.RequestExitRequest{
 		QuotaId: quotaIDs[0], IdempotencyKey: "full-exit-1",
-		SettlementMode:   poolv1.SettlementMode_SETTLEMENT_MODE_LUMP_SUM,
-		PrincipalBase:    &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 5000},
-		WithheldAmount:   &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 0},
-		SettlementAmount: &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 5000},
-		PolicyVersion:    "v1",
+		SettlementMode:     poolv1.SettlementMode_SETTLEMENT_MODE_INSTALLMENTS,
+		InstallmentTrigger: poolv1.InstallmentTrigger_INSTALLMENT_TRIGGER_FIXED_DATE,
+		MaxMonths:          1,
+		PrincipalBase:      &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 5000},
+		WithheldAmount:     &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 0},
+		SettlementAmount:   &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 5000},
+		PolicyVersion:      "v1",
 	})
 	if err != nil {
 		t.Fatalf("request exit: %v", err)
@@ -144,7 +160,6 @@ func TestCompleteAPISurface(t *testing.T) {
 		t.Fatalf("get transfer = %+v err=%v", gotTransfer, err)
 	}
 
-	liquidityClient := liquidityv1.NewLiquidityServiceClient(conn)
 	if _, err := liquidityClient.ConfigureReserve(ctx, &liquidityv1.ConfigureReserveRequest{
 		PoolId: poolID, IdempotencyKey: "full-reserve-1",
 		TargetAmount:  &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 50000},
@@ -182,14 +197,14 @@ func TestCompleteAPISurface(t *testing.T) {
 	closeResp, err := liquidityClient.ClosePeriod(ctx, &liquidityv1.ClosePeriodRequest{
 		PoolId: poolID, IdempotencyKey: "full-close-period-1", Period: 4,
 		Currency: &commonv1.CurrencySpec{Currency: "TRY", Scale: 2}, PolicyVersion: "close-v1",
-		OpeningCash: 0, CashIn: 500, ExitsPaid: 0, SlipDeltaPeriods: 1, MaxSlipCount: 1,
+		SlipDeltaPeriods: 1, MaxSlipCount: 1,
 		MaxBridgeFeeBps: 1000, BridgeDueOn: "2030-12-31",
 	})
 	if err != nil {
 		t.Fatalf("close period: %v", err)
 	}
 	if len(closeResp.SlippedAllocationIds) != 1 || len(closeResp.HeldAllocationIds) != 1 ||
-		len(closeResp.SlipEventIds) != 1 || closeResp.BridgeFeesPaid != 500 ||
+		len(closeResp.SlipEventIds) != 1 || closeResp.BridgeFeesPaid != 600 ||
 		closeResp.Conservation == nil || !closeResp.Conservation.Balanced ||
 		closeResp.Conservation.Difference != 0 {
 		t.Fatalf("close period = %+v conservation=%+v", closeResp, closeResp.Conservation)
@@ -304,14 +319,21 @@ func TestCompleteAPISurface(t *testing.T) {
 		t.Fatalf("replay outbox event = %+v err=%v", replayed, err)
 	}
 
+	if _, err := db.Exec(ctx, `
+		INSERT INTO ledger.accounts (code, name, account_type, normal_balance, is_system)
+		VALUES
+			('api_asset', 'API asset', 'asset', 'debit', false),
+			('api_liability', 'API liability', 'liability', 'credit', false)`); err != nil {
+		t.Fatalf("insert api test accounts: %v", err)
+	}
 	ledgerClient := ledgerv1.NewLedgerServiceClient(conn)
 	posted, err := ledgerClient.PostTransaction(ctx, &ledgerv1.PostTransactionRequest{
 		IdempotencyKey: "full-ledger-post", Description: "reverse me",
 		Currency: &commonv1.CurrencySpec{Currency: "TRY", Scale: 2}, PolicyVersion: "v1",
 		ReasonCode: commonv1.ReasonCode_REASON_CODE_FUNDED_BY_RESERVE,
 		Postings: []*ledgerv1.PostingInput{
-			{AccountCode: "pool_cash", Debit: 1000},
-			{AccountCode: "org_fee_revenue", Credit: 1000},
+			{AccountCode: "api_asset", Debit: 1000},
+			{AccountCode: "api_liability", Credit: 1000},
 		},
 	})
 	if err != nil {

@@ -2,15 +2,13 @@ package pool_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
@@ -52,26 +50,19 @@ func TestTransferQuota(t *testing.T) {
 	parentPool := createActivePool(t, ctx, db, "pool-transfer", pool.DeliveryStrategySequential)
 	quota := createActiveQuota(t, ctx, db, parentPool.ID, "T-1")
 	const transferPolicyKey = "pool.transfer.eligible"
-	setupPoolTestPolicy(t, ctx, db, engine, transferPolicyKey,
-		`quota.state == "ACTIVE" && pool.delivery_strategy == "SEQUENTIAL" && clock.period >= 1 && clock.period <= 12`)
+	transferPolicyLabel := bindPoolTestPolicy(t, ctx, db, engine, parentPool.ID, transferPolicyKey,
+		`(quota.state == "ACTIVE" || quota.state == "DELIVERED") && pool.delivery_strategy == "SEQUENTIAL" && mutation.operation == "TRANSFER" && actor.subject == "test-actor"`,
+		policy.OperationTransfer)
 
 	receiver := "22222222-2222-2222-2222-222222222222"
-	clock := &policyv1.EvalClockContext{
-		Now:    timestamppb.New(time.Date(2030, 4, 1, 0, 0, 0, 0, time.UTC)),
-		Period: 4,
-	}
 	gate := &recordingCollateralGate{}
 	input := pool.TransferQuotaInput{
-		IdempotencyKey:     "transfer-1",
-		QuotaID:            quota.ID,
-		ToParticipantID:    receiver,
-		TransferFee:        250,
-		FeePayer:           pool.FeePayerTransferor,
-		PolicyKey:          transferPolicyKey,
-		PolicyVersion:      1,
-		InputSchemaVersion: policy.ContextSchemaVersion,
-		AvailablePoolCash:  50000,
-		Clock:              clock,
+		IdempotencyKey:  "transfer-1",
+		QuotaID:         quota.ID,
+		ToParticipantID: receiver,
+		TransferFee:     250,
+		FeePayer:        pool.FeePayerTransferor,
+		Actor:           testPoolActor,
 	}
 
 	var completed pool.TransferQuotaResult
@@ -90,7 +81,7 @@ func TestTransferQuota(t *testing.T) {
 			transfer.TransferFee != 250 || transfer.FeePayer != pool.FeePayerTransferor ||
 			transfer.Currency != "TRY" || transfer.Scale != 2 ||
 			transfer.State != pool.TransferStateCompleted ||
-			transfer.PolicyVersion != transferPolicyKey+"@1" ||
+			transfer.PolicyVersion != transferPolicyLabel ||
 			transfer.ReasonCode != pool.ReasonCodeTransfer ||
 			transfer.CompletedAt == nil || transfer.CompletedAt.Before(transfer.CreatedAt) {
 			t.Fatalf("transfer result = %+v", transfer)
@@ -137,6 +128,40 @@ func TestTransferQuota(t *testing.T) {
 		if traceID != completed.EvaluationTraceID {
 			t.Errorf("stored trace id = %s, want %s", traceID, completed.EvaluationTraceID)
 		}
+		var audit struct {
+			actor, action, entityType, policyVersion, reasonCode string
+			metadata                                             []byte
+		}
+		err = db.QueryRow(ctx, `
+			SELECT actor_ref, action, entity_type, policy_version, reason_code, metadata
+			FROM runtime.audit_logs
+			WHERE action = $1 AND entity_id = $2::uuid`,
+			pool.AuditActionQuotaTransferred, transfer.ID).Scan(
+			&audit.actor, &audit.action, &audit.entityType,
+			&audit.policyVersion, &audit.reasonCode, &audit.metadata,
+		)
+		if err != nil {
+			t.Fatalf("query transfer audit linkage: %v", err)
+		}
+		var auditMeta struct {
+			Operation         string `json:"operation"`
+			EntityID          string `json:"entity_id"`
+			PoolID            string `json:"pool_id"`
+			QuotaID           string `json:"quota_id"`
+			PolicyVersion     string `json:"policy_version"`
+			EvaluationTraceID string `json:"evaluation_trace_id"`
+		}
+		if err := json.Unmarshal(audit.metadata, &auditMeta); err != nil {
+			t.Fatalf("decode transfer audit metadata: %v", err)
+		}
+		if audit.actor != testPoolActor.Subject || audit.entityType != "quota_transfer" ||
+			audit.policyVersion != transferPolicyLabel || audit.reasonCode != pool.ReasonCodeTransfer ||
+			auditMeta.Operation != pool.ReasonCodeTransfer || auditMeta.EntityID != transfer.ID ||
+			auditMeta.PoolID != parentPool.ID || auditMeta.QuotaID != quota.ID ||
+			auditMeta.PolicyVersion != transferPolicyLabel ||
+			auditMeta.EvaluationTraceID != completed.EvaluationTraceID {
+			t.Errorf("transfer audit linkage = %+v meta=%+v", audit, auditMeta)
+		}
 
 		var loaded pool.Transfer
 		err = database.WithTx(ctx, db, func(tx *database.Tx) error {
@@ -151,7 +176,7 @@ func TestTransferQuota(t *testing.T) {
 			loaded.FromParticipantID != quota.ParticipantID ||
 			loaded.ToParticipantID != receiver || loaded.TransferFee != 250 ||
 			loaded.FeePayer != pool.FeePayerTransferor || loaded.State != pool.TransferStateCompleted ||
-			loaded.PolicyVersion != transferPolicyKey+"@1" ||
+			loaded.PolicyVersion != transferPolicyLabel ||
 			loaded.CompletedAt == nil || !loaded.CompletedAt.Equal(*transfer.CompletedAt) {
 			t.Errorf("loaded transfer = %+v", loaded)
 		}
@@ -185,6 +210,9 @@ func TestTransferQuota(t *testing.T) {
 			`SELECT count(*) FROM pool.transfers WHERE quota_id = $1::uuid`, quota.ID)
 		assertPoolCount(t, ctx, db, "traces after replay", 1,
 			`SELECT count(*) FROM policy.eval_traces WHERE policy_key = $1`, transferPolicyKey)
+		assertPoolCount(t, ctx, db, "transfer audit rows after replay", 1,
+			`SELECT count(*) FROM runtime.audit_logs WHERE action = $1 AND entity_id = $2::uuid`,
+			pool.AuditActionQuotaTransferred, transfer.ID)
 
 		conflicting := input
 		conflicting.ToParticipantID = "33333333-3333-3333-3333-333333333333"
@@ -200,34 +228,26 @@ func TestTransferQuota(t *testing.T) {
 		}
 	})
 
-	t.Run("transfer without policy uses quota policy version", func(t *testing.T) {
-		second := createActiveQuota(t, ctx, db, parentPool.ID, "T-2")
+	t.Run("unbound pool transfer fails closed", func(t *testing.T) {
+		unboundPool := createActivePool(t, ctx, db, "pool-transfer-unbound", pool.DeliveryStrategySequential)
+		second := createActiveQuota(t, ctx, db, unboundPool.ID, "T-UNBOUND")
 		noPolicyReceiver := "33333333-3333-3333-3333-333333333333"
-		var result pool.TransferQuotaResult
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-			var err error
-			result, err = pool.TransferQuota(ctx, tx, engine, pool.StubCollateralGate{}, pool.TransferQuotaInput{
-				IdempotencyKey:  "transfer-no-policy",
+			_, err := pool.TransferQuota(ctx, tx, engine, pool.StubCollateralGate{}, pool.TransferQuotaInput{
+				IdempotencyKey:  "transfer-unbound",
 				QuotaID:         second.ID,
 				ToParticipantID: noPolicyReceiver,
 				TransferFee:     0,
 				FeePayer:        pool.FeePayerNone,
+				Actor:           testPoolActor,
 			})
 			return err
 		})
-		if err != nil {
-			t.Fatalf("transfer without policy: %v", err)
+		if !errors.Is(err, policy.ErrBindingNotFound) {
+			t.Fatalf("unbound transfer error = %v, want ErrBindingNotFound", err)
 		}
-		if result.Transfer.State != pool.TransferStateCompleted ||
-			result.Transfer.PolicyVersion != second.PolicyVersion ||
-			result.Transfer.ReasonCode != pool.ReasonCodeTransfer ||
-			result.EvaluationTraceID != "" ||
-			result.Quota.ParticipantID != noPolicyReceiver ||
-			result.Quota.State != pool.QuotaStateActive {
-			t.Errorf("transfer without policy = %+v", result)
-		}
-		assertPoolCount(t, ctx, db, "transfer traces without policy", 1,
-			`SELECT count(*) FROM policy.eval_traces WHERE policy_key = $1`, transferPolicyKey)
+		assertPoolCount(t, ctx, db, "transfers on unbound pool", 0,
+			`SELECT count(*) FROM pool.transfers WHERE quota_id = $1::uuid`, second.ID)
 	})
 
 	t.Run("gate failure rolls back transfer, claim, quota, and policy trace", func(t *testing.T) {
@@ -236,15 +256,12 @@ func TestTransferQuota(t *testing.T) {
 		failGate := &recordingCollateralGate{err: gateErr}
 		failReceiver := "44444444-4444-4444-4444-444444444444"
 		failInput := pool.TransferQuotaInput{
-			IdempotencyKey:     "transfer-gate-fail",
-			QuotaID:            third.ID,
-			ToParticipantID:    failReceiver,
-			TransferFee:        100,
-			FeePayer:           pool.FeePayerTransferee,
-			PolicyKey:          transferPolicyKey,
-			PolicyVersion:      1,
-			InputSchemaVersion: policy.ContextSchemaVersion,
-			Clock:              clock,
+			IdempotencyKey:  "transfer-gate-fail",
+			QuotaID:         third.ID,
+			ToParticipantID: failReceiver,
+			TransferFee:     100,
+			FeePayer:        pool.FeePayerTransferee,
+			Actor:           testPoolActor,
 		}
 		traceCountBefore := countTransferTraces(t, ctx, db, transferPolicyKey)
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
@@ -279,6 +296,10 @@ func TestTransferQuota(t *testing.T) {
 		assertPoolCount(t, ctx, db, "gate failure idempotency claim rolled back", 0,
 			`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = $2`,
 			pool.ScopeTransferQuota, failInput.IdempotencyKey)
+		assertPoolCount(t, ctx, db, "gate failure audit rollback", 0,
+			`SELECT count(*) FROM runtime.audit_logs
+			 WHERE action = $1 AND metadata->>'quota_id' = $2`,
+			pool.AuditActionQuotaTransferred, third.ID)
 
 		successGate := &recordingCollateralGate{}
 		var retried pool.TransferQuotaResult
@@ -302,23 +323,21 @@ func TestTransferQuota(t *testing.T) {
 	})
 
 	t.Run("policy rejection changes nothing", func(t *testing.T) {
-		fourth := createActiveQuota(t, ctx, db, parentPool.ID, "T-4")
+		rejectPool := createActivePool(t, ctx, db, "pool-transfer-reject", pool.DeliveryStrategySequential)
+		const rejectPolicyKey = "pool.transfer.reject"
+		bindPoolTestPolicy(t, ctx, db, engine, rejectPool.ID, rejectPolicyKey,
+			`mutation.operation == "TRANSFER" && mutation.transfer_fee.amount > 1000`, policy.OperationTransfer)
+		fourth := createActiveQuota(t, ctx, db, rejectPool.ID, "T-4")
 		rejectGate := &recordingCollateralGate{}
 		rejectInput := pool.TransferQuotaInput{
-			IdempotencyKey:     "transfer-policy-reject",
-			QuotaID:            fourth.ID,
-			ToParticipantID:    "55555555-5555-5555-5555-555555555555",
-			TransferFee:        0,
-			FeePayer:           pool.FeePayerNone,
-			PolicyKey:          transferPolicyKey,
-			PolicyVersion:      1,
-			InputSchemaVersion: policy.ContextSchemaVersion,
-			Clock: &policyv1.EvalClockContext{
-				Now:    timestamppb.New(time.Date(2030, 4, 1, 0, 0, 0, 0, time.UTC)),
-				Period: 13,
-			},
+			IdempotencyKey:  "transfer-policy-reject",
+			QuotaID:         fourth.ID,
+			ToParticipantID: "55555555-5555-5555-5555-555555555555",
+			TransferFee:     0,
+			FeePayer:        pool.FeePayerNone,
+			Actor:           testPoolActor,
 		}
-		traceCountBefore := countTransferTraces(t, ctx, db, transferPolicyKey)
+		traceCountBefore := countTransferTraces(t, ctx, db, rejectPolicyKey)
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
 			_, err := pool.TransferQuota(ctx, tx, engine, rejectGate, rejectInput)
 			return err
@@ -344,10 +363,14 @@ func TestTransferQuota(t *testing.T) {
 		assertPoolCount(t, ctx, db, "transfers after policy rejection", 0,
 			`SELECT count(*) FROM pool.transfers WHERE quota_id = $1::uuid`, fourth.ID)
 		assertPoolCount(t, ctx, db, "traces after policy rejection rollback", traceCountBefore,
-			`SELECT count(*) FROM policy.eval_traces WHERE policy_key = $1`, transferPolicyKey)
+			`SELECT count(*) FROM policy.eval_traces WHERE policy_key = $1`, rejectPolicyKey)
 		assertPoolCount(t, ctx, db, "policy rejection idempotency claim rolled back", 0,
 			`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = $2`,
 			pool.ScopeTransferQuota, rejectInput.IdempotencyKey)
+		assertPoolCount(t, ctx, db, "policy rejection audit rollback", 0,
+			`SELECT count(*) FROM runtime.audit_logs
+			 WHERE action = $1 AND metadata->>'quota_id' = $2`,
+			pool.AuditActionQuotaTransferred, fourth.ID)
 	})
 
 	t.Run("transfer validation errors", func(t *testing.T) {
@@ -358,6 +381,7 @@ func TestTransferQuota(t *testing.T) {
 			ToParticipantID: "66666666-6666-6666-6666-666666666666",
 			TransferFee:     100,
 			FeePayer:        pool.FeePayerTransferor,
+			Actor:           testPoolActor,
 		}
 		cases := []struct {
 			name      string
@@ -401,44 +425,14 @@ func TestTransferQuota(t *testing.T) {
 				want:   pool.ErrInvalidTransfer,
 			},
 			{
-				name:   "policy version without key",
-				mutate: func(in *pool.TransferQuotaInput) { in.PolicyVersion = 1 },
-				want:   pool.ErrInvalidTransfer,
-			},
-			{
-				name: "policy key without version",
-				mutate: func(in *pool.TransferQuotaInput) {
-					in.PolicyKey = transferPolicyKey
-				},
-				want: pool.ErrInvalidTransfer,
-			},
-			{
-				name: "input schema mismatch",
-				mutate: func(in *pool.TransferQuotaInput) {
-					in.PolicyKey = transferPolicyKey
-					in.PolicyVersion = 1
-					in.InputSchemaVersion = "v2"
-				},
-				want: pool.ErrInvalidInput,
-			},
-			{
-				name:   "negative available pool cash",
-				mutate: func(in *pool.TransferQuotaInput) { in.AvailablePoolCash = -1 },
-				want:   pool.ErrInvalidInput,
-			},
-			{
 				name:    "nil gate",
 				mutate:  func(*pool.TransferQuotaInput) {},
 				nilGate: true,
 				want:    pool.ErrInvalidInput,
 			},
 			{
-				name: "nil engine with policy",
-				mutate: func(in *pool.TransferQuotaInput) {
-					in.PolicyKey = transferPolicyKey
-					in.PolicyVersion = 1
-					in.InputSchemaVersion = policy.ContextSchemaVersion
-				},
+				name:      "nil engine",
+				mutate:    func(*pool.TransferQuotaInput) {},
 				nilEngine: true,
 				want:      pool.ErrInvalidInput,
 			},
@@ -489,6 +483,7 @@ func TestTransferQuota(t *testing.T) {
 				ToParticipantID: base.ToParticipantID,
 				TransferFee:     0,
 				FeePayer:        pool.FeePayerNone,
+				Actor:           testPoolActor,
 			})
 			return err
 		})
@@ -528,6 +523,7 @@ func TestTransferQuota(t *testing.T) {
 				ToParticipantID: "88888888-8888-8888-8888-888888888888",
 				TransferFee:     0,
 				FeePayer:        pool.FeePayerNone,
+				Actor:           testPoolActor,
 			})
 			return err
 		})
@@ -565,6 +561,7 @@ func TestTransferQuota(t *testing.T) {
 			ToParticipantID: deliveredReceiver,
 			TransferFee:     0,
 			FeePayer:        pool.FeePayerNone,
+			Actor:           testPoolActor,
 		}
 		gateErr := errors.New("delivered quota needs collateral transfer")
 		failGate := &recordingCollateralGate{err: gateErr}
@@ -591,7 +588,7 @@ func TestTransferQuota(t *testing.T) {
 			t.Fatalf("delivered transfer with stub gate: %v", err)
 		}
 		if result.Transfer.State != pool.TransferStateCompleted ||
-			result.Transfer.PolicyVersion != delivered.PolicyVersion ||
+			result.Transfer.PolicyVersion != transferPolicyLabel ||
 			result.Quota.ID != delivered.ID ||
 			result.Quota.ParticipantID != deliveredReceiver ||
 			result.Quota.State != pool.QuotaStateDelivered {

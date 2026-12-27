@@ -223,20 +223,23 @@ func ReconcilePeriod(ctx context.Context, tx *database.ModuleTx, input Period) (
 	return report, nil
 }
 
+const reconciliationBalancePredicate = "t.occurred_at >= $1 AND t.occurred_at < $2 AND t.currency = $3 AND t.amount_scale = $4"
+
 func queryAccountBalances(ctx context.Context, tx *database.ModuleTx, start, end time.Time, currency string, scale int32) ([]AccountBalance, error) {
+	return queryAccountBalancesMatching(ctx, tx, "account", reconciliationBalancePredicate, start, end, currency, scale)
+}
+
+func queryAccountBalancesMatching(ctx context.Context, tx *database.ModuleTx, label, predicate string, args ...any) ([]AccountBalance, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT a.id::text, a.code, SUM(e.debit)::bigint, SUM(e.credit)::bigint
 		FROM entries e
 		JOIN transactions t ON t.id = e.transaction_id
 		JOIN accounts a ON a.id = e.account_id
-		WHERE t.occurred_at >= $1
-		  AND t.occurred_at < $2
-		  AND t.currency = $3
-		  AND t.amount_scale = $4
+		WHERE `+predicate+`
 		GROUP BY a.id, a.code
-		ORDER BY a.code`, start, end, currency, scale)
+		ORDER BY a.code`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("ledger: query account balances: %w", err)
+		return nil, fmt.Errorf("ledger: query %s balances: %w", label, err)
 	}
 	defer rows.Close()
 
@@ -244,13 +247,13 @@ func queryAccountBalances(ctx context.Context, tx *database.ModuleTx, start, end
 	for rows.Next() {
 		var balance AccountBalance
 		if err := rows.Scan(&balance.AccountID, &balance.AccountCode, &balance.Debit, &balance.Credit); err != nil {
-			return nil, fmt.Errorf("ledger: scan account balance: %w", err)
+			return nil, fmt.Errorf("ledger: scan %s balance: %w", label, err)
 		}
 		balance.Net = balance.Debit - balance.Credit
 		balances = append(balances, balance)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("ledger: iterate account balances: %w", err)
+		return nil, fmt.Errorf("ledger: iterate %s balances: %w", label, err)
 	}
 	return balances, nil
 }

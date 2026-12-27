@@ -11,8 +11,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
 	"github.com/ugurkorkmaz/tranche/internal/collateral"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
 	"github.com/ugurkorkmaz/tranche/internal/liquidity"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
@@ -44,18 +44,21 @@ var validationErrors = []error{
 	pool.ErrInvalidDrawEntry,
 	pool.ErrInvalidQuotaSchedule,
 	pool.ErrInvalidCampaign,
+	pool.ErrInvalidFee,
 	liquidity.ErrInvalidInput,
 	liquidity.ErrInvalidSlip,
 	collateral.ErrInvalidInput,
 	collateral.ErrInvalidAction,
 	runtimedomain.ErrInvalidInput,
 	ledger.ErrUnbalancedTransaction,
+	ledger.ErrInvalidInput,
 	policy.ErrInvalidInput,
 	policy.ErrInvalidExpression,
 	policy.ErrInvalidSnapshot,
 	policy.ErrInvalidSignature,
 	policy.ErrUnsupportedAlgorithm,
 	policy.ErrLimitExceeded,
+	policy.ErrInvalidOperation,
 }
 
 var notFoundErrors = []error{
@@ -82,6 +85,8 @@ var notFoundErrors = []error{
 	policy.ErrPolicyNotFound,
 	policy.ErrPolicyVersionNotFound,
 	policy.ErrSigningKeyNotFound,
+	policy.ErrBindingNotFound,
+	policy.ErrBindingPoolNotFound,
 }
 
 var alreadyExistsErrors = []error{
@@ -107,6 +112,8 @@ var failedPreconditionErrors = []error{
 	pool.ErrExitInProgress,
 	pool.ErrTransferInProgress,
 	pool.ErrPolicyRejected,
+	pool.ErrNoEligibleQuotas,
+	pool.ErrCollateralNotVerified,
 	liquidity.ErrInvalidTransition,
 	liquidity.ErrBridgeFacilityNotActive,
 	liquidity.ErrBridgeCapExceeded,
@@ -114,6 +121,15 @@ var failedPreconditionErrors = []error{
 	liquidity.ErrBridgeTrancheNotDrawn,
 	liquidity.ErrBridgeOverpayment,
 	liquidity.ErrConservationDrift,
+	liquidity.ErrLedgerDrift,
+	liquidity.ErrPeriodNotOpen,
+	ledger.ErrPoolLedgerNotInitialized,
+	ledger.ErrPoolLedgerAlreadyInitialized,
+	ledger.ErrSystemAccountRequiresDomainContext,
+	ledger.ErrPoolAttributedReversalUnsupported,
+	ledger.ErrUnclassifiedSystemPosting,
+	ledger.ErrBaselineMismatch,
+	ledger.ErrBaselineUnresolvedAllocation,
 	collateral.ErrInvalidTransition,
 	collateral.ErrActiveLiens,
 	collateral.ErrLienExceedsValue,
@@ -125,6 +141,9 @@ var failedPreconditionErrors = []error{
 	policy.ErrPolicyVersionNotEvaluable,
 	policy.ErrPolicyVersionNotActivatable,
 	policy.ErrSigningKeyNotActive,
+	policy.ErrEvaluationFailed,
+	policy.ErrPolicyVersionNotBindable,
+	policy.ErrPolicyContextUnavailable,
 }
 
 func matchesAny(err error, targets []error) bool {
@@ -172,6 +191,13 @@ func classifyError(err error) mappedError {
 			"POLICY_LIMIT_EXCEEDED",
 			err.Error(),
 			commonv1.ReasonCode_REASON_CODE_REQUEST_VALIDATION_FAILED,
+		}
+	case errors.Is(err, runtimedomain.ErrOutboxClaimActive):
+		return mappedError{
+			codes.FailedPrecondition,
+			"OUTBOX_CLAIM_ACTIVE",
+			err.Error(),
+			commonv1.ReasonCode_REASON_CODE_UNSPECIFIED,
 		}
 	case matchesAny(err, validationErrors):
 		return mappedError{

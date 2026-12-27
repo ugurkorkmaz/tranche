@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	collateralv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1"
 	"github.com/ugurkorkmaz/tranche/internal/collateral"
+	collateralv1 "github.com/ugurkorkmaz/tranche/internal/contracts/collateral/v1"
 )
 
 // CollateralHandler implements the generated CollateralService server.
@@ -49,6 +49,9 @@ func (h *CollateralHandler) GetCollateral(ctx context.Context, req *collateralv1
 	}
 	result, err := collateral.GetCollateral(ctx, tx, req.CollateralId)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireQuotaAccess(ctx, tx, result.Collateral.QuotaID); err != nil {
 		return nil, err
 	}
 	response := &collateralv1.GetCollateralResponse{
@@ -139,7 +142,16 @@ func (h *CollateralHandler) CreateLien(ctx context.Context, req *collateralv1.Cr
 	if err != nil {
 		return nil, err
 	}
-	amount, _, _, err := requireMoney("amount", req.Amount)
+	if _, _, _, err := requireMoney("amount", req.Amount); err != nil {
+		return nil, err
+	}
+	collateralRecord, err := collateral.GetCollateral(ctx, tx, req.CollateralId)
+	if err != nil {
+		return nil, err
+	}
+	amount, err := requireMoneyInUnit(
+		"amount", req.Amount, collateralRecord.Collateral.Currency, collateralRecord.Collateral.Scale,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +172,17 @@ func (h *CollateralHandler) ListLiens(ctx context.Context, req *collateralv1.Lis
 	tx, err := txFromContext(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if _, enforced, err := quotaAccessParticipant(ctx); err != nil {
+		return nil, err
+	} else if enforced {
+		result, err := collateral.GetCollateral(ctx, tx, req.CollateralId)
+		if err != nil {
+			return nil, err
+		}
+		if err := requireQuotaAccess(ctx, tx, result.Collateral.QuotaID); err != nil {
+			return nil, err
+		}
 	}
 	items, err := collateral.ListLiens(ctx, tx, req.CollateralId)
 	if err != nil {
@@ -211,11 +234,23 @@ func (h *CollateralHandler) GetDefault(ctx context.Context, req *collateralv1.Ge
 	if err != nil {
 		return nil, err
 	}
+	if err := requireQuotaAccess(ctx, tx, item.QuotaID); err != nil {
+		return nil, err
+	}
 	return &collateralv1.GetDefaultResponse{DefaultRecord: toProtoCollateralDefault(item)}, nil
 }
 
 func (h *CollateralHandler) ListCollaterals(ctx context.Context, req *collateralv1.ListCollateralsRequest) (*collateralv1.ListCollateralsResponse, error) {
 	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.QuotaId != "" {
+		if err := requireQuotaAccess(ctx, tx, req.QuotaId); err != nil {
+			return nil, err
+		}
+	}
+	owned, filter, err := allowedQuotaSet(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +262,9 @@ func (h *CollateralHandler) ListCollaterals(ctx context.Context, req *collateral
 		Collaterals: make([]*collateralv1.Collateral, 0, len(items)),
 	}
 	for _, item := range items {
+		if filter && !owned[item.QuotaID] {
+			continue
+		}
 		response.Collaterals = append(response.Collaterals, toProtoCollateral(item))
 	}
 	return response, nil
@@ -234,6 +272,15 @@ func (h *CollateralHandler) ListCollaterals(ctx context.Context, req *collateral
 
 func (h *CollateralHandler) ListDefaults(ctx context.Context, req *collateralv1.ListDefaultsRequest) (*collateralv1.ListDefaultsResponse, error) {
 	tx, err := txFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.QuotaId != "" {
+		if err := requireQuotaAccess(ctx, tx, req.QuotaId); err != nil {
+			return nil, err
+		}
+	}
+	owned, filter, err := allowedQuotaSet(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -245,6 +292,9 @@ func (h *CollateralHandler) ListDefaults(ctx context.Context, req *collateralv1.
 		Defaults: make([]*collateralv1.CollateralDefault, 0, len(items)),
 	}
 	for _, item := range items {
+		if filter && !owned[item.QuotaID] {
+			continue
+		}
 		response.Defaults = append(response.Defaults, toProtoCollateralDefault(item))
 	}
 	return response, nil

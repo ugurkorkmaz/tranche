@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
 	"github.com/ugurkorkmaz/tranche/internal/pool"
 )
@@ -69,22 +69,23 @@ func (h *PoolHandler) CreateQuota(ctx context.Context, req *poolv1.CreateQuotaRe
 	if err != nil {
 		return nil, err
 	}
-	target, currency, scale, err := requireMoney("target_amount", req.TargetAmount)
+	parentPool, err := pool.GetPool(ctx, tx, req.PoolId)
 	if err != nil {
 		return nil, err
 	}
-	installment, _, _, err := requireMoney("installment_amount", req.InstallmentAmount)
+	target, err := requireMoneyInUnit("target_amount", req.TargetAmount, parentPool.Currency, parentPool.Scale)
 	if err != nil {
 		return nil, err
 	}
-	var feeFixed int64
-	if req.ParticipationFeeFixed != nil {
-		feeFixed, err = requireCampaignMoney(
-			"participation_fee_fixed", req.ParticipationFeeFixed, strings.ToUpper(strings.TrimSpace(currency)), scale,
-		)
-		if err != nil {
-			return nil, err
-		}
+	installment, err := requireMoneyInUnit("installment_amount", req.InstallmentAmount, parentPool.Currency, parentPool.Scale)
+	if err != nil {
+		return nil, err
+	}
+	feeFixed, err := optionalMoneyInUnit(
+		"participation_fee_fixed", req.ParticipationFeeFixed, parentPool.Currency, parentPool.Scale,
+	)
+	if err != nil {
+		return nil, err
 	}
 	item, err := pool.CreateQuota(ctx, tx, pool.CreateQuotaInput{
 		IdempotencyKey:        req.IdempotencyKey,
@@ -114,6 +115,9 @@ func (h *PoolHandler) GetQuota(ctx context.Context, req *poolv1.GetQuotaRequest)
 	}
 	item, err := pool.GetQuota(ctx, tx, req.QuotaId)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireParticipantAccess(ctx, item.ParticipantID); err != nil {
 		return nil, err
 	}
 	return &poolv1.GetQuotaResponse{Quota: toProtoQuota(item)}, nil
@@ -147,49 +151,63 @@ func (h *PoolHandler) CreateAllocation(ctx context.Context, req *poolv1.CreateAl
 	if req.Plan == nil {
 		return nil, fmt.Errorf("%w: plan is required", ErrInvalidInput)
 	}
-	amount, currency, scale, err := requireMoney("plan.amount", req.Plan.Amount)
-	if err != nil {
-		return nil, err
-	}
 	if req.Plan.FundingMix == nil {
 		return nil, fmt.Errorf("%w: plan.funding_mix is required", ErrInvalidInput)
 	}
-	conditions := make([]pool.AllocationCondition, 0, len(req.Plan.Conditions))
-	for _, condition := range req.Plan.Conditions {
-		if condition == nil {
-			continue
-		}
-		conditions = append(conditions, pool.AllocationCondition{
-			Code:      condition.Code,
-			Satisfied: condition.Satisfied,
-			Detail:    condition.Detail,
-		})
+	quota, err := pool.GetQuota(ctx, tx, req.Plan.QuotaId)
+	if err != nil {
+		return nil, err
 	}
-	item, err := pool.CreateAllocation(ctx, tx, pool.CreateAllocationInput{
+	amount, err := requireMoneyInUnit("plan.amount", req.Plan.Amount, quota.Currency, quota.Scale)
+	if err != nil {
+		return nil, err
+	}
+	reserve, err := optionalMoneyInUnit("plan.funding_mix.reserve", req.Plan.FundingMix.Reserve, quota.Currency, quota.Scale)
+	if err != nil {
+		return nil, err
+	}
+	bridge, err := optionalMoneyInUnit("plan.funding_mix.bridge", req.Plan.FundingMix.Bridge, quota.Currency, quota.Scale)
+	if err != nil {
+		return nil, err
+	}
+	slipped, err := optionalMoneyInUnit("plan.funding_mix.slipped", req.Plan.FundingMix.Slipped, quota.Currency, quota.Scale)
+	if err != nil {
+		return nil, err
+	}
+	hold, err := optionalMoneyInUnit("plan.funding_mix.hold", req.Plan.FundingMix.Hold, quota.Currency, quota.Scale)
+	if err != nil {
+		return nil, err
+	}
+	cash, err := optionalMoneyInUnit("plan.funding_mix.cash", req.Plan.FundingMix.Cash, quota.Currency, quota.Scale)
+	if err != nil {
+		return nil, err
+	}
+	item, err := pool.CreateAllocation(ctx, tx, h.engine, h.gate, pool.CreateAllocationInput{
 		IdempotencyKey: req.IdempotencyKey,
 		Plan: pool.AllocationPlan{
 			QuotaID:  req.Plan.QuotaId,
 			Period:   req.Plan.Period,
-			Currency: currency,
-			Scale:    scale,
+			Currency: quota.Currency,
+			Scale:    quota.Scale,
 			Amount:   amount,
 			FundingMix: pool.FundingMix{
-				Reserve: optionalMoneyAmount(req.Plan.FundingMix.Reserve),
-				Bridge:  optionalMoneyAmount(req.Plan.FundingMix.Bridge),
-				Slipped: optionalMoneyAmount(req.Plan.FundingMix.Slipped),
-				Hold:    optionalMoneyAmount(req.Plan.FundingMix.Hold),
-				Cash:    optionalMoneyAmount(req.Plan.FundingMix.Cash),
+				Reserve: reserve,
+				Bridge:  bridge,
+				Slipped: slipped,
+				Hold:    hold,
+				Cash:    cash,
 			},
-			Conditions:    conditions,
-			PolicyVersion: req.Plan.PolicyVersion,
-			ReasonCode:    reasonCodeFromProto(req.Plan.ReasonCode),
 		},
 		DrawEntryID: req.DrawEntryId,
+		Actor:       policyActor(ctx),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &poolv1.CreateAllocationResponse{Allocation: toProtoAllocation(item)}, nil
+	return &poolv1.CreateAllocationResponse{
+		Allocation:        toProtoAllocation(item),
+		EvaluationTraceId: item.EvaluationTraceID,
+	}, nil
 }
 
 func (h *PoolHandler) ReviseQuota(ctx context.Context, req *poolv1.ReviseQuotaRequest) (*poolv1.ReviseQuotaResponse, error) {
@@ -197,11 +215,15 @@ func (h *PoolHandler) ReviseQuota(ctx context.Context, req *poolv1.ReviseQuotaRe
 	if err != nil {
 		return nil, err
 	}
-	newTarget, _, _, err := requireMoney("new_target_amount", req.NewTargetAmount)
+	quota, err := pool.GetQuota(ctx, tx, req.QuotaId)
 	if err != nil {
 		return nil, err
 	}
-	newInstallment, _, _, err := requireMoney("new_installment_amount", req.NewInstallmentAmount)
+	newTarget, err := requireMoneyInUnit("new_target_amount", req.NewTargetAmount, quota.Currency, quota.Scale)
+	if err != nil {
+		return nil, err
+	}
+	newInstallment, err := requireMoneyInUnit("new_installment_amount", req.NewInstallmentAmount, quota.Currency, quota.Scale)
 	if err != nil {
 		return nil, err
 	}
@@ -212,13 +234,15 @@ func (h *PoolHandler) ReviseQuota(ctx context.Context, req *poolv1.ReviseQuotaRe
 		NewTargetAmount:      newTarget,
 		NewInstallmentAmount: newInstallment,
 		NewTermMonths:        req.NewTermMonths,
+		Actor:                policyActor(ctx),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &poolv1.ReviseQuotaResponse{
-		Revision: toProtoRevision(result.Revision),
-		Quota:    toProtoQuota(result.Quota),
+		Revision:          toProtoRevision(result.Revision),
+		Quota:             toProtoQuota(result.Quota),
+		EvaluationTraceId: result.EvaluationTraceID,
 	}, nil
 }
 
@@ -227,15 +251,22 @@ func (h *PoolHandler) RequestExit(ctx context.Context, req *poolv1.RequestExitRe
 	if err != nil {
 		return nil, err
 	}
-	principal, _, _, err := requireMoney("principal_base", req.PrincipalBase)
+	if err := requireQuotaAccess(ctx, tx, req.QuotaId); err != nil {
+		return nil, err
+	}
+	quota, err := pool.GetQuota(ctx, tx, req.QuotaId)
 	if err != nil {
 		return nil, err
 	}
-	withheld, _, _, err := requireMoney("withheld_amount", req.WithheldAmount)
+	principal, err := requireMoneyInUnit("principal_base", req.PrincipalBase, quota.Currency, quota.Scale)
 	if err != nil {
 		return nil, err
 	}
-	settlement, _, _, err := requireMoney("settlement_amount", req.SettlementAmount)
+	withheld, err := requireMoneyInUnit("withheld_amount", req.WithheldAmount, quota.Currency, quota.Scale)
+	if err != nil {
+		return nil, err
+	}
+	settlement, err := requireMoneyInUnit("settlement_amount", req.SettlementAmount, quota.Currency, quota.Scale)
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +282,11 @@ func (h *PoolHandler) RequestExit(ctx context.Context, req *poolv1.RequestExitRe
 		PolicyVersion:      req.PolicyVersion,
 	})
 	if err != nil {
+		return nil, err
+	}
+	// Re-check after the command locks the quota row; a failed check rolls the
+	// whole request transaction back.
+	if err := requireQuotaAccess(ctx, tx, req.QuotaId); err != nil {
 		return nil, err
 	}
 	return &poolv1.RequestExitResponse{Exit: toProtoExit(result)}, nil
@@ -278,7 +314,14 @@ func (h *PoolHandler) TransferQuota(ctx context.Context, req *poolv1.TransferQuo
 	if err != nil {
 		return nil, err
 	}
-	fee, _, _, err := requireMoney("transfer_fee", req.TransferFee)
+	if err := requireQuotaAccess(ctx, tx, req.QuotaId); err != nil {
+		return nil, err
+	}
+	quota, err := pool.GetQuota(ctx, tx, req.QuotaId)
+	if err != nil {
+		return nil, err
+	}
+	fee, err := requireMoneyInUnit("transfer_fee", req.TransferFee, quota.Currency, quota.Scale)
 	if err != nil {
 		return nil, err
 	}
@@ -288,21 +331,21 @@ func (h *PoolHandler) TransferQuota(ctx context.Context, req *poolv1.TransferQuo
 		ToParticipantID: req.ToParticipantId,
 		TransferFee:     fee,
 		FeePayer:        feePayerFromProto(req.FeePayer),
+		Actor:           policyActor(ctx),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &poolv1.TransferQuotaResponse{
-		Transfer: toProtoTransfer(result.Transfer),
-		Quota:    toProtoQuota(result.Quota),
-	}, nil
-}
-
-func optionalMoneyAmount(money *commonv1.Money) int64 {
-	if money == nil {
-		return 0
+	// The transfer command locked the quota row before changing its owner.
+	// Verify the locked owner was the member and roll back otherwise.
+	if err := requireParticipantAccess(ctx, result.Transfer.FromParticipantID); err != nil {
+		return nil, err
 	}
-	return money.Amount
+	return &poolv1.TransferQuotaResponse{
+		Transfer:          toProtoTransfer(result.Transfer),
+		Quota:             toProtoQuota(result.Quota),
+		EvaluationTraceId: result.EvaluationTraceID,
+	}, nil
 }
 
 func (h *PoolHandler) ActivatePool(ctx context.Context, req *poolv1.ActivatePoolRequest) (*poolv1.ActivatePoolResponse, error) {
@@ -356,6 +399,9 @@ func (h *PoolHandler) ListSchedules(ctx context.Context, req *poolv1.ListSchedul
 	if err != nil {
 		return nil, err
 	}
+	if err := requireQuotaAccess(ctx, tx, req.QuotaId); err != nil {
+		return nil, err
+	}
 	items, err := pool.ListSchedules(ctx, tx, req.QuotaId)
 	if err != nil {
 		return nil, err
@@ -388,6 +434,9 @@ func (h *PoolHandler) GetAllocation(ctx context.Context, req *poolv1.GetAllocati
 	if err != nil {
 		return nil, err
 	}
+	if err := requireQuotaAccess(ctx, tx, item.QuotaID); err != nil {
+		return nil, err
+	}
 	return &poolv1.GetAllocationResponse{Allocation: toProtoAllocation(item)}, nil
 }
 
@@ -400,6 +449,9 @@ func (h *PoolHandler) GetExit(ctx context.Context, req *poolv1.GetExitRequest) (
 	if err != nil {
 		return nil, err
 	}
+	if err := requireQuotaAccess(ctx, tx, item.QuotaID); err != nil {
+		return nil, err
+	}
 	return &poolv1.GetExitResponse{Exit: toProtoExit(item)}, nil
 }
 
@@ -410,6 +462,9 @@ func (h *PoolHandler) GetTransfer(ctx context.Context, req *poolv1.GetTransferRe
 	}
 	item, err := pool.GetTransfer(ctx, tx, req.TransferId)
 	if err != nil {
+		return nil, err
+	}
+	if err := requireQuotaAccess(ctx, tx, item.QuotaID); err != nil {
 		return nil, err
 	}
 	return &poolv1.GetTransferResponse{Transfer: toProtoTransfer(item)}, nil
@@ -467,9 +522,18 @@ func (h *PoolHandler) ListQuotas(ctx context.Context, req *poolv1.ListQuotasRequ
 	if req.State != poolv1.QuotaState_QUOTA_STATE_UNSPECIFIED && state == "" {
 		return nil, fmt.Errorf("%w: unknown quota state", ErrInvalidInput)
 	}
+	participantID := req.ParticipantId
+	if memberID, enforced, err := quotaAccessParticipant(ctx); err != nil {
+		return nil, err
+	} else if enforced {
+		if strings.TrimSpace(participantID) != "" && !strings.EqualFold(strings.TrimSpace(participantID), memberID) {
+			return nil, fmt.Errorf("%w: quota belongs to another participant", ErrPermissionDenied)
+		}
+		participantID = memberID
+	}
 	items, err := pool.ListQuotas(ctx, tx, pool.ListQuotasInput{
 		PoolID:        req.PoolId,
-		ParticipantID: req.ParticipantId,
+		ParticipantID: participantID,
 		State:         state,
 	})
 	if err != nil {
@@ -487,6 +551,15 @@ func (h *PoolHandler) ListAllocations(ctx context.Context, req *poolv1.ListAlloc
 	if err != nil {
 		return nil, err
 	}
+	if strings.TrimSpace(req.QuotaId) != "" {
+		if err := requireQuotaAccess(ctx, tx, req.QuotaId); err != nil {
+			return nil, err
+		}
+	}
+	owned, filter, err := allowedQuotaSet(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	items, err := pool.ListAllocations(ctx, tx, pool.ListAllocationsInput{
 		PoolID:  req.PoolId,
 		QuotaID: req.QuotaId,
@@ -496,6 +569,9 @@ func (h *PoolHandler) ListAllocations(ctx context.Context, req *poolv1.ListAlloc
 	}
 	response := &poolv1.ListAllocationsResponse{Allocations: make([]*poolv1.PoolAllocation, 0, len(items))}
 	for _, item := range items {
+		if filter && !owned[item.QuotaID] {
+			continue
+		}
 		response.Allocations = append(response.Allocations, toProtoAllocation(item))
 	}
 	return response, nil
@@ -523,6 +599,37 @@ type campaignRequestFields struct {
 	participationFeeFixed int64
 	participationFeeBps   int32
 	policyVersion         string
+}
+
+// requireMoneyInUnit validates that a required Money field carries explicit
+// unit metadata matching the authoritative persisted currency and scale.
+func requireMoneyInUnit(field string, money *commonv1.Money, currency string, scale int32) (int64, error) {
+	value, moneyCurrency, moneyScale, err := requireMoney(field, money)
+	if err != nil {
+		return 0, err
+	}
+	if moneyCurrency == "" {
+		return 0, fmt.Errorf("%w: %s.currency is required", ErrInvalidInput, field)
+	}
+	if moneyScale < 0 || moneyScale > 9 {
+		return 0, fmt.Errorf("%w: %s.scale must be between 0 and 9", ErrInvalidInput, field)
+	}
+	if moneyCurrency != currency || moneyScale != scale {
+		return 0, fmt.Errorf(
+			"%w: %s currency/scale %s/%d must match %s/%d",
+			ErrInvalidInput, field, moneyCurrency, moneyScale, currency, scale,
+		)
+	}
+	return value, nil
+}
+
+// optionalMoneyInUnit behaves like requireMoneyInUnit but allows a nil Money,
+// which represents zero for optional fields.
+func optionalMoneyInUnit(field string, money *commonv1.Money, currency string, scale int32) (int64, error) {
+	if money == nil {
+		return 0, nil
+	}
+	return requireMoneyInUnit(field, money, currency, scale)
 }
 
 func requireCampaignMoney(field string, money *commonv1.Money, currency string, scale int32) (int64, error) {

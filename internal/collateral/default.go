@@ -519,7 +519,7 @@ func loadDefault(ctx context.Context, collateralTx *database.ModuleTx, defaultID
 	return item, nil
 }
 
-func scanDefault(row rowScanner) (Default, error) {
+func scanDefault(row pgx.Row) (Default, error) {
 	var (
 		item       Default
 		resolvedAt sql.NullTime
@@ -549,7 +549,7 @@ func scanDefault(row rowScanner) (Default, error) {
 	return item, nil
 }
 
-func scanAction(row rowScanner) (DefaultAction, error) {
+func scanAction(row pgx.Row) (DefaultAction, error) {
 	var (
 		action      DefaultAction
 		performedAt sql.NullTime

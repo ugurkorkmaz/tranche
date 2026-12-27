@@ -11,7 +11,7 @@ syntax = "proto3";
 
 package tranche.policy.v1;
 
-option go_package = "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1;policyv1";
+option go_package = "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1;policyv1";
 
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
@@ -73,7 +73,9 @@ service PolicyService {
   //
   // The CEL expression must compile in the sandbox, pass type checks, return
   // bool, and stay inside the engine limits. input_schema_version must be
-  // "v1". The server computes the SHA-256 checksum of the expression. A
+  // "v1" for legacy evaluation or "v2" for bound mutation evaluation with
+  // mutation and actor context. The server computes the SHA-256 checksum of
+  // the expression. A
   // version of 0 asks the server to allocate the next version number. A new
   // version starts in DRAFT status and cannot be evaluated until it is
   // activated with a signed snapshot.
@@ -102,8 +104,9 @@ service PolicyService {
 
   // Evaluates one signed, non-draft policy version and stores a trace.
   //
-  // The version must have a signed snapshot. The context contains pool, quota,
-  // liquidity, and clock sections and must use input_schema_version "v1".
+  // The version must have a signed snapshot. v1 context contains pool, quota,
+  // liquidity, and clock sections; v2 also contains mutation and actor
+  // sections. input_schema_version must match the stored version schema.
   // Evaluation runs in the sandbox with a timeout, AST node limit, input size
   // limit, and CEL cost limit. The server writes an immutable trace with the
   // boolean result, reason code POLICY_APPROVED or POLICY_REJECTED, input
@@ -130,6 +133,52 @@ service PolicyService {
       get: "/v1/policy-eval-traces"
     };
   }
+
+  // Creates or rebinds the server-owned policy for one pool and operation.
+  //
+  // The binding is keyed by (pool_id, operation) and pins one exact policy
+  // version. Only an ACTIVE policy version with a signed snapshot can be
+  // bound. Rebinding updates the existing row; bindings are never deleted.
+  // The caller does not choose a policy on later allocation, revision, or
+  // transfer commands. Requires the admin role and an idempotency_key.
+  rpc SetPolicyBinding(SetPolicyBindingRequest) returns (SetPolicyBindingResponse) {
+    option (google.api.http) = {
+      post: "/v1/policy-bindings"
+      body: "*"
+    };
+  }
+
+  // Reads one server-owned policy binding.
+  //
+  // Fails with NOT_FOUND when no binding exists for the pool and operation.
+  // Requires the operator role.
+  rpc GetPolicyBinding(GetPolicyBindingRequest) returns (GetPolicyBindingResponse) {
+    option (google.api.http) = {
+      get: "/v1/policy-bindings/{pool_id}/{operation}"
+    };
+  }
+
+  // Lists server-owned policy bindings.
+  //
+  // Optional pool_id and operation filters narrow the result. Requires the
+  // operator role.
+  rpc ListPolicyBindings(ListPolicyBindingsRequest) returns (ListPolicyBindingsResponse) {
+    option (google.api.http) = {
+      get: "/v1/policy-bindings"
+    };
+  }
+}
+
+// Operation guarded by a server-owned policy binding.
+enum PolicyOperation {
+  // Default zero value. It is never stored in a binding.
+  POLICY_OPERATION_UNSPECIFIED = 0;
+  // Ordinary or accelerated quota allocation for a pool.
+  POLICY_OPERATION_ALLOCATION = 1;
+  // Immutable quota revision for a pool.
+  POLICY_OPERATION_REVISION = 2;
+  // Quota transfer for a pool.
+  POLICY_OPERATION_TRANSFER = 3;
 }
 
 // Lifecycle status of a policy header.
@@ -322,12 +371,63 @@ message EvalClockContext {
   int32 period = 2;
 }
 
+// Proposed mutation intent exposed to v2 policy expressions under mutation.
+//
+// Bound allocation, revision, and transfer commands populate these fields from
+// the server-owned request intent and persisted state. Caller-supplied policy
+// versions, reason codes, conditions, cash, liquidity, and clock values are
+// never authoritative.
+message EvalMutationContext {
+  // Operation guarded by the binding: ALLOCATION, REVISION, or TRANSFER.
+  string operation = 1;
+  // Proposed allocation period. It is zero for non-allocation operations.
+  int32 period = 2;
+  // Proposed allocation amount. It is unset for non-allocation operations.
+  tranche.common.v1.Money amount = 3;
+  // Proposed allocation funding mix parts, in the pool currency and scale.
+  tranche.common.v1.Money funding_cash = 4;
+  // Proposed allocation reserve funding part.
+  tranche.common.v1.Money funding_reserve = 5;
+  // Proposed allocation bridge funding part.
+  tranche.common.v1.Money funding_bridge = 6;
+  // Proposed allocation slipped part.
+  tranche.common.v1.Money funding_slipped = 7;
+  // Proposed allocation hold part.
+  tranche.common.v1.Money funding_hold = 8;
+  // Proposed first revised period. It is zero for non-revision operations.
+  int32 effective_period = 9;
+  // Proposed new quota target amount.
+  tranche.common.v1.Money new_target_amount = 10;
+  // Proposed new quota installment amount.
+  tranche.common.v1.Money new_installment_amount = 11;
+  // Proposed new quota term length in months.
+  int32 new_term_months = 12;
+  // Proposed receiving participant id for a transfer.
+  string to_participant_id = 13;
+  // Proposed transfer fee, in the quota currency and scale.
+  tranche.common.v1.Money transfer_fee = 14;
+  // Proposed transfer fee payer label.
+  string fee_payer = 15;
+}
+
+// Server-derived actor exposed to v2 policy expressions under actor.
+message EvalActorContext {
+  // Authenticated subject, or the server's system/simulator actor label.
+  string subject = 1;
+  // Expanded role names held by the actor.
+  repeated string roles = 2;
+  // Signed participant claim when the actor has one.
+  string participant_id = 3;
+}
+
 // Typed context passed to one CEL policy evaluation.
 //
-// CEL expressions can read only the variables pool, quota, liquidity, and
-// clock. Each variable maps to the matching section of this message. The
-// server serializes the normalized context as deterministic protobuf bytes and
-// stores its SHA-256 digest with the trace.
+// CEL expressions can read the variables pool, quota, liquidity, clock,
+// mutation, and actor. The mutation and actor sections are defined by the v2
+// evaluation schema; the v1 schema preserves the original pool, quota,
+// liquidity, and clock context. Each variable maps to the matching section of
+// this message. The server serializes the normalized context as deterministic
+// protobuf bytes and stores its SHA-256 digest with the trace.
 message EvalContext {
   // Pool section exposed as the CEL variable pool.
   EvalPoolContext pool = 1;
@@ -337,6 +437,10 @@ message EvalContext {
   EvalLiquidityContext liquidity = 3;
   // Clock section exposed as the CEL variable clock.
   EvalClockContext clock = 4;
+  // Proposed mutation intent exposed as mutation. Required for v2 bound writes.
+  EvalMutationContext mutation = 5;
+  // Server-derived actor exposed as actor. Required for v2 bound writes.
+  EvalActorContext actor = 6;
 }
 
 // Request to register a public policy signing key.
@@ -417,7 +521,7 @@ message CreatePolicyVersionRequest {
   // CEL expression text stored as data. It must compile in the sandbox, pass
   // type checks, and return bool.
   string expression = 4 [(google.api.field_behavior) = REQUIRED];
-  // Evaluation context schema version. It must be "v1".
+  // Evaluation context schema version. It must be "v1" or "v2".
   string input_schema_version = 5 [(google.api.field_behavior) = REQUIRED];
   // SHA-256 checksum supplied by the caller for request integrity. The server
   // always recomputes the stored checksum from the expression.
@@ -539,5 +643,76 @@ message ListEvalTracesResponse {
   repeated EvalTrace traces = 1;
   // Page metadata. The current handler leaves this unset because all matching
   // traces fit in one response.
+  tranche.common.v1.PageResponse page = 2;
+}
+
+// Server-owned binding of one exact policy version to a pool operation.
+//
+// Bindings are keyed by (pool_id, operation). They are managed only through
+// admin APIs; mutation commands never accept a caller-selected policy.
+message PolicyBinding {
+  // Identifier of the pool the binding applies to.
+  string pool_id = 1;
+  // Operation guarded by this binding.
+  PolicyOperation operation = 2;
+  // Exact policy version pinned by this binding.
+  string policy_version_id = 3;
+  // Identity of the admin that set or last rebound this binding.
+  string bound_by = 4;
+  // Time when the binding was first created.
+  google.protobuf.Timestamp created_at = 5;
+  // Time when the binding was last updated.
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+// Request to create or rebind a pool operation policy binding.
+message SetPolicyBindingRequest {
+  // Client-supplied idempotency key for this mutation. It must be non-empty.
+  string idempotency_key = 1 [(google.api.field_behavior) = REQUIRED];
+  // Identifier of the pool the binding applies to.
+  string pool_id = 2 [(google.api.field_behavior) = REQUIRED];
+  // Operation guarded by this binding.
+  PolicyOperation operation = 3 [(google.api.field_behavior) = REQUIRED];
+  // Exact policy version to pin. It must be ACTIVE and signed.
+  string policy_version_id = 4 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response with the created or updated binding.
+message SetPolicyBindingResponse {
+  // Binding after the create or rebind.
+  PolicyBinding policy_binding = 1;
+}
+
+// Request to read one pool operation policy binding.
+message GetPolicyBindingRequest {
+  // Identifier of the pool the binding applies to.
+  string pool_id = 1 [(google.api.field_behavior) = REQUIRED];
+  // Operation guarded by the binding.
+  PolicyOperation operation = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response with one policy binding.
+message GetPolicyBindingResponse {
+  // Matching binding.
+  PolicyBinding policy_binding = 1;
+}
+
+// Request to list pool operation policy bindings.
+message ListPolicyBindingsRequest {
+  // Optional exact pool_id filter. Empty matches every pool.
+  string pool_id = 1;
+  // Optional operation filter. UNSPECIFIED matches every operation.
+  PolicyOperation operation = 2;
+  // Optional pagination input. It is reserved for future pagination; the
+  // current handler ignores it and returns all bindings.
+  tranche.common.v1.PageRequest page = 3;
+}
+
+// Response containing policy bindings.
+message ListPolicyBindingsResponse {
+  // Bindings ordered by pool_id, then operation.
+  repeated PolicyBinding policy_bindings = 1;
+  // Page metadata. The current handler leaves this unset because all bindings
+  // fit in one response.
   tranche.common.v1.PageResponse page = 2;
 }

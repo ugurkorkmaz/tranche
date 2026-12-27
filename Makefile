@@ -51,7 +51,7 @@ proto-generate: ## Generate Go gRPC, Gateway, and OpenAPI files from protos
 
 proto-check: ## Verify generated proto code and OpenAPI are up to date
 	$(MAKE) proto-generate
-	@if [ -n "$$(git status --porcelain -- gen/go gen/openapi)" ]; then git status --short -- gen/go gen/openapi; echo "Generated proto outputs are out of date. Run make proto-generate." >&2; exit 1; fi
+	@if [ -n "$$(git status --porcelain -- internal/contracts/collateral internal/contracts/common internal/contracts/ledger internal/contracts/liquidity internal/contracts/policy internal/contracts/pool internal/contracts/runtime internal/api/tranche.swagger.json)" ]; then git status --short -- internal/contracts/collateral internal/contracts/common internal/contracts/ledger internal/contracts/liquidity internal/contracts/policy internal/contracts/pool internal/contracts/runtime internal/api/tranche.swagger.json; echo "Generated proto outputs are out of date. Run make proto-generate." >&2; exit 1; fi
 
 vet: ## Verify modules, vet, and build
 	go mod verify

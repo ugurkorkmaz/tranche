@@ -12,18 +12,27 @@ import (
 	"cel.dev/cel-go/cel"
 	"google.golang.org/protobuf/proto"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
 )
 
 const (
-	// ContextSchemaVersion is the only evaluation context schema supported by the engine.
-	ContextSchemaVersion = "v1"
+	// ContextSchemaVersion is the legacy v1 evaluation context schema.
+	ContextSchemaVersion = ContextSchemaVersionV1
+	// ContextSchemaVersionV1 is the original pool/quota/liquidity/clock schema.
+	ContextSchemaVersionV1 = "v1"
+	// ContextSchemaVersionV2 adds server-derived mutation and actor sections.
+	ContextSchemaVersionV2 = "v2"
 	// ReasonCodeApproved is stored when a policy expression returns true.
 	ReasonCodeApproved = "POLICY_APPROVED"
 	// ReasonCodeRejected is stored when a policy expression returns false.
 	ReasonCodeRejected = "POLICY_REJECTED"
 )
+
+// SupportedContextSchemaVersion reports whether value is a supported schema.
+func SupportedContextSchemaVersion(value string) bool {
+	return value == ContextSchemaVersionV1 || value == ContextSchemaVersionV2
+}
 
 // RuleKey identifies one immutable policy version in the compiled AST cache.
 type RuleKey struct {
@@ -72,6 +81,8 @@ func NewEngine(limits Limits) (*Engine, error) {
 			&policyv1.EvalQuotaContext{},
 			&policyv1.EvalLiquidityContext{},
 			&policyv1.EvalClockContext{},
+			&policyv1.EvalMutationContext{},
+			&policyv1.EvalActorContext{},
 			&commonv1.Money{},
 			&commonv1.CurrencySpec{},
 		),
@@ -79,6 +90,8 @@ func NewEngine(limits Limits) (*Engine, error) {
 		cel.Variable("quota", cel.ObjectType("tranche.policy.v1.EvalQuotaContext")),
 		cel.Variable("liquidity", cel.ObjectType("tranche.policy.v1.EvalLiquidityContext")),
 		cel.Variable("clock", cel.ObjectType("tranche.policy.v1.EvalClockContext")),
+		cel.Variable("mutation", cel.ObjectType("tranche.policy.v1.EvalMutationContext")),
+		cel.Variable("actor", cel.ObjectType("tranche.policy.v1.EvalActorContext")),
 		cel.ParserExpressionSizeLimit(limits.MaxExpressionBytes),
 		cel.ExpressionNodeLimit(limits.MaxASTNodes),
 	)
@@ -196,6 +209,9 @@ type evalInputSummary struct {
 	BridgeCapacity    int64  `json:"bridge_capacity,omitempty"`
 	BridgeOutstanding int64  `json:"bridge_outstanding,omitempty"`
 	Period            int32  `json:"period,omitempty"`
+	Operation         string `json:"operation,omitempty"`
+	ActorSubject      string `json:"actor_subject,omitempty"`
+	ToParticipantID   string `json:"to_participant_id,omitempty"`
 }
 
 // PolicyVersionLabel returns the text label used with policy decisions.
@@ -245,11 +261,21 @@ func (e *Engine) EvaluateCompiled(ctx context.Context, rule *CompiledRule, input
 	}
 
 	start := time.Now()
+	mutation := normalized.GetMutation()
+	if mutation == nil {
+		mutation = &policyv1.EvalMutationContext{}
+	}
+	actor := normalized.GetActor()
+	if actor == nil {
+		actor = &policyv1.EvalActorContext{}
+	}
 	value, details, err := rule.program.ContextEval(evalCtx, map[string]any{
 		"pool":      normalized.Pool,
 		"quota":     normalized.Quota,
 		"liquidity": normalized.Liquidity,
 		"clock":     normalized.Clock,
+		"mutation":  mutation,
+		"actor":     actor,
 	})
 	duration := time.Since(start)
 	if evalCtx.Err() != nil {
@@ -360,6 +386,8 @@ func summarizeEvalContext(ctx *policyv1.EvalContext) (json.RawMessage, error) {
 	quota := ctx.GetQuota()
 	liquidity := ctx.GetLiquidity()
 	clock := ctx.GetClock()
+	mutation := ctx.GetMutation()
+	actor := ctx.GetActor()
 
 	currency := ""
 	var scale int32
@@ -381,6 +409,9 @@ func summarizeEvalContext(ctx *policyv1.EvalContext) (json.RawMessage, error) {
 		BridgeCapacity:    moneyAmount(liquidity.GetBridgeCapacity()),
 		BridgeOutstanding: moneyAmount(liquidity.GetBridgeOutstanding()),
 		Period:            clock.GetPeriod(),
+		Operation:         mutation.GetOperation(),
+		ActorSubject:      actor.GetSubject(),
+		ToParticipantID:   mutation.GetToParticipantId(),
 	}
 	raw, err := json.Marshal(summary)
 	if err != nil {

@@ -59,12 +59,37 @@ command transaction. It calls `ledger.PostTransactionInCommand` with scope
 `pool.record_payment` and the same idempotency key, and inserts a balanced
 transaction with reason code `QUOTA_PAYMENT`:
 
-- Debit `pool_cash` for the installment amount.
-- Credit `participant_savings` for the installment amount.
+- Debit `pool_cash` for the installment amount plus any participation fee.
+- Credit `participant_savings` for the installment amount and
+  `org_fee_revenue` for the fee.
 
 `participant_savings` is a seeded liability account with a credit normal
-balance. The original journal rows stay immutable; corrections use the normal
-reversal command. The chart of accounts now contains 10 seeded accounts.
+balance. The chart of accounts now contains 14 seeded accounts, including
+`opening_balance_equity` and `pool_retained_surplus`.
+
+## Pool cash attribution and baseline
+
+Pool cash postings are server-attributed in `ledger.transaction_attributions`
+to the pool's current open period. `ledger.pool_ledgers` tracks that open
+period; newly created pools start at period 1 with zero balance. Legacy pools
+have no state row and fail closed until an admin records a one-time balanced
+opening baseline through `InitializePoolBaseline`. The command requires a
+positive `opening_period` cutover and explicit `confirm_opening_trial_balance`
+attestation, posts an attributed `BASELINE` journal at that period, sets
+`pool_ledgers.open_period` to it, and records the actor, opening period,
+attestation, and entries in `runtime.audit_logs`. Existing pools fail closed if
+`reserve_buffer` or `bridge_payable` entries do not match persisted reserve
+availability and drawn bridge outstanding, or if allocations before the
+cutover period are nonterminal. Existing new-pool ledger rows may only be
+baselined at their current open period before any baseline or attribution.
+`participant_savings` cannot be reconstructed from module state; the admin
+attestation is the explicit control for those balances.
+
+Generic `PostTransaction` posts cannot touch system accounts; domain commands
+must use the attributed pool transaction path. Generic `ReverseTransaction`
+rejects pool-attributed or system-account transactions until a correction
+workflow exists. Existing historical ledger rows are never backfilled or
+mutated.
 
 ## Reversal
 

@@ -9,11 +9,12 @@ import (
 
 	"google.golang.org/grpc/codes"
 
-	collateralv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/collateral/v1"
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	liquidityv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/liquidity/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
 	"github.com/ugurkorkmaz/tranche/internal/api"
+	collateralv1 "github.com/ugurkorkmaz/tranche/internal/contracts/collateral/v1"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	liquidityv1 "github.com/ugurkorkmaz/tranche/internal/contracts/liquidity/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
 )
 
 func TestListAPIs(t *testing.T) {
@@ -53,6 +54,7 @@ func TestListAPIs(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("activate pool: %v", err)
 	}
+	bindTestPoolPolicy(t, ctx, conn, activePool.Pool.Id, policy.OperationAllocation)
 
 	createQuota := func(key, no, participant string, activate bool) *poolv1.Quota {
 		t.Helper()

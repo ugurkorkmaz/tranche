@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -19,6 +20,9 @@ const (
 	ScopePostTransaction = "ledger.post_transaction"
 	// ScopeReverseTransaction is the idempotency scope used by ReverseTransaction.
 	ScopeReverseTransaction = "ledger.reverse_transaction"
+	// ScopeReverseTransactionOriginal is the canonical reversal scope keyed by
+	// original transaction ID so each transaction can be reversed only once.
+	ScopeReverseTransactionOriginal = "ledger.reverse_transaction.original"
 	// ReasonCodeReversal is the default reason code for a reversing transaction.
 	ReasonCodeReversal = "REVERSAL"
 
@@ -131,6 +135,9 @@ func PostTransaction(ctx context.Context, tx *database.ModuleTx, input PostTrans
 	if err := validateTransactionInput(input.TransactionInput); err != nil {
 		return PostTransactionResult{}, err
 	}
+	if err := validateGenericPostings(ctx, tx, input.Postings); err != nil {
+		return PostTransactionResult{}, err
+	}
 
 	requestHash, err := transactionRequestHash(input.TransactionInput)
 	if err != nil {
@@ -178,6 +185,9 @@ func PostTransactionInCommand(ctx context.Context, tx *database.ModuleTx, scope,
 		return Transaction{}, fmt.Errorf("ledger: idempotency key is required")
 	}
 	if err := validateTransactionInput(input); err != nil {
+		return Transaction{}, err
+	}
+	if err := validateGenericPostings(ctx, tx, input.Postings); err != nil {
 		return Transaction{}, err
 	}
 	return postClaimedTransaction(ctx, tx, scope, key, input)
@@ -234,9 +244,71 @@ func ReverseTransaction(ctx context.Context, tx *database.ModuleTx, input Revers
 		return PostTransactionResult{Transaction: stored, Replayed: true}, nil
 	}
 
+	canonicalClaim, err := ClaimIdempotency(ctx, tx, ScopeReverseTransactionOriginal, transactionID, requestHash)
+	if err != nil {
+		return PostTransactionResult{}, err
+	}
+	if canonicalClaim.Replay != nil {
+		var stored Transaction
+		if err := json.Unmarshal(canonicalClaim.Replay.Body, &stored); err != nil {
+			return PostTransactionResult{}, fmt.Errorf("ledger: decode idempotent reversal: %w", err)
+		}
+		if err := CompleteIdempotency(ctx, tx, ScopeReverseTransaction, key, canonicalClaim.Replay.Status, canonicalClaim.Replay.Body); err != nil {
+			return PostTransactionResult{}, err
+		}
+		return PostTransactionResult{Transaction: stored, Replayed: true}, nil
+	}
+
+	linked, found, err := getLinkedReversal(ctx, tx, transactionID)
+	if err != nil {
+		return PostTransactionResult{}, err
+	}
+	if found {
+		var storedHash []byte
+		err := tx.QueryRow(ctx, `
+			SELECT request_hash
+			FROM idempotency_keys
+			WHERE scope = $1 AND idempotency_key = $2`,
+			linked.IdempotencyScope, linked.IdempotencyKey).Scan(&storedHash)
+		if err != nil {
+			return PostTransactionResult{}, fmt.Errorf("ledger: read reversal idempotency hash: %w", err)
+		}
+		if !bytes.Equal(storedHash, requestHash) {
+			return PostTransactionResult{}, ErrIdempotencyConflict
+		}
+		body, err := json.Marshal(linked)
+		if err != nil {
+			return PostTransactionResult{}, fmt.Errorf("ledger: encode reversal response: %w", err)
+		}
+		if err := CompleteIdempotency(ctx, tx, ScopeReverseTransactionOriginal, transactionID, idempotencyStatusCreated, body); err != nil {
+			return PostTransactionResult{}, err
+		}
+		if err := CompleteIdempotency(ctx, tx, ScopeReverseTransaction, key, idempotencyStatusCreated, body); err != nil {
+			return PostTransactionResult{}, err
+		}
+		return PostTransactionResult{Transaction: linked, Replayed: true}, nil
+	}
+
 	original, err := getTransaction(ctx, tx, transactionID)
 	if err != nil {
 		return PostTransactionResult{}, err
+	}
+	var poolAttributed bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM transaction_attributions WHERE transaction_id = $1::uuid
+		) OR EXISTS (
+			SELECT 1
+			FROM entries e
+			JOIN accounts a ON a.id = e.account_id
+			WHERE e.transaction_id = $1::uuid AND a.is_system
+		)`, transactionID).Scan(&poolAttributed); err != nil {
+		return PostTransactionResult{}, fmt.Errorf("ledger: check reversal eligibility: %w", err)
+	}
+	if poolAttributed {
+		return PostTransactionResult{}, fmt.Errorf(
+			"%w: %s", ErrPoolAttributedReversalUnsupported, transactionID,
+		)
 	}
 
 	reversalInput := TransactionInput{
@@ -276,11 +348,19 @@ func ReverseTransaction(ctx context.Context, tx *database.ModuleTx, input Revers
 	if err != nil {
 		return PostTransactionResult{}, err
 	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO reversal_links (original_transaction_id, reversal_transaction_id)
+		VALUES ($1::uuid, $2::uuid)`, transactionID, posted.ID); err != nil {
+		return PostTransactionResult{}, fmt.Errorf("ledger: link reversal: %w", err)
+	}
 	body, err := json.Marshal(posted)
 	if err != nil {
 		return PostTransactionResult{}, fmt.Errorf("ledger: encode reversal response: %w", err)
 	}
 	if err := CompleteIdempotency(ctx, tx, ScopeReverseTransaction, key, idempotencyStatusCreated, body); err != nil {
+		return PostTransactionResult{}, err
+	}
+	if err := CompleteIdempotency(ctx, tx, ScopeReverseTransactionOriginal, transactionID, idempotencyStatusCreated, body); err != nil {
 		return PostTransactionResult{}, err
 	}
 	return PostTransactionResult{Transaction: posted}, nil
@@ -469,6 +549,25 @@ func postClaimedTransaction(ctx context.Context, tx *database.ModuleTx, scope, k
 		}
 	}
 	return getTransaction(ctx, tx, transactionID)
+}
+
+func getLinkedReversal(ctx context.Context, tx *database.ModuleTx, originalTransactionID string) (Transaction, bool, error) {
+	var reversalID string
+	err := tx.QueryRow(ctx, `
+		SELECT reversal_transaction_id::text
+		FROM reversal_links
+		WHERE original_transaction_id = $1::uuid`, originalTransactionID).Scan(&reversalID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Transaction{}, false, nil
+		}
+		return Transaction{}, false, fmt.Errorf("ledger: get reversal link: %w", err)
+	}
+	reversal, err := getTransaction(ctx, tx, reversalID)
+	if err != nil {
+		return Transaction{}, false, err
+	}
+	return reversal, true, nil
 }
 
 func getTransaction(ctx context.Context, tx *database.ModuleTx, transactionID string) (Transaction, error) {

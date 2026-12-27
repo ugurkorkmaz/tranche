@@ -10,6 +10,7 @@ import (
 
 	"github.com/ugurkorkmaz/tranche/internal/collateral"
 	"github.com/ugurkorkmaz/tranche/internal/database"
+	"github.com/ugurkorkmaz/tranche/internal/policy"
 	"github.com/ugurkorkmaz/tranche/internal/pool"
 )
 
@@ -93,7 +94,12 @@ func TestGateDeliveryCollateral(t *testing.T) {
 func TestGateTransferCollateralAndOwnership(t *testing.T) {
 	db, _ := openCollateralTestPool(t)
 	ctx := context.Background()
+	engine, err := policy.NewEngine(policy.DefaultLimits())
+	if err != nil {
+		t.Fatalf("create policy engine: %v", err)
+	}
 	parentPool := createGatePool(t, ctx, db, "GATE-TRANSFER")
+	bindGateTestPolicy(t, ctx, db, engine, parentPool.ID, policy.OperationTransfer)
 	delivered := createGateQuota(t, ctx, db, parentPool.ID, "GT-1", 3)
 	deliverGateQuota(t, ctx, db, delivered)
 	receiver := "55555555-5555-5555-5555-555555555555"
@@ -105,12 +111,13 @@ func TestGateTransferCollateralAndOwnership(t *testing.T) {
 		ToParticipantID: receiver,
 		TransferFee:     0,
 		FeePayer:        pool.FeePayerNone,
+		Actor:           gateTestActor,
 	}
 	tryTransfer := func(input pool.TransferQuotaInput) (pool.TransferQuotaResult, error) {
 		var result pool.TransferQuotaResult
 		err := database.WithTx(ctx, db, func(tx *database.Tx) error {
 			var err error
-			result, err = pool.TransferQuota(ctx, tx, nil, gate, input)
+			result, err = pool.TransferQuota(ctx, tx, engine, gate, input)
 			return err
 		})
 		return result, err
@@ -134,7 +141,7 @@ func TestGateTransferCollateralAndOwnership(t *testing.T) {
 	if _, err := tryTransfer(transferInput); !errors.Is(err, collateral.ErrCollateralRequired) {
 		t.Fatalf("transfer with partial lien error = %v, want ErrCollateralRequired", err)
 	}
-	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
 		_, err := collateral.CreateLien(ctx, tx, collateral.CreateLienInput{
 			IdempotencyKey: "gate-transfer-lien-2",
 			CollateralID:   collateralID,
@@ -169,6 +176,7 @@ func TestGateTransferCollateralAndOwnership(t *testing.T) {
 		ToParticipantID: "66666666-6666-6666-6666-666666666666",
 		TransferFee:     0,
 		FeePayer:        pool.FeePayerNone,
+		Actor:           gateTestActor,
 	})
 	if err != nil {
 		t.Fatalf("active quota transfer without collateral: %v", err)
@@ -192,13 +200,16 @@ func TestGateExitCollateralBlocksUntilReleased(t *testing.T) {
 	gate := collateral.NewGate()
 
 	exitInput := pool.RequestExitInput{
-		IdempotencyKey:   "gate-exit-1",
-		QuotaID:          delivered.ID,
-		SettlementMode:   pool.SettlementModeLumpSum,
-		PrincipalBase:    5000,
-		WithheldAmount:   0,
-		SettlementAmount: 5000,
-		PolicyVersion:    "v1",
+		IdempotencyKey:     "gate-exit-1",
+		QuotaID:            delivered.ID,
+		SettlementMode:     pool.SettlementModeInstallments,
+		InstallmentTrigger: pool.InstallmentTriggerFixedDate,
+		MaxMonths:          1,
+		PrincipalBase:      5000,
+		WithheldAmount:     0,
+		SettlementAmount:   5000,
+		PolicyVersion:      "v1",
+		FirstDueOn:         "2030-02-01",
 	}
 	tryExit := func(input pool.RequestExitInput) (pool.Exit, error) {
 		var exit pool.Exit
@@ -271,13 +282,16 @@ func TestGateExitCollateralBlocksUntilReleased(t *testing.T) {
 		t.Fatalf("open default without collateral: %v", err)
 	}
 	defaultExitInput := pool.RequestExitInput{
-		IdempotencyKey:   "gate-exit-default-blocked",
-		QuotaID:          active.ID,
-		SettlementMode:   pool.SettlementModeLumpSum,
-		PrincipalBase:    1000,
-		WithheldAmount:   0,
-		SettlementAmount: 1000,
-		PolicyVersion:    "v1",
+		IdempotencyKey:     "gate-exit-default-blocked",
+		QuotaID:            active.ID,
+		SettlementMode:     pool.SettlementModeInstallments,
+		InstallmentTrigger: pool.InstallmentTriggerFixedDate,
+		MaxMonths:          1,
+		PrincipalBase:      1000,
+		WithheldAmount:     0,
+		SettlementAmount:   1000,
+		PolicyVersion:      "v1",
+		FirstDueOn:         "2030-02-01",
 	}
 	if _, err := tryExit(defaultExitInput); !errors.Is(err, collateral.ErrCollateralBlocked) {
 		t.Fatalf("exit with unresolved default error = %v, want ErrCollateralBlocked", err)

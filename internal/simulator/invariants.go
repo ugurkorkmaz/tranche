@@ -142,6 +142,57 @@ func verifyPeriod(ctx context.Context, db *pgxpool.Pool, input periodCheckInput)
 			Detail:  "close-period replay returned a different result",
 		}
 	}
+	var (
+		balances ledger.PoolAccountBalances
+		position liquidity.LiquidityPosition
+	)
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		ledgerTx, err := tx.Scoped(database.Ledger)
+		if err != nil {
+			return err
+		}
+		balances, err = ledger.PoolLedgerBalances(ctx, ledgerTx, input.closeInput.PoolID)
+		if err != nil {
+			return err
+		}
+		position, err = liquidity.GetLiquidityPosition(ctx, tx, input.closeInput.PoolID)
+		return err
+	})
+	if err != nil {
+		return checks, &InvariantFailure{
+			Period:  input.period,
+			Check:   "ledger_reconciliation",
+			Account: "pool_cash",
+			Detail:  fmt.Sprintf("load ledger balances: %v", err),
+		}
+	}
+	var expectedReserve, expectedBridge int64
+	if position.Reserve != nil {
+		expectedReserve = position.Reserve.AvailableAmount
+	}
+	for _, tranche := range position.BridgeTranches {
+		switch tranche.State {
+		case liquidity.BridgeTrancheStateDrawn,
+			liquidity.BridgeTrancheStatePartiallyRepaid,
+			liquidity.BridgeTrancheStateOverdueEscalated:
+			expectedBridge += tranche.OutstandingAmount
+		}
+	}
+	if balances.PoolCash != input.closeResult.ClosingCash ||
+		balances.ReserveBuffer != expectedReserve ||
+		balances.BridgePayable != expectedBridge {
+		return checks, &InvariantFailure{
+			Period:  input.period,
+			Check:   "ledger_reconciliation",
+			Account: "pool_cash",
+			Detail: fmt.Sprintf(
+				"pool_cash ledger=%d closing=%d reserve ledger=%d persisted=%d bridge ledger=%d outstanding=%d",
+				balances.PoolCash, input.closeResult.ClosingCash,
+				balances.ReserveBuffer, expectedReserve,
+				balances.BridgePayable, expectedBridge,
+			),
+		}
+	}
 	checks.idempotency = true
 	return checks, nil
 }

@@ -97,6 +97,8 @@ Tek PostgreSQL veritabanı kullanılır; ancak her modül kendi izole şemasına
 * `bridge_fee_expense` — Köprü kullanım maliyeti (politika kuralına göre ilgili tarafa yansıtılır)
 * `escrow_collateral` — Teminat/bloke izleme hesabı
 * `exit_settlement` — Erken çıkış, devir ve iade mutabakat hesabı
+* `opening_balance_equity` — Legacy havuzların onaylı açılış bakiye denkleştirme özkaynağı
+* `pool_retained_surplus` — Erken çıkışta rezerve aktarılan kesinti kaynaklı havuz dağıtılmamış fazlası
 
 ---
 
@@ -134,7 +136,7 @@ Tüm ince kurallar koda gömülmez; `cel-go` politikaları ve operasyonel parame
 * **İade tabanı:** Katılımcının ödediği ana para birikimi üzerinden hesaplanır; gerçekleşmemiş gelecek dönem taahhütleri iadeye girmez.
 * **Ödeme planı:** Hem **tek seferde (lump-sum)** hem de **taksitli** yapılabilir. Taksit planı; likidite-tetikli (havuz açıldıkça), sabit aylık takvimli veya üst vade sınırlı (`max_months`) karma modelde ayarlanır.
 * **Teslimat sonrası çıkış:** Teminat/bloke kapatma ve kalan borç tasfiyesi şartına bağlanır; teminat kapanmadan onay verilmez.
-* **Muhasebe izi:** Kesinti tutarı `pool_cash` içinde bırakılmaz; politikanın işaret ettiği ayrı kaleme (`reserve_buffer` veya `exit_settlement`) aktarılır.
+* **Muhasebe izi:** Kesinti tutarı `pool_cash` içinde bırakılmaz; onaylı dengeli kayıtla `reserve_buffer` ve `pool_retained_surplus` kalemlerine aktarılır ve operasyonel rezerv mevcudiyetini artırır. Gerçek toplu (lump-sum) ödeme akışı eklenene kadar `LUMP_SUM` çıkış talepleri reddedilir.
 
 ### 8.2 Kota Devri (`TRANSFER`)
 * **Koşullar ve miras:** Devreden kotanın borç/gecikme durumu ve devralanın uygunluğu CEL ile doğrulanır. `quota_id` korunur; `target_period` ve teslimat stratejisi politika izin veriyorsa aktarılır.

@@ -55,7 +55,7 @@ type openAPISpec struct {
 }
 
 func TestOpenAPISpecCoversProtoContracts(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "gen", "openapi", "tranche.swagger.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "api", "tranche.swagger.json"))
 	if err != nil {
 		t.Fatalf("read generated OpenAPI spec: %v", err)
 	}
@@ -156,7 +156,7 @@ func assertMutationBodyHasIdempotencyKey(
 }
 
 func TestOpenAPISpecDocumentsEveryDefinition(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "gen", "openapi", "tranche.swagger.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "api", "tranche.swagger.json"))
 	if err != nil {
 		t.Fatalf("read generated OpenAPI spec: %v", err)
 	}

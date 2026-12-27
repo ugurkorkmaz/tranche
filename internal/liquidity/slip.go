@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/ugurkorkmaz/tranche/internal/database"
 )
 
@@ -140,7 +142,7 @@ func insertSlipEvent(ctx context.Context, liquidityTx *database.ModuleTx, event 
 	return inserted, nil
 }
 
-func scanSlipEvent(row rowScanner) (SlipEvent, error) {
+func scanSlipEvent(row pgx.Row) (SlipEvent, error) {
 	var event SlipEvent
 	err := row.Scan(
 		&event.ID,

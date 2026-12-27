@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/ugurkorkmaz/tranche/internal/database"
 )
 
@@ -166,7 +168,7 @@ func ListAllocations(ctx context.Context, tx *database.Tx, input ListAllocations
 	return allocations, nil
 }
 
-func scanQuotaRow(row rowScanner) (Quota, error) {
+func scanQuotaRow(row pgx.Row) (Quota, error) {
 	var quota Quota
 	err := row.Scan(
 		&quota.ID,

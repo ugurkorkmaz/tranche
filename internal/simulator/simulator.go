@@ -2,6 +2,7 @@ package simulator
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -34,44 +35,46 @@ const (
 
 // Totals summarizes deterministic event and cash totals for a run.
 type Totals struct {
-	Payments        int   `json:"payments"`
-	DelayedPayments int   `json:"delayed_payments"`
-	EarlyExits      int   `json:"early_exits"`
-	Transfers       int   `json:"transfers"`
-	Revisions       int   `json:"revisions"`
-	Draws           int   `json:"draws"`
-	Allocations     int   `json:"allocations"`
-	CashIn          int64 `json:"cash_in"`
-	ExitsPaid       int64 `json:"exits_paid"`
-	ReserveUsed     int64 `json:"reserve_used"`
-	ReserveRefilled int64 `json:"reserve_refilled"`
-	BridgeDrawn     int64 `json:"bridge_drawn"`
-	BridgeRepaid    int64 `json:"bridge_repaid"`
-	BridgeFeesPaid  int64 `json:"bridge_fees_paid"`
-	Payouts         int64 `json:"payouts"`
+	Payments              int   `json:"payments"`
+	DelayedPayments       int   `json:"delayed_payments"`
+	EarlyExits            int   `json:"early_exits"`
+	Transfers             int   `json:"transfers"`
+	Revisions             int   `json:"revisions"`
+	Draws                 int   `json:"draws"`
+	Allocations           int   `json:"allocations"`
+	CashIn                int64 `json:"cash_in"`
+	ExitsPaid             int64 `json:"exits_paid"`
+	ReserveUsed           int64 `json:"reserve_used"`
+	ReserveRefilled       int64 `json:"reserve_refilled"`
+	BridgeDrawn           int64 `json:"bridge_drawn"`
+	BridgeRepaid          int64 `json:"bridge_repaid"`
+	BridgeFeesPaid        int64 `json:"bridge_fees_paid"`
+	Payouts               int64 `json:"payouts"`
+	ExitWithheldToReserve int64 `json:"exit_withheld_to_reserve"`
 }
 
 // PeriodReport is the deterministic result of one simulated period close.
 type PeriodReport struct {
-	Period               int32 `json:"period"`
-	Payments             int   `json:"payments"`
-	DelayedPayments      int   `json:"delayed_payments"`
-	OpeningCash          int64 `json:"opening_cash"`
-	CashIn               int64 `json:"cash_in"`
-	ExitsPaid            int64 `json:"exits_paid"`
-	ReserveUsed          int64 `json:"reserve_used"`
-	ReserveRefilled      int64 `json:"reserve_refilled"`
-	BridgeDrawn          int64 `json:"bridge_drawn"`
-	BridgeRepaid         int64 `json:"bridge_repaid"`
-	BridgeFeesPaid       int64 `json:"bridge_fees_paid"`
-	Payouts              int64 `json:"payouts"`
-	ClosingCash          int64 `json:"closing_cash"`
-	FundedAllocations    int   `json:"funded_allocations"`
-	SlippedAllocations   int   `json:"slipped_allocations"`
-	HeldAllocations      int   `json:"held_allocations"`
-	ConservationBalanced bool  `json:"conservation_balanced"`
-	LedgerBalanced       bool  `json:"ledger_balanced"`
-	IdempotencyVerified  bool  `json:"idempotency_verified"`
+	Period                int32 `json:"period"`
+	Payments              int   `json:"payments"`
+	DelayedPayments       int   `json:"delayed_payments"`
+	OpeningCash           int64 `json:"opening_cash"`
+	CashIn                int64 `json:"cash_in"`
+	ExitsPaid             int64 `json:"exits_paid"`
+	ExitWithheldToReserve int64 `json:"exit_withheld_to_reserve"`
+	ReserveUsed           int64 `json:"reserve_used"`
+	ReserveRefilled       int64 `json:"reserve_refilled"`
+	BridgeDrawn           int64 `json:"bridge_drawn"`
+	BridgeRepaid          int64 `json:"bridge_repaid"`
+	BridgeFeesPaid        int64 `json:"bridge_fees_paid"`
+	Payouts               int64 `json:"payouts"`
+	ClosingCash           int64 `json:"closing_cash"`
+	FundedAllocations     int   `json:"funded_allocations"`
+	SlippedAllocations    int   `json:"slipped_allocations"`
+	HeldAllocations       int   `json:"held_allocations"`
+	ConservationBalanced  bool  `json:"conservation_balanced"`
+	LedgerBalanced        bool  `json:"ledger_balanced"`
+	IdempotencyVerified   bool  `json:"idempotency_verified"`
 }
 
 // Report is the deterministic output of one simulation run.
@@ -174,6 +177,9 @@ type simState struct {
 	bridgeCap     int64
 	bridgeFeeBps  int32
 	splitCount    int32
+	engine        *policy.Engine
+	gate          collateral.Gate
+	actor         policy.Actor
 	quotas        []*simQuota
 	quotaByID     map[string]*simQuota
 	plan          scenarioPlan
@@ -356,6 +362,9 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 	gate := collateral.NewGate()
 	state := &simState{
 		options:       options,
+		engine:        engine,
+		gate:          gate,
+		actor:         policy.Actor{Subject: "simulator", Roles: []string{"operator"}},
 		campaign:      campaign,
 		token:         token,
 		currency:      currency,
@@ -398,6 +407,9 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 		return Report{}, fmt.Errorf("simulator: activate pool: %w", err)
 	}
 	state.poolID = createdPool.ID
+	if err := state.setupPolicyFixture(ctx, db, engine); err != nil {
+		return Report{}, err
+	}
 
 	// Create and activate one quota for every synthetic participant.
 	for _, profile := range profiles {
@@ -430,6 +442,34 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 			return err
 		}); err != nil {
 			return Report{}, fmt.Errorf("simulator: activate quota %s: %w", profile.QuotaNo, err)
+		}
+		if strategy == pool.DeliveryStrategyAccelerated || strategy == pool.DeliveryStrategyRevised {
+			if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+				created, err := collateral.CreateCollateral(ctx, tx, collateral.CreateCollateralInput{
+					IdempotencyKey: token + ":collateral:" + profile.QuotaNo,
+					QuotaID:        quota.ID,
+					ParticipantID:  quota.ParticipantID,
+					CollateralType: "CASH",
+					Description:    "Simulation delivery collateral",
+					Currency:       currency,
+					Scale:          scale,
+					AppraisedValue: quota.TargetAmount,
+					PolicyVersion:  policyVersion,
+				})
+				if err != nil {
+					return err
+				}
+				_, err = collateral.CreateLien(ctx, tx, collateral.CreateLienInput{
+					IdempotencyKey: token + ":lien:" + profile.QuotaNo,
+					CollateralID:   created.ID,
+					PoolID:         state.poolID,
+					Priority:       1,
+					Amount:         quota.TargetAmount,
+				})
+				return err
+			}); err != nil {
+				return Report{}, fmt.Errorf("simulator: quota %s collateral fixture: %w", profile.QuotaNo, err)
+			}
 		}
 		simQ := &simQuota{
 			profile:           profile,
@@ -517,7 +557,6 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 		}
 
 		var (
-			cashIn       int64
 			firstPayment *paymentReplay
 			payments     int
 			delayed      int
@@ -549,7 +588,6 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 			}
 			quota.state = result.Quota.State
 			quota.paidAmount = result.Quota.PaidAmount
-			cashIn += result.Payment.Amount
 			payments++
 			if firstPayment == nil {
 				firstPayment = &paymentReplay{
@@ -561,10 +599,8 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 		}
 		periodReport.Payments = payments
 		periodReport.DelayedPayments = delayed
-		periodReport.CashIn = cashIn
 		state.totals.Payments += payments
 		state.totals.DelayedPayments += delayed
-		state.totals.CashIn += cashIn
 
 		if periodInList(state.plan.deliveryPeriods, period) {
 			if err := state.createDelivery(ctx, db, period); err != nil {
@@ -579,9 +615,6 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 			Currency:         currency,
 			Scale:            scale,
 			PolicyVersion:    policyVersion,
-			OpeningCash:      state.openingCash,
-			CashIn:           cashIn,
-			ExitsPaid:        periodReport.ExitsPaid,
 			SlipDeltaPeriods: slipDeltaPeriods,
 			MaxSlipCount:     defaultMaxSlip,
 			FacilityID:       state.facilityID,
@@ -595,6 +628,10 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 		}); err != nil {
 			return state.report(), fmt.Errorf("simulator: period %d close: %w", period, err)
 		}
+		periodReport.OpeningCash = closeResult.OpeningCash
+		periodReport.CashIn = closeResult.CashIn
+		periodReport.ExitsPaid = closeResult.ExitsPaid
+		periodReport.ExitWithheldToReserve = closeResult.ExitWithheldToReserve
 		periodReport.ClosingCash = closeResult.ClosingCash
 		periodReport.ReserveUsed = closeResult.ReserveUsed
 		periodReport.ReserveRefilled = closeResult.ReserveRefilled
@@ -605,7 +642,9 @@ func execute(ctx context.Context, db *pgxpool.Pool, options Options, token strin
 		periodReport.FundedAllocations = len(closeResult.Funded)
 		periodReport.SlippedAllocations = len(closeResult.Slipped)
 		periodReport.HeldAllocations = len(closeResult.Held)
-		state.totals.ExitsPaid += periodReport.ExitsPaid
+		state.totals.CashIn += closeResult.CashIn
+		state.totals.ExitsPaid += closeResult.ExitsPaid
+		state.totals.ExitWithheldToReserve += closeResult.ExitWithheldToReserve
 		state.totals.ReserveUsed += closeResult.ReserveUsed
 		state.totals.ReserveRefilled += closeResult.ReserveRefilled
 		state.totals.BridgeDrawn += closeResult.BridgeDrawn
@@ -696,21 +735,25 @@ func (s *simState) applyPeriodEvents(
 			return fmt.Errorf("simulator: early exit quota %s has no paid principal", quota.quotaNo)
 		}
 		if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-			if _, err := pool.RequestExit(ctx, tx, gate, pool.RequestExitInput{
-				IdempotencyKey:   s.token + ":exit:" + quota.quotaNo,
-				QuotaID:          quota.id,
-				SettlementMode:   pool.SettlementModeLumpSum,
-				PrincipalBase:    quota.paidAmount,
-				WithheldAmount:   0,
-				SettlementAmount: quota.paidAmount,
-				PolicyVersion:    quota.policyVersion,
-			}); err != nil {
+			exit, err := pool.RequestExit(ctx, tx, gate, pool.RequestExitInput{
+				IdempotencyKey:     s.token + ":exit:" + quota.quotaNo,
+				QuotaID:            quota.id,
+				SettlementMode:     pool.SettlementModeInstallments,
+				InstallmentTrigger: pool.InstallmentTriggerFixedDate,
+				MaxMonths:          1,
+				PrincipalBase:      quota.paidAmount,
+				WithheldAmount:     0,
+				SettlementAmount:   quota.paidAmount,
+				PolicyVersion:      quota.policyVersion,
+				FirstDueOn:         s.options.StartsOn,
+			})
+			if err != nil {
 				return err
 			}
-			_, err := pool.TransitionQuotaState(ctx, tx, pool.QuotaTransitionInput{
-				IdempotencyKey: s.token + ":exit-state:" + quota.quotaNo,
-				QuotaID:        quota.id,
-				TargetState:    pool.QuotaStateEarlyExitSettled,
+			_, err = pool.SettleExitInstallment(ctx, tx, pool.SettleExitInstallmentInput{
+				IdempotencyKey: s.token + ":exit-settle:" + quota.quotaNo,
+				ExitID:         exit.ID,
+				InstallmentNo:  1,
 			})
 			return err
 		}); err != nil {
@@ -718,7 +761,6 @@ func (s *simState) applyPeriodEvents(
 		}
 		quota.exited = true
 		quota.state = pool.QuotaStateEarlyExitSettled
-		periodReport.ExitsPaid += quota.paidAmount
 		s.totals.EarlyExits++
 	}
 	if s.plan.transfer && s.plan.transferIndex >= 0 {
@@ -731,6 +773,7 @@ func (s *simState) applyPeriodEvents(
 				ToParticipantID: toParticipantID,
 				TransferFee:     0,
 				FeePayer:        pool.FeePayerNone,
+				Actor:           s.actor,
 			})
 			if err == nil {
 				quota.participantID = result.Quota.ParticipantID
@@ -754,6 +797,7 @@ func (s *simState) applyPeriodEvents(
 				NewTargetAmount:      newTarget,
 				NewInstallmentAmount: quota.installmentAmount,
 				NewTermMonths:        newTerm,
+				Actor:                s.actor,
 			})
 			if err == nil {
 				quota.targetAmount = result.Quota.TargetAmount
@@ -766,6 +810,82 @@ func (s *simState) applyPeriodEvents(
 			return fmt.Errorf("simulator: period %d revise %s: %w", period, quota.quotaNo, err)
 		}
 		s.totals.Revisions++
+	}
+	return nil
+}
+
+func (s *simState) setupPolicyFixture(ctx context.Context, db *pgxpool.Pool, engine *policy.Engine) error {
+	keySeed := sha256.Sum256([]byte(s.token + ":policy-signing-key"))
+	privateKey := ed25519.NewKeyFromSeed(keySeed[:])
+	publicKey := privateKey.Public().(ed25519.PublicKey)
+	signingKeyID := "sim-key-" + s.token
+	policyKey := "sim.guard." + s.token
+	expression := `actor.subject == "simulator" && (mutation.operation == "ALLOCATION" || mutation.operation == "REVISION" || mutation.operation == "TRANSFER")`
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		if _, err := policy.RegisterSigningKey(ctx, tx, policy.RegisterSigningKeyInput{
+			IdempotencyKey: s.token + ":sim-policy-key",
+			ID:             signingKeyID,
+			Algorithm:      "ed25519",
+			PublicKey:      publicKey,
+		}); err != nil {
+			return err
+		}
+		if _, err := policy.CreatePolicy(ctx, tx, policy.CreatePolicyInput{
+			IdempotencyKey: s.token + ":sim-policy",
+			PolicyKey:      policyKey,
+			Name:           "Simulation bound policy",
+		}); err != nil {
+			return err
+		}
+		version, err := policy.CreatePolicyVersion(ctx, tx, engine, policy.CreatePolicyVersionInput{
+			IdempotencyKey:     s.token + ":sim-policy-version",
+			PolicyKey:          policyKey,
+			Version:            1,
+			Expression:         expression,
+			InputSchemaVersion: policy.ContextSchemaVersionV2,
+		})
+		if err != nil {
+			return err
+		}
+		payload, err := policy.CanonicalSnapshotPayload(
+			policyKey, version.Version, version.Expression,
+			version.InputSchemaVersion, version.Checksum,
+		)
+		if err != nil {
+			return err
+		}
+		digest := sha256.Sum256(payload)
+		if _, err := policy.ActivatePolicyVersion(ctx, tx, policy.ActivatePolicyVersionInput{
+			IdempotencyKey: s.token + ":sim-policy-activate",
+			PolicyKey:      policyKey,
+			Version:        version.Version,
+			Snapshot: policy.SignedSnapshot{
+				Payload:            payload,
+				PayloadChecksum:    digest[:],
+				SignatureAlgorithm: "ed25519",
+				SigningKeyID:       signingKeyID,
+				Signature:          ed25519.Sign(privateKey, payload),
+				SignedAt:           time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC),
+			},
+		}); err != nil {
+			return err
+		}
+		for _, operation := range []string{
+			policy.OperationAllocation, policy.OperationRevision, policy.OperationTransfer,
+		} {
+			if _, err := policy.SetPolicyBinding(ctx, tx, policy.SetPolicyBindingInput{
+				IdempotencyKey:  s.token + ":sim-policy-bind:" + operation,
+				PoolID:          s.poolID,
+				Operation:       operation,
+				PolicyVersionID: version.ID,
+				BoundBy:         "simulator",
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("simulator: setup bound policy fixture: %w", err)
 	}
 	return nil
 }
@@ -894,9 +1014,10 @@ func (s *simState) createDelivery(ctx context.Context, db *pgxpool.Pool, period 
 		IdempotencyKey: s.token + ":allocation:" + fmt.Sprintf("%d", period),
 		Plan:           plan,
 		DrawEntryID:    drawEntryID,
+		Actor:          s.actor,
 	}
 	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
-		_, err := pool.CreateAllocation(ctx, tx, allocationInput)
+		_, err := pool.CreateAllocation(ctx, tx, s.engine, s.gate, allocationInput)
 		return err
 	}); err != nil {
 		return fmt.Errorf("simulator: period %d create allocation: %w", period, err)

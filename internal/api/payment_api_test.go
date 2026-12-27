@@ -12,10 +12,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	ledgerv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/ledger/v1"
-	poolv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/pool/v1"
 	"github.com/ugurkorkmaz/tranche/internal/api"
+	commonv1 "github.com/ugurkorkmaz/tranche/internal/contracts/common/v1"
+	ledgerv1 "github.com/ugurkorkmaz/tranche/internal/contracts/ledger/v1"
+	poolv1 "github.com/ugurkorkmaz/tranche/internal/contracts/pool/v1"
 )
 
 func TestQuotaPaymentAndEarlyExitAPI(t *testing.T) {
@@ -164,11 +164,13 @@ func TestQuotaPaymentAndEarlyExitAPI(t *testing.T) {
 
 	exitResponse, err := poolClient.RequestExit(ctx, &poolv1.RequestExitRequest{
 		QuotaId: quotaID, IdempotencyKey: "pay-api-exit-1",
-		SettlementMode:   poolv1.SettlementMode_SETTLEMENT_MODE_LUMP_SUM,
-		PrincipalBase:    &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 2000},
-		WithheldAmount:   &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 0},
-		SettlementAmount: &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 2000},
-		PolicyVersion:    "v1",
+		SettlementMode:     poolv1.SettlementMode_SETTLEMENT_MODE_INSTALLMENTS,
+		InstallmentTrigger: poolv1.InstallmentTrigger_INSTALLMENT_TRIGGER_FIXED_DATE,
+		MaxMonths:          1,
+		PrincipalBase:      &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 2000},
+		WithheldAmount:     &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 0},
+		SettlementAmount:   &commonv1.Money{Currency: "TRY", Scale: 2, Amount: 2000},
+		PolicyVersion:      "v1",
 	})
 	if err != nil {
 		t.Fatalf("request early exit after payments: %v", err)

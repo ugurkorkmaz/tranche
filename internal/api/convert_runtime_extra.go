@@ -3,7 +3,7 @@ package api
 import (
 	"encoding/json"
 
-	runtimev1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/runtime/v1"
+	runtimev1 "github.com/ugurkorkmaz/tranche/internal/contracts/runtime/v1"
 	runtimepkg "github.com/ugurkorkmaz/tranche/internal/runtime"
 )
 

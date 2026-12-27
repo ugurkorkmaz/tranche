@@ -4,17 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ugurkorkmaz/tranche/internal/collateral"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/ledger"
+	"github.com/ugurkorkmaz/tranche/internal/testutil"
 )
 
 const (
@@ -749,57 +748,195 @@ func TestLiensAndRelease(t *testing.T) {
 	})
 }
 
-func openCollateralTestPool(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool) {
-	t.Helper()
-
-	dsn := os.Getenv("TRANCHE_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skipf("TRANCHE_TEST_DATABASE_URL is not set; skipping PostgreSQL integration tests")
-	}
+func TestValuationRejectsStaleAndBelowLiens(t *testing.T) {
+	db, _ := openCollateralTestPool(t)
 	ctx := context.Background()
 
-	adminPool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("create admin pool: %v", err)
-	}
-	t.Cleanup(adminPool.Close)
-	if err := adminPool.Ping(ctx); err != nil {
-		t.Fatalf("ping admin pool: %v", err)
+	collateralID, _ := createDefaultTestCollateral(t, ctx, db, testQuotaA, 10000, 6000)
+	record := func(key string, amount int64, valuedAt time.Time) error {
+		return database.WithTx(ctx, db, func(tx *database.Tx) error {
+			_, err := collateral.RecordValuation(ctx, tx, collateral.RecordValuationInput{
+				IdempotencyKey: key,
+				CollateralID:   collateralID,
+				Currency:       "TRY",
+				Scale:          2,
+				AppraisedValue: amount,
+				Source:         "appraiser-a",
+				ValuedAt:       valuedAt,
+			})
+			return err
+		})
 	}
 
-	dbName := fmt.Sprintf("tranche_collateral_test_%d", time.Now().UnixNano())
-	quotedDB := pgx.Identifier{dbName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDB); err != nil {
-		t.Fatalf("create test database: %v", err)
+	latest := time.Date(2030, 2, 1, 0, 0, 0, 0, time.UTC)
+	if err := record("valuation-latest", 9000, latest); err != nil {
+		t.Fatalf("record latest valuation: %v", err)
 	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := adminPool.Exec(cleanupCtx, `
-			SELECT pg_terminate_backend(pid)
-			FROM pg_stat_activity
-			WHERE datname = $1 AND pid <> pg_backend_pid()`, dbName); err != nil {
-			t.Errorf("terminate test database connections: %v", err)
-			return
-		}
-		if _, err := adminPool.Exec(cleanupCtx, "DROP DATABASE IF EXISTS "+quotedDB); err != nil {
-			t.Errorf("drop test database: %v", err)
-		}
+
+	stale := latest.Add(-24 * time.Hour)
+	if err := record("valuation-stale", 9000, stale); !errors.Is(err, collateral.ErrInvalidInput) {
+		t.Fatalf("stale valuation error = %v, want ErrInvalidInput", err)
+	}
+	assertCollateralCount(t, ctx, db, "stale valuation idempotency rows", 0,
+		`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = $2`,
+		collateral.ScopeRecordValuation, "valuation-stale")
+
+	newer := latest.Add(24 * time.Hour)
+	if err := record("valuation-below-liens", 5999, newer); !errors.Is(err, collateral.ErrLienExceedsValue) {
+		t.Fatalf("below-lien valuation error = %v, want ErrLienExceedsValue", err)
+	}
+	assertCollateralCount(t, ctx, db, "below-lien valuation idempotency rows", 0,
+		`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = $2`,
+		collateral.ScopeRecordValuation, "valuation-below-liens")
+
+	if err := record("valuation-at-liens", 6000, newer); err != nil {
+		t.Fatalf("valuation equal to active liens: %v", err)
+	}
+	loaded := mustGetDefaultTestCollateral(t, ctx, db, collateralID)
+	if loaded.AppraisedValue != 6000 {
+		t.Errorf("collateral appraised value = %d, want 6000", loaded.AppraisedValue)
+	}
+}
+
+func TestReleasesBlockedByOpenDefault(t *testing.T) {
+	db, _ := openCollateralTestPool(t)
+	ctx := context.Background()
+
+	collateralID, lienID := createDefaultTestCollateral(t, ctx, db, testQuotaA, 10000, 4000)
+	var opened collateral.Default
+	err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		opened, err = collateral.OpenDefault(ctx, tx, collateral.OpenDefaultInput{
+			IdempotencyKey: "release-default-open",
+			QuotaID:        testQuotaA,
+			CollateralID:   collateralID,
+			Currency:       "TRY",
+			Scale:          2,
+			MissedAmount:   1000,
+			PolicyVersion:  "v1",
+		})
+		return err
 	})
+	if err != nil {
+		t.Fatalf("open default: %v", err)
+	}
 
-	cfg, err := pgxpool.ParseConfig(dsn)
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := collateral.ReleaseLien(ctx, tx, collateral.ReleaseLienInput{
+			IdempotencyKey: "release-lien-open-default",
+			LienID:         lienID,
+		})
+		return err
+	})
+	if !errors.Is(err, collateral.ErrCollateralBlocked) {
+		t.Fatalf("release lien during default error = %v, want ErrCollateralBlocked", err)
+	}
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := collateral.ReleaseCollateral(ctx, tx, collateral.ReleaseCollateralInput{
+			IdempotencyKey: "release-collateral-open-default",
+			CollateralID:   collateralID,
+		})
+		return err
+	})
+	if !errors.Is(err, collateral.ErrCollateralBlocked) {
+		t.Fatalf("release collateral during default error = %v, want ErrCollateralBlocked", err)
+	}
+	if lien := mustGetDefaultTestLien(t, ctx, db, lienID); lien.Status != collateral.LienStatusActive {
+		t.Errorf("lien during default = %+v, want ACTIVE", lien)
+	}
+	if item := mustGetDefaultTestCollateral(t, ctx, db, collateralID); item.State != collateral.StateDefaultTriggered {
+		t.Errorf("collateral during default = %+v, want DEFAULT_TRIGGERED", item)
+	}
+
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := collateral.RecordDefaultAction(ctx, tx, collateral.RecordDefaultActionInput{
+			IdempotencyKey: "release-default-resolve",
+			DefaultID:      opened.ID,
+			ActionType:     collateral.ActionTypeResolution,
+			ActorRef:       "ops-1",
+			PolicyVersion:  "v1",
+		})
+		return err
+	})
 	if err != nil {
-		t.Fatalf("parse test database URL: %v", err)
+		t.Fatalf("resolve default: %v", err)
 	}
-	cfg.ConnConfig.Database = dbName
-	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := collateral.ReleaseLien(ctx, tx, collateral.ReleaseLienInput{
+			IdempotencyKey: "release-lien-after-default",
+			LienID:         lienID,
+		})
+		return err
+	})
 	if err != nil {
-		t.Fatalf("create test pool: %v", err)
+		t.Fatalf("release lien after default resolved: %v", err)
 	}
-	t.Cleanup(db.Close)
-	if err := db.Ping(ctx); err != nil {
-		t.Fatalf("ping test pool: %v", err)
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := collateral.ReleaseCollateral(ctx, tx, collateral.ReleaseCollateralInput{
+			IdempotencyKey: "release-collateral-after-default",
+			CollateralID:   collateralID,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("release collateral after default resolved: %v", err)
 	}
+
+	otherCollateralID, _ := createDefaultTestCollateral(t, ctx, db, testQuotaB, 8000, 0)
+	var quotaDefault collateral.Default
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		quotaDefault, err = collateral.OpenDefault(ctx, tx, collateral.OpenDefaultInput{
+			IdempotencyKey: "release-quota-default-open",
+			QuotaID:        testQuotaB,
+			Currency:       "TRY",
+			Scale:          2,
+			MissedAmount:   500,
+			PolicyVersion:  "v1",
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("open quota default: %v", err)
+	}
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := collateral.ReleaseCollateral(ctx, tx, collateral.ReleaseCollateralInput{
+			IdempotencyKey: "release-collateral-quota-default",
+			CollateralID:   otherCollateralID,
+		})
+		return err
+	})
+	if !errors.Is(err, collateral.ErrCollateralBlocked) {
+		t.Fatalf("release pledged collateral with quota default error = %v, want ErrCollateralBlocked", err)
+	}
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := collateral.RecordDefaultAction(ctx, tx, collateral.RecordDefaultActionInput{
+			IdempotencyKey: "release-quota-default-resolve",
+			DefaultID:      quotaDefault.ID,
+			ActionType:     collateral.ActionTypeResolution,
+			ActorRef:       "ops-1",
+			PolicyVersion:  "v1",
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("resolve quota default: %v", err)
+	}
+	err = database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := collateral.ReleaseCollateral(ctx, tx, collateral.ReleaseCollateralInput{
+			IdempotencyKey: "release-collateral-quota-default-resolved",
+			CollateralID:   otherCollateralID,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("release collateral after quota default resolved: %v", err)
+	}
+}
+
+func openCollateralTestPool(t *testing.T) (*pgxpool.Pool, *pgxpool.Pool) {
+	t.Helper()
+	db, adminPool := testutil.OpenTestDB(t, "tranche_collateral_test_")
+	ctx := context.Background()
 	if _, err := database.Migrate(ctx, db); err != nil {
 		t.Fatalf("run migrations: %v", err)
 	}

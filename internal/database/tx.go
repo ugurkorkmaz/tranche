@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -134,4 +135,11 @@ type errorRow struct {
 
 func (r errorRow) Scan(dest ...any) error {
 	return r.err
+}
+
+// IsUniqueViolation reports whether err is or wraps a PostgreSQL unique
+// violation (SQLSTATE 23505).
+func IsUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }

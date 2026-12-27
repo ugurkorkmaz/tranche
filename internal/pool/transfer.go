@@ -10,8 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	commonv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/common/v1"
-	policyv1 "github.com/ugurkorkmaz/tranche/gen/go/tranche/policy/v1"
+	policyv1 "github.com/ugurkorkmaz/tranche/internal/contracts/policy/v1"
 	"github.com/ugurkorkmaz/tranche/internal/database"
 	"github.com/ugurkorkmaz/tranche/internal/policy"
 )
@@ -64,11 +63,14 @@ type Transfer struct {
 
 // TransferQuotaInput transfers one quota to a new participant.
 type TransferQuotaInput struct {
-	IdempotencyKey     string
-	QuotaID            string
-	ToParticipantID    string
-	TransferFee        int64
-	FeePayer           string
+	IdempotencyKey  string
+	QuotaID         string
+	ToParticipantID string
+	TransferFee     int64
+	FeePayer        string
+	Actor           policy.Actor
+	// Deprecated and ignored: caller-selected policy, cash, liquidity, and
+	// clock fields are never authoritative.
 	PolicyKey          string
 	PolicyVersion      int32
 	InputSchemaVersion string
@@ -107,6 +109,9 @@ func TransferQuota(
 	if gate == nil {
 		return TransferQuotaResult{}, fmt.Errorf("%w: collateral gate is required", ErrInvalidInput)
 	}
+	if engine == nil {
+		return TransferQuotaResult{}, fmt.Errorf("%w: policy engine is required", ErrInvalidInput)
+	}
 	key, err := validateIdempotencyKey(input.IdempotencyKey)
 	if err != nil {
 		return TransferQuotaResult{}, err
@@ -139,62 +144,20 @@ func TransferQuota(
 	default:
 		return TransferQuotaResult{}, fmt.Errorf("%w: invalid fee_payer %q", ErrInvalidTransfer, feePayer)
 	}
-	if input.AvailablePoolCash < 0 {
-		return TransferQuotaResult{}, fmt.Errorf("%w: available pool cash must not be negative", ErrInvalidInput)
-	}
-	policyKey := strings.TrimSpace(input.PolicyKey)
-	if (policyKey == "") != (input.PolicyVersion <= 0) {
-		return TransferQuotaResult{}, fmt.Errorf(
-			"%w: policy_key and positive policy version must be supplied together", ErrInvalidTransfer,
-		)
-	}
-	inputSchemaVersion := strings.TrimSpace(input.InputSchemaVersion)
-	if policyKey != "" {
-		if engine == nil {
-			return TransferQuotaResult{}, fmt.Errorf("%w: policy engine is required", ErrInvalidInput)
-		}
-		if inputSchemaVersion == "" {
-			inputSchemaVersion = policy.ContextSchemaVersion
-		}
-		if inputSchemaVersion != policy.ContextSchemaVersion {
-			return TransferQuotaResult{}, fmt.Errorf(
-				"%w: input_schema_version %q is not supported", ErrInvalidInput, inputSchemaVersion,
-			)
-		}
-	} else {
-		inputSchemaVersion = ""
-	}
-	liquidityDigest, err := optionalProtoDigest(input.Liquidity)
-	if err != nil {
-		return TransferQuotaResult{}, err
-	}
-	clockDigest, err := optionalProtoDigest(input.Clock)
-	if err != nil {
-		return TransferQuotaResult{}, err
-	}
+	actor := normalizePolicyActor(input.Actor)
 
 	claim, err := claimCommand(ctx, ledgerTx, ScopeTransferQuota, key, struct {
-		QuotaID            string `json:"quota_id"`
-		ToParticipantID    string `json:"to_participant_id"`
-		TransferFee        int64  `json:"transfer_fee"`
-		FeePayer           string `json:"fee_payer"`
-		PolicyKey          string `json:"policy_key,omitempty"`
-		PolicyVersion      int32  `json:"policy_version,omitempty"`
-		InputSchemaVersion string `json:"input_schema_version,omitempty"`
-		AvailablePoolCash  int64  `json:"available_pool_cash"`
-		LiquidityDigest    []byte `json:"liquidity_digest,omitempty"`
-		ClockDigest        []byte `json:"clock_digest,omitempty"`
+		QuotaID         string `json:"quota_id"`
+		ToParticipantID string `json:"to_participant_id"`
+		TransferFee     int64  `json:"transfer_fee"`
+		FeePayer        string `json:"fee_payer"`
+		ActorSubject    string `json:"actor_subject"`
 	}{
-		QuotaID:            quotaID,
-		ToParticipantID:    toParticipantID,
-		TransferFee:        input.TransferFee,
-		FeePayer:           feePayer,
-		PolicyKey:          policyKey,
-		PolicyVersion:      input.PolicyVersion,
-		InputSchemaVersion: inputSchemaVersion,
-		AvailablePoolCash:  input.AvailablePoolCash,
-		LiquidityDigest:    liquidityDigest,
-		ClockDigest:        clockDigest,
+		QuotaID:         quotaID,
+		ToParticipantID: toParticipantID,
+		TransferFee:     input.TransferFee,
+		FeePayer:        feePayer,
+		ActorSubject:    actor.Subject,
 	})
 	if err != nil {
 		return TransferQuotaResult{}, err
@@ -208,9 +171,20 @@ func TransferQuota(
 		return result, nil
 	}
 
+	poolID, err := poolIDForQuota(ctx, poolTx, quotaID)
+	if err != nil {
+		return TransferQuotaResult{}, err
+	}
+	parentPool, poolLedger, err := lockPoolForCommand(ctx, poolTx, ledgerTx, poolID)
+	if err != nil {
+		return TransferQuotaResult{}, err
+	}
 	quota, err := loadQuota(ctx, poolTx, quotaID, true)
 	if err != nil {
 		return TransferQuotaResult{}, err
+	}
+	if parentPool.Status != PoolStatusActive {
+		return TransferQuotaResult{}, fmt.Errorf("%w: pool %s is %s", ErrPoolNotActive, parentPool.ID, parentPool.Status)
 	}
 	if quota.ParticipantID == toParticipantID {
 		return TransferQuotaResult{}, fmt.Errorf(
@@ -221,10 +195,6 @@ func TransferQuota(
 		return TransferQuotaResult{}, fmt.Errorf(
 			"%w: quota %s in state %s cannot be transferred", ErrInvalidTransition, quota.ID, quota.State,
 		)
-	}
-	parentPool, err := loadPool(ctx, poolTx, quota.PoolID, false)
-	if err != nil {
-		return TransferQuotaResult{}, err
 	}
 	var openTransfer bool
 	if err := poolTx.QueryRow(ctx, `
@@ -239,48 +209,22 @@ func TransferQuota(
 		return TransferQuotaResult{}, fmt.Errorf("%w: %s", ErrTransferInProgress, quota.ID)
 	}
 
-	policyVersionLabel := quota.PolicyVersion
-	evaluationTraceID := ""
-	if policyKey != "" {
-		evalContext := &policyv1.EvalContext{
-			Pool: &policyv1.EvalPoolContext{
-				PoolId:            parentPool.ID,
-				Currency:          &commonv1.CurrencySpec{Currency: parentPool.Currency, Scale: parentPool.Scale},
-				DeliveryStrategy:  parentPool.DeliveryStrategy,
-				AvailablePoolCash: poolMoney(parentPool.Currency, parentPool.Scale, input.AvailablePoolCash),
-			},
-			Quota: &policyv1.EvalQuotaContext{
-				QuotaId:           quota.ID,
-				PoolId:            quota.PoolID,
-				ParticipantId:     quota.ParticipantID,
-				State:             quota.State,
-				TargetAmount:      poolMoney(quota.Currency, quota.Scale, quota.TargetAmount),
-				PaidAmount:        poolMoney(quota.Currency, quota.Scale, quota.PaidAmount),
-				InstallmentAmount: poolMoney(quota.Currency, quota.Scale, quota.InstallmentAmount),
-				InstallmentCount:  quota.InstallmentCount,
-				TargetPeriod:      quota.TargetPeriod,
-			},
-			Liquidity: input.Liquidity,
-			Clock:     input.Clock,
-		}
-		evaluation, err := policy.EvaluatePolicyInCommand(ctx, tx, engine, policy.EvalCommandInput{
-			PolicyKey:          policyKey,
-			Version:            input.PolicyVersion,
-			InputSchemaVersion: inputSchemaVersion,
-			Context:            evalContext,
-		})
-		if err != nil {
-			return TransferQuotaResult{}, err
-		}
-		if !evaluation.Result {
-			return TransferQuotaResult{}, fmt.Errorf("%w: %s", ErrPolicyRejected, evaluation.PolicyVersion)
-		}
-		policyVersionLabel = evaluation.PolicyVersion
-		evaluationTraceID = evaluation.TraceID
+	evaluation, err := evaluateBoundMutation(ctx, tx, engine, actor, policy.OperationTransfer, poolLedger.OpenPeriod, parentPool, quota,
+		&policyv1.EvalMutationContext{
+			Operation:       policy.OperationTransfer,
+			ToParticipantId: toParticipantID,
+			TransferFee:     poolMoney(quota.Currency, quota.Scale, input.TransferFee),
+			FeePayer:        feePayer,
+		},
+	)
+	if err != nil {
+		return TransferQuotaResult{}, err
 	}
-	if policyVersionLabel == "" {
-		return TransferQuotaResult{}, fmt.Errorf("%w: quota %s has no policy_version", ErrInvalidTransfer, quota.ID)
+	if !evaluation.Result {
+		return TransferQuotaResult{}, fmt.Errorf("%w: %s", ErrPolicyRejected, evaluation.PolicyVersion)
 	}
+	policyVersionLabel := evaluation.PolicyVersion
+	evaluationTraceID := evaluation.TraceID
 
 	transfer := Transfer{
 		QuotaID:           quota.ID,
@@ -364,6 +308,11 @@ func TransferQuota(
 	transfer.State = TransferStateCompleted
 	transfer.CompletedAt = &completedAt
 
+	if err := writeBoundMutationAudit(ctx, tx, actor, AuditActionQuotaTransferred,
+		"quota_transfer", transfer.ID, parentPool.ID, quota.ID,
+		policyVersionLabel, evaluationTraceID, ReasonCodeTransfer); err != nil {
+		return TransferQuotaResult{}, err
+	}
 	result := TransferQuotaResult{
 		Transfer:          transfer,
 		Quota:             updatedQuota,

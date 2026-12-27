@@ -174,11 +174,7 @@ func liquidityReadScope(tx *database.Tx) (*database.ModuleTx, error) {
 	return liquidityTx, nil
 }
 
-type rowScanner interface {
-	Scan(dest ...any) error
-}
-
-func scanReserve(row rowScanner) (Reserve, error) {
+func scanReserve(row pgx.Row) (Reserve, error) {
 	var reserve Reserve
 	err := row.Scan(
 		&reserve.ID,
@@ -194,7 +190,7 @@ func scanReserve(row rowScanner) (Reserve, error) {
 	return reserve, err
 }
 
-func scanBridgeTranche(row rowScanner) (BridgeTranche, error) {
+func scanBridgeTranche(row pgx.Row) (BridgeTranche, error) {
 	var (
 		tranche  BridgeTranche
 		openedAt sql.NullTime

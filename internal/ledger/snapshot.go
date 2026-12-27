@@ -76,11 +76,16 @@ func CreateSnapshot(ctx context.Context, tx *database.ModuleTx, input SnapshotIn
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("ledger: encode snapshot payload: %w", err)
 	}
-	checksum := sha256.Sum256(raw)
+	var canonicalPayload string
+	if err := tx.QueryRow(ctx, `SELECT ($1::jsonb)::text`, raw).Scan(&canonicalPayload); err != nil {
+		return Snapshot{}, fmt.Errorf("ledger: canonicalize snapshot payload: %w", err)
+	}
+	canonicalBytes := []byte(canonicalPayload)
+	checksum := sha256.Sum256(canonicalBytes)
 
 	snapshot := Snapshot{
 		AsOf:     asOf,
-		Payload:  raw,
+		Payload:  canonicalBytes,
 		Checksum: checksum[:],
 	}
 	err = tx.QueryRow(ctx, `
@@ -96,11 +101,11 @@ func CreateSnapshot(ctx context.Context, tx *database.ModuleTx, input SnapshotIn
 				ORDER BY t.occurred_at DESC, t.id DESC
 				LIMIT 1
 			),
-			$4,
+			$4::jsonb,
 			$5
 		)
 		RETURNING id::text, COALESCE(last_transaction_id::text, ''), created_at`,
-		asOf, input.Currency, input.Scale, raw, checksum[:],
+		asOf, input.Currency, input.Scale, canonicalPayload, checksum[:],
 	).Scan(&snapshot.ID, &snapshot.LastTransactionID, &snapshot.CreatedAt)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("ledger: insert snapshot: %w", err)
@@ -108,33 +113,8 @@ func CreateSnapshot(ctx context.Context, tx *database.ModuleTx, input SnapshotIn
 	return snapshot, nil
 }
 
-func queryAccountBalancesUpTo(ctx context.Context, tx *database.ModuleTx, asOf time.Time, currency string, scale int32) ([]AccountBalance, error) {
-	rows, err := tx.Query(ctx, `
-		SELECT a.id::text, a.code, SUM(e.debit)::bigint, SUM(e.credit)::bigint
-		FROM entries e
-		JOIN transactions t ON t.id = e.transaction_id
-		JOIN accounts a ON a.id = e.account_id
-		WHERE t.occurred_at <= $1
-		  AND t.currency = $2
-		  AND t.amount_scale = $3
-		GROUP BY a.id, a.code
-		ORDER BY a.code`, asOf, currency, scale)
-	if err != nil {
-		return nil, fmt.Errorf("ledger: query snapshot balances: %w", err)
-	}
-	defer rows.Close()
+const snapshotBalancePredicate = "t.occurred_at <= $1 AND t.currency = $2 AND t.amount_scale = $3"
 
-	balances := make([]AccountBalance, 0)
-	for rows.Next() {
-		var balance AccountBalance
-		if err := rows.Scan(&balance.AccountID, &balance.AccountCode, &balance.Debit, &balance.Credit); err != nil {
-			return nil, fmt.Errorf("ledger: scan snapshot balance: %w", err)
-		}
-		balance.Net = balance.Debit - balance.Credit
-		balances = append(balances, balance)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("ledger: iterate snapshot balances: %w", err)
-	}
-	return balances, nil
+func queryAccountBalancesUpTo(ctx context.Context, tx *database.ModuleTx, asOf time.Time, currency string, scale int32) ([]AccountBalance, error) {
+	return queryAccountBalancesMatching(ctx, tx, "snapshot", snapshotBalancePredicate, asOf, currency, scale)
 }

@@ -457,7 +457,7 @@ func TestOutboxWorkerRetryAndReplay(t *testing.T) {
 		t.Fatalf("replay outbox event: %v", err)
 	}
 	if replayed.Status != runtime.OutboxStatusPending || replayed.LastError != "" ||
-		replayed.PublishedAt != nil || replayed.ClaimedBy != "" {
+		replayed.PublishedAt != nil || replayed.ClaimedBy != "" || replayed.Attempts != 0 {
 		t.Errorf("replayed event = %+v", replayed)
 	}
 	var replayAgain runtime.OutboxEvent
@@ -512,7 +512,7 @@ func TestOutboxWorkerRetryAndReplay(t *testing.T) {
 		t.Fatalf("success worker run: %v", err)
 	}
 	if result.Claimed != 1 || result.Published != 1 || len(handled) != 1 ||
-		handled[0].EventID != event.EventID || handled[0].Attempts != 3 {
+		handled[0].EventID != event.EventID || handled[0].Attempts != 1 {
 		t.Fatalf("success worker result = %+v handled=%+v", result, handled)
 	}
 	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
@@ -523,7 +523,7 @@ func TestOutboxWorkerRetryAndReplay(t *testing.T) {
 		t.Fatalf("get published event: %v", err)
 	}
 	if event.Status != runtime.OutboxStatusPublished || event.PublishedAt == nil ||
-		event.Attempts != 3 {
+		event.Attempts != 1 {
 		t.Errorf("published event = %+v", event)
 	}
 	var republished runtime.OutboxEvent
@@ -537,7 +537,8 @@ func TestOutboxWorkerRetryAndReplay(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("replay published event: %v", err)
 	}
-	if republished.Status != runtime.OutboxStatusPending || republished.PublishedAt != nil {
+	if republished.Status != runtime.OutboxStatusPending || republished.PublishedAt != nil ||
+		republished.Attempts != 0 {
 		t.Errorf("replayed published event = %+v", republished)
 	}
 
@@ -735,6 +736,74 @@ func TestSimRunLifecycle(t *testing.T) {
 	}
 }
 
+func TestOutboxReplayClaimSafety(t *testing.T) {
+	db, _ := openRuntimeTestPool(t)
+	ctx := context.Background()
+	var event runtime.OutboxEvent
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		event, err = runtime.WriteOutboxEventInCommand(ctx, tx, runtime.OutboxEventInput{
+			AggregateType: "pool",
+			AggregateID:   testEntityA,
+			EventType:     "PoolActivated",
+			DedupeKey:     "replay-claim-safety",
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("write replay claim safety event: %v", err)
+	}
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := runtime.ClaimOutboxEvents(ctx, tx, runtime.ClaimOutboxInput{
+			Owner:    "worker-a",
+			Limit:    10,
+			LeaseTTL: 300 * time.Millisecond,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("claim event: %v", err)
+	}
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		_, err := runtime.ReplayOutboxEvent(ctx, tx, runtime.ReplayOutboxInput{
+			IdempotencyKey: "replay-while-claimed",
+			EventID:        event.EventID,
+		})
+		return err
+	}); !errors.Is(err, runtime.ErrOutboxClaimActive) {
+		t.Fatalf("replay active claim error = %v, want ErrOutboxClaimActive", err)
+	}
+	assertRuntimeCount(t, ctx, db, "rejected replay idempotency rows", 0,
+		`SELECT count(*) FROM ledger.idempotency_keys WHERE scope = $1 AND idempotency_key = $2`,
+		runtime.ScopeReplayOutboxEvent, "replay-while-claimed")
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		event, err = runtime.GetOutboxEvent(ctx, tx, event.EventID)
+		return err
+	}); err != nil {
+		t.Fatalf("get event during active claim: %v", err)
+	}
+	if event.Status != runtime.OutboxStatusPending || event.ClaimedBy != "worker-a" ||
+		event.ClaimedUntil == nil || event.Attempts != 1 {
+		t.Fatalf("event during active claim = %+v", event)
+	}
+
+	time.Sleep(350 * time.Millisecond)
+	var replayed runtime.OutboxEvent
+	if err := database.WithTx(ctx, db, func(tx *database.Tx) error {
+		var err error
+		replayed, err = runtime.ReplayOutboxEvent(ctx, tx, runtime.ReplayOutboxInput{
+			IdempotencyKey: "replay-after-expiry",
+			EventID:        event.EventID,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("replay expired claim: %v", err)
+	}
+	if replayed.Status != runtime.OutboxStatusPending || replayed.ClaimedBy != "" ||
+		replayed.ClaimedUntil != nil || replayed.Attempts != 0 {
+		t.Fatalf("replay expired claim event = %+v", replayed)
+	}
+}
+
 func TestOutboxReplayPartialOutageDrill(t *testing.T) {
 	db, _ := openRuntimeTestPool(t)
 	ctx := context.Background()
@@ -856,6 +925,6 @@ func TestOutboxReplayPartialOutageDrill(t *testing.T) {
 	assertRuntimeCount(t, ctx, db, "outbox rows for dedupe key", 1,
 		`SELECT count(*) FROM runtime.outbox_events WHERE dedupe_key = $1`, dedupeKey)
 	assertRuntimeCount(t, ctx, db, "published event rows", 1,
-		`SELECT count(*) FROM runtime.outbox_events WHERE event_id = $1::uuid AND status = 'PUBLISHED' AND attempts = 3`,
+		`SELECT count(*) FROM runtime.outbox_events WHERE event_id = $1::uuid AND status = 'PUBLISHED' AND attempts = 1`,
 		event.EventID)
 }

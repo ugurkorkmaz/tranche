@@ -76,7 +76,7 @@ make proto-tools    # optional: pinned Buf + protoc plugins for regenerating con
 make db-up          # start local PostgreSQL 17
 make migrate        # apply forward-only migrations
 
-# 2. Start the API server (gRPC :50051, HTTP :8080)
+# 2. Start the API server (gRPC 127.0.0.1:50051, HTTP 127.0.0.1:8080)
 TRANCHE_DATABASE_URL='postgres://postgres:postgres@localhost:5432/tranche?sslmode=disable' \
 TRANCHE_DEMO_MODE=true \
 go run ./cmd/tranche serve
@@ -127,7 +127,7 @@ Run `make help` for all targets.
 - Isolated module schemas, capability roles, forward-only migrations, idempotent postings, reversals, reconciliation, and snapshots.
 - Versioned CEL policies, signed snapshots, evaluation traces, and runtime limits.
 - Pool lifecycle, quotas, installment schedules, allocation plans, seeded lottery draws, sequential/split planning, accelerated delivery, immutable quota revisions, early-exit plans, and quota transfers.
-- Liquidity primitives and the period-close waterfall with repayment priority and conservation checks.
+- Liquidity primitives and ledger-authoritative period-close waterfall with repayment priority, conservation checks, and per-pool cash attribution.
 - Collateral, valuation, lien, and default escalation primitives, with the real collateral gate wired into pool delivery, transfer, and exit checks.
 - Runtime virtual clock, branches, audit logs, PostgreSQL state machine, transactional outbox, lease-based worker retries/replay, and sim run lifecycle.
 - gRPC/REST server foundation with health, idempotency guard, transaction interceptor, error mapping, JWT auth, RBAC roles, demo-mode gating, and gRPC/Gateway handlers for all six proto services.
